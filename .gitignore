@@ -1,0 +1,10 @@
+/steam_appid.txt
+/Builds/
+Builds
+Platforms/DesktopVK/obj
+Platforms/DesktopVK/bin
+Simulation/bin
+Simulation/obj
+Content/bin
+Content/obj
+.idea

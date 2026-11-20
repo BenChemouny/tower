@@ -1,0 +1,392 @@
+[
+  {
+    "profile": "loopback",
+    "common_confirmed": 900,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "tick": 900,
+        "LastPing": 16,
+        "AveragePing": 16.7,
+        "Jitter": 0.11111111,
+        "Rollbacks": 0,
+        "MaxRollback": 0,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "tick": 900,
+        "LastPing": 17,
+        "AveragePing": 17,
+        "Jitter": 0,
+        "Rollbacks": 0,
+        "MaxRollback": 0,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ],
+    "packets": {
+      "received": 5499,
+      "dropped": 0,
+      "forwarded": 5499
+    },
+    "coverage": [
+      {
+        "verified": 900,
+        "Hits": 7,
+        "Shots": 27,
+        "EnemyShots": 13,
+        "BrokenTiles": 3,
+        "FallenTiles": 2,
+        "Wraps": 26,
+        "Respawns": 4,
+        "Stomps": 2,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 2
+      },
+      {
+        "verified": 900,
+        "Hits": 7,
+        "Shots": 27,
+        "EnemyShots": 13,
+        "BrokenTiles": 3,
+        "FallenTiles": 2,
+        "Wraps": 26,
+        "Respawns": 4,
+        "Stomps": 2,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 2
+      }
+    ],
+    "transport": "managed adapter over local UDP"
+  },
+  {
+    "profile": "typical",
+    "common_confirmed": 900,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "tick": 900,
+        "LastPing": 83,
+        "AveragePing": 76.8,
+        "Jitter": 14.777778,
+        "Rollbacks": 44,
+        "MaxRollback": 2,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "tick": 900,
+        "LastPing": 67,
+        "AveragePing": 71.8,
+        "Jitter": 11.444445,
+        "Rollbacks": 12,
+        "MaxRollback": 1,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ],
+    "packets": {
+      "received": 5499,
+      "dropped": 59,
+      "forwarded": 5437
+    },
+    "coverage": [
+      {
+        "verified": 900,
+        "Hits": 7,
+        "Shots": 27,
+        "EnemyShots": 13,
+        "BrokenTiles": 3,
+        "FallenTiles": 2,
+        "Wraps": 26,
+        "Respawns": 4,
+        "Stomps": 2,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 2
+      },
+      {
+        "verified": 900,
+        "Hits": 7,
+        "Shots": 27,
+        "EnemyShots": 13,
+        "BrokenTiles": 3,
+        "FallenTiles": 2,
+        "Wraps": 26,
+        "Respawns": 4,
+        "Stomps": 2,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 2
+      }
+    ],
+    "transport": "managed adapter over local UDP"
+  },
+  {
+    "profile": "jitter",
+    "common_confirmed": 896,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "tick": 900,
+        "LastPing": 133,
+        "AveragePing": 139.9,
+        "Jitter": 9.666667,
+        "Rollbacks": 93,
+        "MaxRollback": 2,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "tick": 900,
+        "LastPing": 134,
+        "AveragePing": 141.4,
+        "Jitter": 16.666666,
+        "Rollbacks": 100,
+        "MaxRollback": 4,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ],
+    "packets": {
+      "received": 5494,
+      "dropped": 171,
+      "forwarded": 5313
+    },
+    "coverage": [
+      {
+        "verified": 899,
+        "Hits": 7,
+        "Shots": 27,
+        "EnemyShots": 13,
+        "BrokenTiles": 3,
+        "FallenTiles": 2,
+        "Wraps": 26,
+        "Respawns": 4,
+        "Stomps": 2,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 2
+      },
+      {
+        "verified": 896,
+        "Hits": 7,
+        "Shots": 27,
+        "EnemyShots": 13,
+        "BrokenTiles": 3,
+        "FallenTiles": 2,
+        "Wraps": 26,
+        "Respawns": 4,
+        "Stomps": 2,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 2
+      }
+    ],
+    "transport": "managed adapter over local UDP"
+  },
+  {
+    "profile": "stress",
+    "common_confirmed": 891,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "tick": 900,
+        "LastPing": 199,
+        "AveragePing": 224.8,
+        "Jitter": 22.666666,
+        "Rollbacks": 93,
+        "MaxRollback": 11,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "tick": 900,
+        "LastPing": 233,
+        "AveragePing": 229.6,
+        "Jitter": 24.11111,
+        "Rollbacks": 14,
+        "MaxRollback": 2,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ],
+    "packets": {
+      "received": 5490,
+      "dropped": 285,
+      "forwarded": 5187
+    },
+    "coverage": [
+      {
+        "verified": 891,
+        "Hits": 7,
+        "Shots": 27,
+        "EnemyShots": 13,
+        "BrokenTiles": 3,
+        "FallenTiles": 2,
+        "Wraps": 26,
+        "Respawns": 4,
+        "Stomps": 2,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 2
+      },
+      {
+        "verified": 900,
+        "Hits": 7,
+        "Shots": 27,
+        "EnemyShots": 13,
+        "BrokenTiles": 3,
+        "FallenTiles": 2,
+        "Wraps": 26,
+        "Respawns": 4,
+        "Stomps": 2,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 2
+      }
+    ],
+    "transport": "managed adapter over local UDP"
+  },
+  {
+    "profile": "burst",
+    "common_confirmed": 896,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "tick": 900,
+        "LastPing": 116,
+        "AveragePing": 146.4,
+        "Jitter": 18.777779,
+        "Rollbacks": 35,
+        "MaxRollback": 13,
+        "Stalls": 5,
+        "LongestStallMs": 83.8
+      },
+      {
+        "slot": 1,
+        "tick": 900,
+        "LastPing": 150,
+        "AveragePing": 138.2,
+        "Jitter": 15.333333,
+        "Rollbacks": 98,
+        "MaxRollback": 7,
+        "Stalls": 2,
+        "LongestStallMs": 33.1
+      }
+    ],
+    "packets": {
+      "received": 5490,
+      "dropped": 239,
+      "forwarded": 5245
+    },
+    "coverage": [
+      {
+        "verified": 899,
+        "Hits": 7,
+        "Shots": 27,
+        "EnemyShots": 13,
+        "BrokenTiles": 3,
+        "FallenTiles": 2,
+        "Wraps": 26,
+        "Respawns": 4,
+        "Stomps": 2,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 2
+      },
+      {
+        "verified": 896,
+        "Hits": 7,
+        "Shots": 27,
+        "EnemyShots": 13,
+        "BrokenTiles": 3,
+        "FallenTiles": 2,
+        "Wraps": 26,
+        "Respawns": 4,
+        "Stomps": 2,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 2
+      }
+    ],
+    "transport": "managed adapter over local UDP"
+  },
+  {
+    "profile": "loopback",
+    "common_confirmed": 600,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "tick": 600,
+        "LastPing": 17,
+        "AveragePing": 26.4,
+        "Jitter": 11.333333,
+        "Rollbacks": 0,
+        "MaxRollback": 0,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "tick": 600,
+        "LastPing": 32,
+        "AveragePing": 23.2,
+        "Jitter": 9.666667,
+        "Rollbacks": 0,
+        "MaxRollback": 0,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ],
+    "packets": {
+      "received": 3661,
+      "dropped": 0,
+      "forwarded": 3661
+    },
+    "coverage": [
+      {
+        "verified": 600,
+        "Hits": 5,
+        "Shots": 19,
+        "EnemyShots": 9,
+        "BrokenTiles": 2,
+        "FallenTiles": 1,
+        "Wraps": 19,
+        "Respawns": 1,
+        "Stomps": 2,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 2
+      },
+      {
+        "verified": 600,
+        "Hits": 5,
+        "Shots": 19,
+        "EnemyShots": 9,
+        "BrokenTiles": 2,
+        "FallenTiles": 1,
+        "Wraps": 19,
+        "Respawns": 1,
+        "Stomps": 2,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 2
+      }
+    ],
+    "transport": "direct UDP"
+  }
+]

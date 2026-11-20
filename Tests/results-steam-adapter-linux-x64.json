@@ -1,0 +1,322 @@
+[
+  {
+    "profile": "loopback",
+    "common_confirmed": 900,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "tick": 900,
+        "LastPing": 17,
+        "AveragePing": 24.9,
+        "Jitter": 11,
+        "Rollbacks": 0,
+        "MaxRollback": 0,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "tick": 900,
+        "LastPing": 33,
+        "AveragePing": 26.7,
+        "Jitter": 9.111111,
+        "Rollbacks": 0,
+        "MaxRollback": 0,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ],
+    "packets": {
+      "received": 5498,
+      "dropped": 0,
+      "forwarded": 5498
+    },
+    "coverage": [
+      {
+        "verified": 900,
+        "Hits": 6,
+        "Shots": 27,
+        "EnemyShots": 14,
+        "BrokenTiles": 1,
+        "FallenTiles": 1,
+        "Wraps": 32,
+        "Respawns": 2,
+        "Stomps": 1,
+        "Catches": 1,
+        "Tinks": 1,
+        "Pickups": 3
+      },
+      {
+        "verified": 900,
+        "Hits": 6,
+        "Shots": 27,
+        "EnemyShots": 14,
+        "BrokenTiles": 1,
+        "FallenTiles": 1,
+        "Wraps": 32,
+        "Respawns": 2,
+        "Stomps": 1,
+        "Catches": 1,
+        "Tinks": 1,
+        "Pickups": 3
+      }
+    ]
+  },
+  {
+    "profile": "typical",
+    "common_confirmed": 899,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "tick": 900,
+        "LastPing": 83,
+        "AveragePing": 78.2,
+        "Jitter": 13.333333,
+        "Rollbacks": 92,
+        "MaxRollback": 2,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "tick": 900,
+        "LastPing": 84,
+        "AveragePing": 75.1,
+        "Jitter": 7.7777777,
+        "Rollbacks": 0,
+        "MaxRollback": 0,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ],
+    "packets": {
+      "received": 5499,
+      "dropped": 59,
+      "forwarded": 5440
+    },
+    "coverage": [
+      {
+        "verified": 899,
+        "Hits": 6,
+        "Shots": 27,
+        "EnemyShots": 14,
+        "BrokenTiles": 1,
+        "FallenTiles": 1,
+        "Wraps": 32,
+        "Respawns": 2,
+        "Stomps": 1,
+        "Catches": 1,
+        "Tinks": 1,
+        "Pickups": 3
+      },
+      {
+        "verified": 900,
+        "Hits": 6,
+        "Shots": 27,
+        "EnemyShots": 14,
+        "BrokenTiles": 1,
+        "FallenTiles": 1,
+        "Wraps": 32,
+        "Respawns": 2,
+        "Stomps": 1,
+        "Catches": 1,
+        "Tinks": 1,
+        "Pickups": 3
+      }
+    ]
+  },
+  {
+    "profile": "jitter",
+    "common_confirmed": 896,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "tick": 900,
+        "LastPing": 150,
+        "AveragePing": 142,
+        "Jitter": 22.666666,
+        "Rollbacks": 87,
+        "MaxRollback": 2,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "tick": 900,
+        "LastPing": 166,
+        "AveragePing": 143.3,
+        "Jitter": 17,
+        "Rollbacks": 88,
+        "MaxRollback": 5,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ],
+    "packets": {
+      "received": 5494,
+      "dropped": 171,
+      "forwarded": 5323
+    },
+    "coverage": [
+      {
+        "verified": 899,
+        "Hits": 6,
+        "Shots": 27,
+        "EnemyShots": 14,
+        "BrokenTiles": 1,
+        "FallenTiles": 1,
+        "Wraps": 32,
+        "Respawns": 2,
+        "Stomps": 1,
+        "Catches": 1,
+        "Tinks": 1,
+        "Pickups": 3
+      },
+      {
+        "verified": 896,
+        "Hits": 6,
+        "Shots": 27,
+        "EnemyShots": 14,
+        "BrokenTiles": 1,
+        "FallenTiles": 1,
+        "Wraps": 32,
+        "Respawns": 2,
+        "Stomps": 1,
+        "Catches": 1,
+        "Tinks": 1,
+        "Pickups": 2
+      }
+    ]
+  },
+  {
+    "profile": "stress",
+    "common_confirmed": 891,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "tick": 900,
+        "LastPing": 200,
+        "AveragePing": 211.6,
+        "Jitter": 24.222221,
+        "Rollbacks": 91,
+        "MaxRollback": 10,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "tick": 900,
+        "LastPing": 217,
+        "AveragePing": 216.5,
+        "Jitter": 20.555555,
+        "Rollbacks": 38,
+        "MaxRollback": 3,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ],
+    "packets": {
+      "received": 5488,
+      "dropped": 284,
+      "forwarded": 5192
+    },
+    "coverage": [
+      {
+        "verified": 891,
+        "Hits": 6,
+        "Shots": 27,
+        "EnemyShots": 14,
+        "BrokenTiles": 1,
+        "FallenTiles": 1,
+        "Wraps": 32,
+        "Respawns": 2,
+        "Stomps": 1,
+        "Catches": 1,
+        "Tinks": 1,
+        "Pickups": 2
+      },
+      {
+        "verified": 900,
+        "Hits": 6,
+        "Shots": 27,
+        "EnemyShots": 14,
+        "BrokenTiles": 1,
+        "FallenTiles": 1,
+        "Wraps": 32,
+        "Respawns": 2,
+        "Stomps": 1,
+        "Catches": 1,
+        "Tinks": 1,
+        "Pickups": 3
+      }
+    ]
+  },
+  {
+    "profile": "burst",
+    "common_confirmed": 896,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "tick": 900,
+        "LastPing": 167,
+        "AveragePing": 145.1,
+        "Jitter": 22.222221,
+        "Rollbacks": 75,
+        "MaxRollback": 13,
+        "Stalls": 4,
+        "LongestStallMs": 68
+      },
+      {
+        "slot": 1,
+        "tick": 900,
+        "LastPing": 116,
+        "AveragePing": 143.2,
+        "Jitter": 20,
+        "Rollbacks": 90,
+        "MaxRollback": 7,
+        "Stalls": 2,
+        "LongestStallMs": 34.1
+      }
+    ],
+    "packets": {
+      "received": 5491,
+      "dropped": 239,
+      "forwarded": 5251
+    },
+    "coverage": [
+      {
+        "verified": 899,
+        "Hits": 6,
+        "Shots": 27,
+        "EnemyShots": 14,
+        "BrokenTiles": 1,
+        "FallenTiles": 1,
+        "Wraps": 32,
+        "Respawns": 2,
+        "Stomps": 1,
+        "Catches": 1,
+        "Tinks": 1,
+        "Pickups": 3
+      },
+      {
+        "verified": 896,
+        "Hits": 6,
+        "Shots": 27,
+        "EnemyShots": 14,
+        "BrokenTiles": 1,
+        "FallenTiles": 1,
+        "Wraps": 32,
+        "Respawns": 2,
+        "Stomps": 1,
+        "Catches": 1,
+        "Tinks": 1,
+        "Pickups": 2
+      }
+    ]
+  }
+]

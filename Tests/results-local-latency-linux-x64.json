@@ -1,0 +1,614 @@
+[
+  {
+    "latency_per_direction_ms": 100,
+    "input_delay_ticks": 2,
+    "rollback_window_ticks": 10,
+    "matching_confirmed_frames": 353,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 2,
+        "Prediction": 10,
+        "tick": 360,
+        "LastPing": 250,
+        "AveragePing": 243.3,
+        "Jitter": 24,
+        "Rollbacks": 32,
+        "MaxRollback": 7,
+        "Stalls": 1,
+        "LongestStallMs": 17.7
+      },
+      {
+        "slot": 1,
+        "InputDelay": 2,
+        "Prediction": 10,
+        "tick": 360,
+        "LastPing": 250,
+        "AveragePing": 248.5,
+        "Jitter": 18.444445,
+        "Rollbacks": 29,
+        "MaxRollback": 5,
+        "Stalls": 2,
+        "LongestStallMs": 34
+      }
+    ]
+  },
+  {
+    "latency_per_direction_ms": 100,
+    "input_delay_ticks": 2,
+    "rollback_window_ticks": 14,
+    "matching_confirmed_frames": 354,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 2,
+        "Prediction": 14,
+        "tick": 360,
+        "LastPing": 250,
+        "AveragePing": 247.9,
+        "Jitter": 11.222222,
+        "Rollbacks": 32,
+        "MaxRollback": 7,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 2,
+        "Prediction": 14,
+        "tick": 360,
+        "LastPing": 250,
+        "AveragePing": 245.1,
+        "Jitter": 5.5555553,
+        "Rollbacks": 30,
+        "MaxRollback": 5,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ]
+  },
+  {
+    "latency_per_direction_ms": 100,
+    "input_delay_ticks": 2,
+    "rollback_window_ticks": 18,
+    "matching_confirmed_frames": 349,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 2,
+        "Prediction": 18,
+        "tick": 360,
+        "LastPing": 234,
+        "AveragePing": 241.6,
+        "Jitter": 13.777778,
+        "Rollbacks": 28,
+        "MaxRollback": 11,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 2,
+        "Prediction": 18,
+        "tick": 360,
+        "LastPing": 234,
+        "AveragePing": 242,
+        "Jitter": 13.333333,
+        "Rollbacks": 15,
+        "MaxRollback": 1,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ]
+  },
+  {
+    "latency_per_direction_ms": 100,
+    "input_delay_ticks": 4,
+    "rollback_window_ticks": 10,
+    "matching_confirmed_frames": 356,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 4,
+        "Prediction": 10,
+        "tick": 360,
+        "LastPing": 234,
+        "AveragePing": 236.5,
+        "Jitter": 7.4444447,
+        "Rollbacks": 34,
+        "MaxRollback": 3,
+        "Stalls": 6,
+        "LongestStallMs": 99.4
+      },
+      {
+        "slot": 1,
+        "InputDelay": 4,
+        "Prediction": 10,
+        "tick": 360,
+        "LastPing": 217,
+        "AveragePing": 243.4,
+        "Jitter": 7.7777777,
+        "Rollbacks": 28,
+        "MaxRollback": 5,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ]
+  },
+  {
+    "latency_per_direction_ms": 100,
+    "input_delay_ticks": 4,
+    "rollback_window_ticks": 14,
+    "matching_confirmed_frames": 356,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 4,
+        "Prediction": 14,
+        "tick": 360,
+        "LastPing": 250,
+        "AveragePing": 251.6,
+        "Jitter": 18,
+        "Rollbacks": 31,
+        "MaxRollback": 3,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 4,
+        "Prediction": 14,
+        "tick": 360,
+        "LastPing": 250,
+        "AveragePing": 250,
+        "Jitter": 5.3333335,
+        "Rollbacks": 31,
+        "MaxRollback": 5,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ]
+  },
+  {
+    "latency_per_direction_ms": 100,
+    "input_delay_ticks": 4,
+    "rollback_window_ticks": 18,
+    "matching_confirmed_frames": 356,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 4,
+        "Prediction": 18,
+        "tick": 360,
+        "LastPing": 250,
+        "AveragePing": 248.1,
+        "Jitter": 11.222222,
+        "Rollbacks": 31,
+        "MaxRollback": 3,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 4,
+        "Prediction": 18,
+        "tick": 360,
+        "LastPing": 250,
+        "AveragePing": 240.1,
+        "Jitter": 9.222222,
+        "Rollbacks": 29,
+        "MaxRollback": 4,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ]
+  },
+  {
+    "latency_per_direction_ms": 100,
+    "input_delay_ticks": 6,
+    "rollback_window_ticks": 10,
+    "matching_confirmed_frames": 357,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 6,
+        "Prediction": 10,
+        "tick": 360,
+        "LastPing": 250,
+        "AveragePing": 248.5,
+        "Jitter": 16.666666,
+        "Rollbacks": 30,
+        "MaxRollback": 3,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 6,
+        "Prediction": 10,
+        "tick": 360,
+        "LastPing": 250,
+        "AveragePing": 243.7,
+        "Jitter": 13.111111,
+        "Rollbacks": 19,
+        "MaxRollback": 1,
+        "Stalls": 2,
+        "LongestStallMs": 33.9
+      }
+    ]
+  },
+  {
+    "latency_per_direction_ms": 100,
+    "input_delay_ticks": 6,
+    "rollback_window_ticks": 14,
+    "matching_confirmed_frames": 358,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 6,
+        "Prediction": 14,
+        "tick": 360,
+        "LastPing": 233,
+        "AveragePing": 240,
+        "Jitter": 11.222222,
+        "Rollbacks": 24,
+        "MaxRollback": 1,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 6,
+        "Prediction": 14,
+        "tick": 360,
+        "LastPing": 233,
+        "AveragePing": 238.2,
+        "Jitter": 16.88889,
+        "Rollbacks": 29,
+        "MaxRollback": 3,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ]
+  },
+  {
+    "latency_per_direction_ms": 100,
+    "input_delay_ticks": 6,
+    "rollback_window_ticks": 18,
+    "matching_confirmed_frames": 358,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 6,
+        "Prediction": 18,
+        "tick": 360,
+        "LastPing": 250,
+        "AveragePing": 246.7,
+        "Jitter": 7.4444447,
+        "Rollbacks": 25,
+        "MaxRollback": 2,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 6,
+        "Prediction": 18,
+        "tick": 360,
+        "LastPing": 250,
+        "AveragePing": 243.4,
+        "Jitter": 7.7777777,
+        "Rollbacks": 26,
+        "MaxRollback": 2,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ]
+  },
+  {
+    "latency_per_direction_ms": 150,
+    "input_delay_ticks": 2,
+    "rollback_window_ticks": 10,
+    "matching_confirmed_frames": 351,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 2,
+        "Prediction": 10,
+        "tick": 360,
+        "LastPing": 350,
+        "AveragePing": 340,
+        "Jitter": 15,
+        "Rollbacks": 32,
+        "MaxRollback": 8,
+        "Stalls": 5,
+        "LongestStallMs": 84.2
+      },
+      {
+        "slot": 1,
+        "InputDelay": 2,
+        "Prediction": 10,
+        "tick": 360,
+        "LastPing": 333,
+        "AveragePing": 338.4,
+        "Jitter": 16.555555,
+        "Rollbacks": 29,
+        "MaxRollback": 10,
+        "Stalls": 4,
+        "LongestStallMs": 66.6
+      }
+    ]
+  },
+  {
+    "latency_per_direction_ms": 150,
+    "input_delay_ticks": 2,
+    "rollback_window_ticks": 14,
+    "matching_confirmed_frames": 352,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 2,
+        "Prediction": 14,
+        "tick": 360,
+        "LastPing": 333,
+        "AveragePing": 333.2,
+        "Jitter": 13.333333,
+        "Rollbacks": 31,
+        "MaxRollback": 9,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 2,
+        "Prediction": 14,
+        "tick": 360,
+        "LastPing": 350,
+        "AveragePing": 338.6,
+        "Jitter": 14.777778,
+        "Rollbacks": 29,
+        "MaxRollback": 8,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ]
+  },
+  {
+    "latency_per_direction_ms": 150,
+    "input_delay_ticks": 2,
+    "rollback_window_ticks": 18,
+    "matching_confirmed_frames": 350,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 2,
+        "Prediction": 18,
+        "tick": 360,
+        "LastPing": 367,
+        "AveragePing": 340.4,
+        "Jitter": 12.777778,
+        "Rollbacks": 28,
+        "MaxRollback": 11,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 2,
+        "Prediction": 18,
+        "tick": 360,
+        "LastPing": 317,
+        "AveragePing": 341.6,
+        "Jitter": 11.222222,
+        "Rollbacks": 29,
+        "MaxRollback": 7,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ]
+  },
+  {
+    "latency_per_direction_ms": 150,
+    "input_delay_ticks": 4,
+    "rollback_window_ticks": 10,
+    "matching_confirmed_frames": 351,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 4,
+        "Prediction": 10,
+        "tick": 360,
+        "LastPing": 351,
+        "AveragePing": 340.3,
+        "Jitter": 6,
+        "Rollbacks": 30,
+        "MaxRollback": 5,
+        "Stalls": 5,
+        "LongestStallMs": 83.5
+      },
+      {
+        "slot": 1,
+        "InputDelay": 4,
+        "Prediction": 10,
+        "tick": 360,
+        "LastPing": 350,
+        "AveragePing": 335.1,
+        "Jitter": 14.555555,
+        "Rollbacks": 27,
+        "MaxRollback": 9,
+        "Stalls": 1,
+        "LongestStallMs": 16.9
+      }
+    ]
+  },
+  {
+    "latency_per_direction_ms": 150,
+    "input_delay_ticks": 4,
+    "rollback_window_ticks": 14,
+    "matching_confirmed_frames": 352,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 4,
+        "Prediction": 14,
+        "tick": 360,
+        "LastPing": 318,
+        "AveragePing": 338.3,
+        "Jitter": 7.5555553,
+        "Rollbacks": 31,
+        "MaxRollback": 6,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 4,
+        "Prediction": 14,
+        "tick": 360,
+        "LastPing": 350,
+        "AveragePing": 341.9,
+        "Jitter": 9.111111,
+        "Rollbacks": 29,
+        "MaxRollback": 8,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ]
+  },
+  {
+    "latency_per_direction_ms": 150,
+    "input_delay_ticks": 4,
+    "rollback_window_ticks": 18,
+    "matching_confirmed_frames": 353,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 4,
+        "Prediction": 18,
+        "tick": 360,
+        "LastPing": 351,
+        "AveragePing": 344.8,
+        "Jitter": 2.2222223,
+        "Rollbacks": 32,
+        "MaxRollback": 7,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 4,
+        "Prediction": 18,
+        "tick": 360,
+        "LastPing": 333,
+        "AveragePing": 341.7,
+        "Jitter": 9,
+        "Rollbacks": 27,
+        "MaxRollback": 7,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ]
+  },
+  {
+    "latency_per_direction_ms": 150,
+    "input_delay_ticks": 6,
+    "rollback_window_ticks": 10,
+    "matching_confirmed_frames": 356,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 6,
+        "Prediction": 10,
+        "tick": 360,
+        "LastPing": 334,
+        "AveragePing": 335.2,
+        "Jitter": 11.111111,
+        "Rollbacks": 31,
+        "MaxRollback": 5,
+        "Stalls": 3,
+        "LongestStallMs": 49.7
+      },
+      {
+        "slot": 1,
+        "InputDelay": 6,
+        "Prediction": 10,
+        "tick": 360,
+        "LastPing": 333,
+        "AveragePing": 335.1,
+        "Jitter": 16.333334,
+        "Rollbacks": 29,
+        "MaxRollback": 4,
+        "Stalls": 4,
+        "LongestStallMs": 66.6
+      }
+    ]
+  },
+  {
+    "latency_per_direction_ms": 150,
+    "input_delay_ticks": 6,
+    "rollback_window_ticks": 14,
+    "matching_confirmed_frames": 356,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 6,
+        "Prediction": 14,
+        "tick": 360,
+        "LastPing": 367,
+        "AveragePing": 343.2,
+        "Jitter": 13.333333,
+        "Rollbacks": 31,
+        "MaxRollback": 5,
+        "Stalls": 1,
+        "LongestStallMs": 17
+      },
+      {
+        "slot": 1,
+        "InputDelay": 6,
+        "Prediction": 14,
+        "tick": 360,
+        "LastPing": 333,
+        "AveragePing": 338.5,
+        "Jitter": 14.222222,
+        "Rollbacks": 30,
+        "MaxRollback": 5,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ]
+  },
+  {
+    "latency_per_direction_ms": 150,
+    "input_delay_ticks": 6,
+    "rollback_window_ticks": 18,
+    "matching_confirmed_frames": 354,
+    "peers": [
+      {
+        "slot": 0,
+        "InputDelay": 6,
+        "Prediction": 18,
+        "tick": 360,
+        "LastPing": 317,
+        "AveragePing": 331.8,
+        "Jitter": 15,
+        "Rollbacks": 29,
+        "MaxRollback": 7,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 6,
+        "Prediction": 18,
+        "tick": 360,
+        "LastPing": 350,
+        "AveragePing": 344.8,
+        "Jitter": 7.3333335,
+        "Rollbacks": 30,
+        "MaxRollback": 2,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ]
+  }
+]

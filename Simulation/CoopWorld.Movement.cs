@@ -1,0 +1,333 @@
+using System;
+
+namespace Tower;
+
+public sealed partial class CoopWorld
+{
+    private const CoopInput DodgeButtons = CoopInput.Dodge | CoopInput.DodgeAlt;
+    private const CoopInput ShootButtons = CoopInput.Shoot | CoopInput.ShootAlt;
+
+    private void MoveActor(int id, CoopInput input)
+    {
+        if (!Ready(id))
+            return;
+        ref Actor a = ref Actors[id];
+        CoopInput before = (CoopInput)a.Previous;
+        CoopInput pressed = input & ~before;
+        a.Previous = (int)input;
+        a.Pressed = (int)pressed;
+        bool jumpHeld = input.HasFlag(CoopInput.Jump);
+        bool dodgeEdge = id < 2 && (pressed & DodgeButtons) != 0;
+        int dx = Axis(input, CoopInput.Right, CoopInput.Left);
+        int dy = Axis(input, CoopInput.Down, CoopInput.Up);
+        bool dropping = dy > 0 && jumpHeld && a.Aiming == 0 &&
+            Math.Abs(a.Y - Ghost.Top * Scale) <= Scale &&
+            a.X + HalfActor > Ghost.Left * Scale && a.X - HalfActor < Ghost.Right * Scale;
+        int height = BodyHeight(id, a);
+        bool ground = a.Vy >= 0 && (BlocksActor(a.Y, a.X, a.Y + Scale, dropping, height) ||
+            BodyAt(id, a.X, a.Y + Scale));
+        int wall = Wall(a, dx);
+        if (ground)
+        {
+            a.Coyote = a.Dash > 0 ? Tuning.DodgeCoyoteTicks : Tuning.CoyoteTicks;
+            a.LastPad = a.Y >= JumpPad.Top * Scale && a.Y <= JumpPad.Bottom * Scale &&
+                a.X >= JumpPad.Left * Scale && a.X < JumpPad.Right * Scale ? 1 : 0;
+            a.WingUsed = 0;
+        }
+        if (id < 2 && InRect(a.X, a.Y - 5 * Scale, WingsPickup))
+            a.Wings = 1;
+
+        a.Cooldown = Math.Max(0, a.Cooldown - 1);
+        if ((pressed & CoopInput.Jump) != 0)
+            a.JumpBuffer = Tuning.JumpBufferTicks + 1;
+
+        bool jumpCancel = a.JumpBuffer > 0 && (a.Coyote > 0 || wall != 0);
+        bool miracle = a.CatchStop > 0 && (dodgeEdge || jumpCancel);
+        if (a.CatchStop > 0)
+        {
+            a.CatchStop--;
+            if (!miracle)
+            {
+                AgeJumpWindows(ref a, ground);
+                return;
+            }
+            a.CatchStop = 0;
+            a.MiracleTick = Tick;
+            a.Vx = a.CatchVx * Tuning.MiracleBoostPercent / 100;
+            a.Vy = a.CatchVy * Tuning.MiracleBoostPercent / 100;
+            a.Boost = Tuning.BoostTicks;
+            if (jumpCancel)
+                Jump(ref a, dx, wall, false);
+        }
+
+        if (dx != 0 && a.Aiming == 0 && a.Dash == 0)
+            a.Facing = dx;
+        bool canceled = miracle;
+        bool jumpedDuringDodge = false;
+        if (a.Dash > 0 && Tick != a.DashStarted)
+        {
+            if (dodgeEdge)
+            {
+                int multiplier = a.Slide != 0 ? Tuning.SlideTapBoostPercent : Tuning.TapBoostPercent;
+                a.Vx = a.Vx * multiplier / 100;
+                a.Vy = a.Vy * multiplier / 100;
+                EndDodge(ref a, true);
+                canceled = true;
+            }
+            else if (jumpCancel)
+            {
+                if (wall != 0)
+                {
+                    Jump(ref a, dx, wall, false);
+                    a.Slide = a.Duck = 0;
+                    jumpedDuringDodge = true;
+                }
+                else
+                {
+                    if (a.Slide != 0)
+                        a.Vx = Math.Sign(a.Vx) * Math.Max(Math.Abs(a.Vx), Tuning.SlideSpeed);
+                    EndDodge(ref a, true);
+                    Jump(ref a, dx, 0, false);
+                    canceled = true;
+                }
+            }
+        }
+        if (dodgeEdge && !canceled && a.Dash == 0 && a.Cooldown == 0)
+        {
+            a.Aiming = 0;
+            a.Dash = Tuning.DodgeTicks;
+            a.DashStarted = Tick;
+            a.JumpHold = 0;
+            a.Ledge = 0;
+            bool slide = ground && dy > 0;
+            a.Slide = slide ? 1 : 0;
+            if (slide)
+            {
+                a.Duck = 1;
+                dy = 0;
+            }
+            if (dx == 0 && dy == 0)
+                dx = a.Facing;
+            int speed = slide ? Tuning.SlideSpeed : Tuning.DodgeSpeed;
+            if (dx != 0 && dy != 0)
+                speed = speed * 181 / 256;
+            a.Vx = dx * speed;
+            a.Vy = dy * speed;
+            if (ground)
+                a.Coyote = Tuning.DodgeCoyoteTicks;
+            CatchPending(id);
+        }
+        else if (id < 2 && a.Dash == 0 && (!canceled || miracle))
+            UpdateShot(id, ref a, input, before, dx, dy);
+
+        if (a.CatchStop > 0)
+        {
+            AgeJumpWindows(ref a, ground);
+            return;
+        }
+
+        if (a.Dash > 0 && !canceled && !jumpedDuringDodge &&
+            Tick - a.DashStarted >= Tuning.DodgeTicks)
+        {
+            if ((input & DodgeButtons) == 0 ||
+                Tick - a.DashStarted >= Tuning.DodgeTicks + Tuning.DodgeHoldTicks)
+                EndDodge(ref a, false);
+            else
+                a.Vx = a.Vy = 0;
+        }
+
+        if (a.Dash == 0)
+        {
+            a.Duck = (ground && dy > 0 && a.Aiming == 0) ||
+                (a.Duck != 0 && BlocksActor(a.Y, a.X, a.Y, false, ActorHeight)) ? 1 : 0;
+            int ledge = wall != 0 && !ground && a.Vy >= 0 && a.Aiming == 0 &&
+                !BlocksActor(a.Y, a.X + wall * Scale, a.Y - 6 * Scale, false) ? wall : 0;
+            a.Ledge = ledge;
+            bool heldLedge = ledge != 0 && dx == ledge && a.JumpBuffer == 0;
+            int run = id < 2 ? 384 : 265;
+            int target = a.Aiming != 0 || a.Duck != 0 ? 0 : dx * run;
+            if (a.WallForce == 0)
+            {
+                if (a.Boost > 0 && Math.Abs(a.Vx) > run)
+                    a.Vx = Approach(a.Vx, target, ground ? Tuning.GroundBoostDrag : Tuning.AirBoostDrag);
+                else if (a.Aiming == 0 || ground)
+                    a.Vx = Approach(a.Vx, target, ground ? 72 : 46);
+            }
+            if (a.Aiming != 0 && ground || heldLedge)
+                a.Vx = 0;
+
+            if (!jumpHeld)
+                a.JumpHold = 0;
+            if (a.Aiming == 0 && a.JumpBuffer > 0 && !dropping)
+            {
+                bool wing = a.Wings != 0 && a.WingUsed == 0 && a.Coyote == 0 && wall == 0;
+                if (a.Coyote > 0 || wall != 0 || wing)
+                {
+                    Jump(ref a, dx, wall, wing);
+                    if (ledge != 0 && dx == ledge)
+                        a.Vx = 0;
+                }
+            }
+            if (heldLedge)
+                a.Vy = 0;
+            else if (a.JumpHold > 0)
+            {
+                a.JumpHold--;
+                a.Vy = Math.Min(a.Vy, -a.JumpSpeed);
+            }
+            else
+            {
+                int fallLimit = dy > 0 && a.Aiming == 0 ? 1024 : 680;
+                if (dx == wall && wall != 0 && dy <= 0)
+                    fallLimit = 170;
+                a.Vy = a.Boost > 0 && a.Vy > fallLimit
+                    ? Approach(a.Vy, fallLimit, 64)
+                    : Math.Min(fallLimit, a.Vy + 64);
+            }
+        }
+
+        MoveBody(id, a.Vx, true, false);
+        int fall = a.Vy;
+        MoveBody(id, fall, false, dropping);
+        if (fall > 0 && a.Vy == 0 && a.Aiming == 0 && a.Dash == 0 && a.JumpBuffer > 0)
+        {
+            a.Coyote = Tuning.CoyoteTicks;
+            a.LastPad = a.Y >= JumpPad.Top * Scale && a.Y <= JumpPad.Bottom * Scale &&
+                a.X >= JumpPad.Left * Scale && a.X < JumpPad.Right * Scale ? 1 : 0;
+            Jump(ref a, dx, 0, false);
+        }
+        if (id < 2)
+            TouchTile(a);
+        AgeJumpWindows(ref a, ground);
+    }
+
+    private static void AgeJumpWindows(ref Actor a, bool ground)
+    {
+        if (!ground) a.Coyote = Math.Max(0, a.Coyote - 1);
+        a.JumpBuffer = Math.Max(0, a.JumpBuffer - 1);
+        a.Boost = Math.Max(0, a.Boost - 1);
+        a.WallForce = Math.Max(0, a.WallForce - 1);
+    }
+
+    private int Wall(Actor a, int direction)
+    {
+        int first = direction != 0 ? direction : a.Facing;
+        if (BlocksActor(a.Y, a.X + first * Scale, a.Y, false)) return first;
+        if (BlocksActor(a.Y, a.X - first * Scale, a.Y, false)) return -first;
+        return 0;
+    }
+
+    private void Jump(ref Actor a, int dx, int wall, bool wing)
+    {
+        a.JumpSpeed = wing ? Tuning.WingJumpSpeed : a.LastPad != 0 && a.Coyote > 0 && wall == 0
+            ? Tuning.PadJumpSpeed : Tuning.JumpSpeed;
+        a.JumpHold = wing ? Tuning.WingJumpHoldTicks : Tuning.JumpHoldTicks;
+        a.Vy = -a.JumpSpeed;
+        a.Vx = wall == 0 ? a.Vx + dx * 100 : -wall * Tuning.WallJumpSpeed;
+        a.WallForce = wall == 0 ? 0 : Tuning.WallForceTicks;
+        if (wing) a.WingUsed = 1;
+        a.Coyote = a.JumpBuffer = 0;
+    }
+
+    private void EndDodge(ref Actor a, bool preserve)
+    {
+        a.Dash = a.Slide = 0;
+        a.Cooldown = Tuning.DodgeCooldownTicks;
+        if (preserve)
+            a.Boost = Tuning.BoostTicks;
+        else
+            a.Vx = a.Vy = 0;
+    }
+
+    private void UpdateShot(int id, ref Actor a, CoopInput input, CoopInput before, int dx, int dy)
+    {
+        if (dx != 0 || dy != 0 || a.Aiming == 0)
+        {
+            a.AimX = dx == 0 && dy == 0 ? a.Facing : dx;
+            a.AimY = dy;
+        }
+        int released = a.Aiming & ~(int)input;
+        if ((released & (int)CoopInput.Shoot) != 0 && a.Ammo > 0 && Fire(id, a.AimX, a.AimY))
+            a.Ammo--;
+        if ((released & (int)CoopInput.ShootAlt) != 0 && a.Ammo > 0 && Fire(id, a.AimX, a.AimY))
+            a.Ammo--;
+        a.Aiming = a.Ammo > 0 ? (a.Aiming & (int)input) | (int)(input & ~before & ShootButtons) : 0;
+    }
+
+    private void MoveBody(int id, int amount, bool horizontal, bool drop)
+    {
+        ref Actor a = ref Actors[id];
+        while (amount != 0)
+        {
+            int delta = Math.Clamp(amount, -Scale, Scale);
+            int x = horizontal ? a.X + delta : a.X;
+            int y = horizontal ? a.Y : a.Y + delta;
+            if (BlocksActor(a.Y, x, y, drop, BodyHeight(id, a)))
+            {
+                if (horizontal)
+                    a.Vx = 0;
+                else
+                {
+                    a.Vy = 0;
+                    if (delta < 0)
+                        a.JumpHold = 0;
+                }
+                break;
+            }
+            if (BodyAt(id, x, y))
+            {
+                if (horizontal)
+                    a.Vx = 0;
+                else if (id < 2 && delta > 0 && Stomp(id, x, y))
+                    a.Vy = -420;
+                else
+                {
+                    a.Vy = 0;
+                    if (delta < 0)
+                        a.JumpHold = 0;
+                }
+                break;
+            }
+            if (x < 0 || x >= Width * Scale || y < 0 || y >= Height * Scale)
+                Stats.Wraps++;
+            a.X = Wrap(x, Width * Scale);
+            a.Y = Wrap(y, Height * Scale);
+            amount -= delta;
+        }
+    }
+
+    private bool BodyAt(int id, int x, int y)
+    {
+        // Allies can pass each other so they cannot block a co-op route.
+        int first = id < GroundEnemy ? GroundEnemy : 0;
+        int end = id < GroundEnemy ? Actors.Length : GroundEnemy;
+        for (int i = first; i < end; i++)
+        {
+            Actor body = Actors[i];
+            int width = (BodyWidth(id) + BodyWidth(i)) * Scale / 2;
+            int dy = Difference(y, body.Y, Height);
+            if (body.Respawn == 0 && Math.Abs(Difference(x, body.X, Width)) < width &&
+                dy > -BodyHeight(id, Actors[id]) * Scale && dy < BodyHeight(i, body) * Scale)
+                return true;
+        }
+        return false;
+    }
+
+    private bool Stomp(int id, int x, int y)
+    {
+        for (int enemy = 2; enemy < Actors.Length; enemy++)
+        {
+            ref Actor target = ref Actors[enemy];
+            if (target.Respawn != 0 || Math.Abs(Difference(x, target.X, Width)) >= (BodyWidth(id) + BodyWidth(enemy)) * Scale / 2)
+                continue;
+            int bottomToTop = Difference(Actors[id].Y, target.Y - BodyHeight(enemy, target) * Scale, Height);
+            if (bottomToTop >= 0 && y - Actors[id].Y > bottomToTop)
+            {
+                Hurt(enemy);
+                Stats.Stomps++;
+                return true;
+            }
+        }
+        return false;
+    }
+}

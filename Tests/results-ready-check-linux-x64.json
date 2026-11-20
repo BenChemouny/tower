@@ -1,0 +1,637 @@
+[
+  {
+    "profile": "ready-band-0",
+    "common_confirmed": 600,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "InputDelay": 2,
+        "Prediction": 10,
+        "ReadyProfile": 0,
+        "ReadyRtt": 66,
+        "ReadyLossPercent": 0,
+        "tick": 600,
+        "LastPing": 67,
+        "AveragePing": 61.7,
+        "Jitter": 5.7777777,
+        "Rollbacks": 0,
+        "MaxRollback": 0,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 2,
+        "Prediction": 10,
+        "ReadyProfile": 0,
+        "ReadyRtt": 66,
+        "ReadyLossPercent": 0,
+        "tick": 600,
+        "LastPing": 67,
+        "AveragePing": 59.7,
+        "Jitter": 7.888889,
+        "Rollbacks": 0,
+        "MaxRollback": 0,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ],
+    "packets": {
+      "received": 5164,
+      "dropped": 0,
+      "forwarded": 5164
+    },
+    "coverage": [
+      {
+        "verified": 600,
+        "Hits": 4,
+        "Shots": 12,
+        "EnemyShots": 0,
+        "BrokenTiles": 2,
+        "FallenTiles": 2,
+        "Wraps": 13,
+        "Respawns": 2,
+        "Stomps": 0,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 3
+      },
+      {
+        "verified": 600,
+        "Hits": 4,
+        "Shots": 12,
+        "EnemyShots": 0,
+        "BrokenTiles": 2,
+        "FallenTiles": 2,
+        "Wraps": 13,
+        "Respawns": 2,
+        "Stomps": 0,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 3
+      }
+    ],
+    "steam_framing": false,
+    "added_rtt_ms": 40,
+    "jitter_ms_per_direction": 3,
+    "injected_loss_per_direction": 0,
+    "outage_seconds": null
+  },
+  {
+    "profile": "ready-band-1",
+    "common_confirmed": 597,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "InputDelay": 2,
+        "Prediction": 14,
+        "ReadyProfile": 1,
+        "ReadyRtt": 133,
+        "ReadyLossPercent": 0,
+        "tick": 600,
+        "LastPing": 134,
+        "AveragePing": 133.4,
+        "Jitter": 0.8888889,
+        "Rollbacks": 65,
+        "MaxRollback": 1,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 2,
+        "Prediction": 14,
+        "ReadyProfile": 1,
+        "ReadyRtt": 133,
+        "ReadyLossPercent": 0,
+        "tick": 600,
+        "LastPing": 134,
+        "AveragePing": 133.3,
+        "Jitter": 1,
+        "Rollbacks": 63,
+        "MaxRollback": 3,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ],
+    "packets": {
+      "received": 5170,
+      "dropped": 0,
+      "forwarded": 5167
+    },
+    "coverage": [
+      {
+        "verified": 599,
+        "Hits": 4,
+        "Shots": 12,
+        "EnemyShots": 0,
+        "BrokenTiles": 2,
+        "FallenTiles": 2,
+        "Wraps": 13,
+        "Respawns": 2,
+        "Stomps": 0,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 3
+      },
+      {
+        "verified": 597,
+        "Hits": 4,
+        "Shots": 12,
+        "EnemyShots": 0,
+        "BrokenTiles": 2,
+        "FallenTiles": 2,
+        "Wraps": 13,
+        "Respawns": 2,
+        "Stomps": 0,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 3
+      }
+    ],
+    "steam_framing": false,
+    "added_rtt_ms": 110,
+    "jitter_ms_per_direction": 3,
+    "injected_loss_per_direction": 0,
+    "outage_seconds": null
+  },
+  {
+    "profile": "ready-band-2",
+    "common_confirmed": 598,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "InputDelay": 4,
+        "Prediction": 14,
+        "ReadyProfile": 2,
+        "ReadyRtt": 167,
+        "ReadyLossPercent": 0,
+        "tick": 600,
+        "LastPing": 166,
+        "AveragePing": 171.6,
+        "Jitter": 11.444445,
+        "Rollbacks": 22,
+        "MaxRollback": 1,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 4,
+        "Prediction": 14,
+        "ReadyProfile": 2,
+        "ReadyRtt": 167,
+        "ReadyLossPercent": 0,
+        "tick": 600,
+        "LastPing": 167,
+        "AveragePing": 171.4,
+        "Jitter": 9.333333,
+        "Rollbacks": 62,
+        "MaxRollback": 3,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ],
+    "packets": {
+      "received": 5183,
+      "dropped": 0,
+      "forwarded": 5167
+    },
+    "coverage": [
+      {
+        "verified": 599,
+        "Hits": 4,
+        "Shots": 12,
+        "EnemyShots": 0,
+        "BrokenTiles": 2,
+        "FallenTiles": 2,
+        "Wraps": 13,
+        "Respawns": 2,
+        "Stomps": 0,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 3
+      },
+      {
+        "verified": 598,
+        "Hits": 4,
+        "Shots": 12,
+        "EnemyShots": 0,
+        "BrokenTiles": 2,
+        "FallenTiles": 2,
+        "Wraps": 13,
+        "Respawns": 2,
+        "Stomps": 0,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 3
+      }
+    ],
+    "steam_framing": false,
+    "added_rtt_ms": 160,
+    "jitter_ms_per_direction": 3,
+    "injected_loss_per_direction": 0,
+    "outage_seconds": null
+  },
+  {
+    "profile": "ready-band-3",
+    "common_confirmed": 597,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "InputDelay": 4,
+        "Prediction": 14,
+        "ReadyProfile": 3,
+        "ReadyRtt": 233,
+        "ReadyLossPercent": 0,
+        "tick": 600,
+        "LastPing": 234,
+        "AveragePing": 233.4,
+        "Jitter": 0.44444445,
+        "Rollbacks": 65,
+        "MaxRollback": 3,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 4,
+        "Prediction": 14,
+        "ReadyProfile": 3,
+        "ReadyRtt": 233,
+        "ReadyLossPercent": 0,
+        "tick": 600,
+        "LastPing": 233,
+        "AveragePing": 233.4,
+        "Jitter": 0.6666667,
+        "Rollbacks": 63,
+        "MaxRollback": 3,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ],
+    "packets": {
+      "received": 5202,
+      "dropped": 0,
+      "forwarded": 5172
+    },
+    "coverage": [
+      {
+        "verified": 597,
+        "Hits": 4,
+        "Shots": 12,
+        "EnemyShots": 0,
+        "BrokenTiles": 2,
+        "FallenTiles": 2,
+        "Wraps": 13,
+        "Respawns": 2,
+        "Stomps": 0,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 3
+      },
+      {
+        "verified": 597,
+        "Hits": 4,
+        "Shots": 12,
+        "EnemyShots": 0,
+        "BrokenTiles": 2,
+        "FallenTiles": 2,
+        "Wraps": 13,
+        "Respawns": 2,
+        "Stomps": 0,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 3
+      }
+    ],
+    "steam_framing": false,
+    "added_rtt_ms": 210,
+    "jitter_ms_per_direction": 3,
+    "injected_loss_per_direction": 0,
+    "outage_seconds": null
+  },
+  {
+    "profile": "ready-band-4",
+    "common_confirmed": 593,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "InputDelay": 4,
+        "Prediction": 18,
+        "ReadyProfile": 4,
+        "ReadyRtt": 283,
+        "ReadyLossPercent": 0,
+        "tick": 600,
+        "LastPing": 283,
+        "AveragePing": 279.8,
+        "Jitter": 4,
+        "Rollbacks": 65,
+        "MaxRollback": 7,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 4,
+        "Prediction": 18,
+        "ReadyProfile": 4,
+        "ReadyRtt": 283,
+        "ReadyLossPercent": 0,
+        "tick": 600,
+        "LastPing": 267,
+        "AveragePing": 279.9,
+        "Jitter": 6,
+        "Rollbacks": 62,
+        "MaxRollback": 2,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ],
+    "packets": {
+      "received": 5264,
+      "dropped": 0,
+      "forwarded": 5228
+    },
+    "coverage": [
+      {
+        "verified": 593,
+        "Hits": 4,
+        "Shots": 12,
+        "EnemyShots": 0,
+        "BrokenTiles": 2,
+        "FallenTiles": 2,
+        "Wraps": 13,
+        "Respawns": 2,
+        "Stomps": 0,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 3
+      },
+      {
+        "verified": 598,
+        "Hits": 4,
+        "Shots": 12,
+        "EnemyShots": 0,
+        "BrokenTiles": 2,
+        "FallenTiles": 2,
+        "Wraps": 13,
+        "Respawns": 2,
+        "Stomps": 0,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 3
+      }
+    ],
+    "steam_framing": false,
+    "added_rtt_ms": 260,
+    "jitter_ms_per_direction": 3,
+    "injected_loss_per_direction": 0,
+    "outage_seconds": null
+  },
+  {
+    "profile": "ready-band-5",
+    "common_confirmed": 595,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "InputDelay": 6,
+        "Prediction": 18,
+        "ReadyProfile": 5,
+        "ReadyRtt": 334,
+        "ReadyLossPercent": 0,
+        "tick": 600,
+        "LastPing": 333,
+        "AveragePing": 338.6,
+        "Jitter": 4.3333335,
+        "Rollbacks": 62,
+        "MaxRollback": 6,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 6,
+        "Prediction": 18,
+        "ReadyProfile": 5,
+        "ReadyRtt": 334,
+        "ReadyLossPercent": 0,
+        "tick": 600,
+        "LastPing": 350,
+        "AveragePing": 341.6,
+        "Jitter": 7.6666665,
+        "Rollbacks": 63,
+        "MaxRollback": 3,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ],
+    "packets": {
+      "received": 5269,
+      "dropped": 0,
+      "forwarded": 5220
+    },
+    "coverage": [
+      {
+        "verified": 595,
+        "Hits": 4,
+        "Shots": 12,
+        "EnemyShots": 0,
+        "BrokenTiles": 2,
+        "FallenTiles": 2,
+        "Wraps": 13,
+        "Respawns": 2,
+        "Stomps": 0,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 3
+      },
+      {
+        "verified": 597,
+        "Hits": 4,
+        "Shots": 12,
+        "EnemyShots": 0,
+        "BrokenTiles": 2,
+        "FallenTiles": 2,
+        "Wraps": 13,
+        "Respawns": 2,
+        "Stomps": 0,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 3
+      }
+    ],
+    "steam_framing": false,
+    "added_rtt_ms": 320,
+    "jitter_ms_per_direction": 3,
+    "injected_loss_per_direction": 0,
+    "outage_seconds": null
+  },
+  {
+    "profile": "ready-loss",
+    "common_confirmed": 590,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "InputDelay": 6,
+        "Prediction": 18,
+        "ReadyProfile": 5,
+        "ReadyRtt": 250,
+        "ReadyLossPercent": 6,
+        "tick": 600,
+        "LastPing": 233,
+        "AveragePing": 243.3,
+        "Jitter": 9.444445,
+        "Rollbacks": 59,
+        "MaxRollback": 11,
+        "Stalls": 1,
+        "LongestStallMs": 17
+      },
+      {
+        "slot": 1,
+        "InputDelay": 6,
+        "Prediction": 18,
+        "ReadyProfile": 5,
+        "ReadyRtt": 250,
+        "ReadyLossPercent": 6,
+        "tick": 600,
+        "LastPing": 233,
+        "AveragePing": 248.5,
+        "Jitter": 13.222222,
+        "Rollbacks": 0,
+        "MaxRollback": 0,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ],
+    "packets": {
+      "received": 5195,
+      "dropped": 211,
+      "forwarded": 4972
+    },
+    "coverage": [
+      {
+        "verified": 590,
+        "Hits": 4,
+        "Shots": 12,
+        "EnemyShots": 0,
+        "BrokenTiles": 2,
+        "FallenTiles": 2,
+        "Wraps": 13,
+        "Respawns": 2,
+        "Stomps": 0,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 3
+      },
+      {
+        "verified": 600,
+        "Hits": 4,
+        "Shots": 12,
+        "EnemyShots": 0,
+        "BrokenTiles": 2,
+        "FallenTiles": 2,
+        "Wraps": 13,
+        "Respawns": 2,
+        "Stomps": 0,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 3
+      }
+    ],
+    "steam_framing": false,
+    "added_rtt_ms": 230,
+    "jitter_ms_per_direction": 13,
+    "injected_loss_per_direction": 0.04,
+    "outage_seconds": null
+  },
+  {
+    "profile": "ready-burst",
+    "common_confirmed": 595,
+    "mismatches": 0,
+    "network": [
+      {
+        "slot": 0,
+        "InputDelay": 6,
+        "Prediction": 18,
+        "ReadyProfile": 5,
+        "ReadyRtt": 300,
+        "ReadyLossPercent": 11,
+        "tick": 600,
+        "LastPing": 299,
+        "AveragePing": 309.9,
+        "Jitter": 19.11111,
+        "Rollbacks": 57,
+        "MaxRollback": 7,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      },
+      {
+        "slot": 1,
+        "InputDelay": 6,
+        "Prediction": 18,
+        "ReadyProfile": 5,
+        "ReadyRtt": 300,
+        "ReadyLossPercent": 11,
+        "tick": 600,
+        "LastPing": 300,
+        "AveragePing": 303.1,
+        "Jitter": 9.333333,
+        "Rollbacks": 19,
+        "MaxRollback": 2,
+        "Stalls": 0,
+        "LongestStallMs": 0
+      }
+    ],
+    "packets": {
+      "received": 5170,
+      "dropped": 305,
+      "forwarded": 4833
+    },
+    "coverage": [
+      {
+        "verified": 595,
+        "Hits": 4,
+        "Shots": 12,
+        "EnemyShots": 0,
+        "BrokenTiles": 2,
+        "FallenTiles": 2,
+        "Wraps": 13,
+        "Respawns": 2,
+        "Stomps": 0,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 3
+      },
+      {
+        "verified": 600,
+        "Hits": 4,
+        "Shots": 12,
+        "EnemyShots": 0,
+        "BrokenTiles": 2,
+        "FallenTiles": 2,
+        "Wraps": 13,
+        "Respawns": 2,
+        "Stomps": 0,
+        "Catches": 0,
+        "Tinks": 0,
+        "Pickups": 3
+      }
+    ],
+    "steam_framing": true,
+    "added_rtt_ms": 280,
+    "jitter_ms_per_direction": 16,
+    "injected_loss_per_direction": 0.05,
+    "outage_seconds": [
+      1.1,
+      1.25
+    ]
+  }
+]
