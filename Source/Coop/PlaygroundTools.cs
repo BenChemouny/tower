@@ -44,8 +44,8 @@ internal sealed class PlaygroundTools
         if (ForecastFrames == 0)
             return null;
 
-        if (forecast == null || forecast.Tuning != live.Tuning)
-            forecast = new CoopWorld(live.Tuning, solo: true);
+        if (forecast == null || forecast.Tuning != live.Tuning || forecast.Arena != live.Arena)
+            forecast = new CoopWorld(live.Tuning, solo: true, arena: live.Arena);
         live.Save(snapshot);
         forecast.Load(snapshot);
         forecast.Seeking = live.Seeking;

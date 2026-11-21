@@ -18,6 +18,18 @@ public sealed class GameplayTuning
     public int ShooterGraceTicks { get; init; }
     public int ArrowSeekingRange { get; init; }
     public int DeflectedFallDistance { get; init; }
+    public int StartingArrows { get; init; } = 3;
+    public int ArrowInventoryCapacity { get; init; } = 12;
+    public bool ArrowSelfDamage { get; init; } = true;
+    public int ArrowSeekTurn { get; init; } = 10;
+    public int ArrowTinkRadiusPixels { get; init; } = 3;
+    public int ArrowTinkBounceSpeed { get; init; } = 58;
+    public int ArrowShieldBounceSpeed { get; init; } = 42;
+    public int ArrowBounceHorizontalDragPercent { get; init; } = 20;
+    public int ArrowDeflectionGraceTicks { get; init; } = 10;
+    public int ArrowDeflectionLethalFallSpeed { get; init; } = 60;
+    public bool ShieldDeflectionsCanRearm { get; init; } = true;
+    public int ShieldProtectionTicks { get; init; } = 12;
     public int CatchStopTicks { get; init; }
 
     public int JumpBufferTicks { get; init; }

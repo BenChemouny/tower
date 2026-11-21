@@ -190,14 +190,24 @@ internal sealed class CoopLobby : IDisposable
             ReturnToMenu();
     }
 
-    public void OpenPractice(bool playground = false)
+    public LevelFile SelectedLevel { get; private set; }
+
+    public void SelectLevel(LevelFile level)
+    {
+        SelectedLevel = level;
+        match.Arena = level?.Arena;
+        match.Error = null;
+    }
+
+    public void OpenPractice(bool playground = false, LevelFile level = null)
     {
         LeaveMatch();
         MainMenu = false;
+        SelectLevel(level);
         InPlayground = playground;
         Display = playground ? ArenaDisplay.Overlay : ArenaDisplay.Sprites;
         ReplayStatus = "";
-        practice = new CoopWorld(GameplayConfiguration.Current, solo: true);
+        practice = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: level?.Arena);
         practicePaused = practiceDark = false;
     }
 
@@ -262,11 +272,12 @@ internal sealed class CoopLobby : IDisposable
     public int Resimulated => match.Resimulated;
     public string Route => match.Route ?? (SimulatedLatency == 0 ? "DIRECT UDP" : $"UDP / +{SimulatedLatency} ms outbound");
 
-    public void OpenLobby(bool useSteam)
+    public void OpenLobby(bool useSteam, LevelFile level = null)
     {
         LeaveMatch();
         MainMenu = false;
         steamMode = useSteam;
+        SelectLevel(level);
         match.Error = null;
     }
 
@@ -342,6 +353,8 @@ internal sealed class CoopLobby : IDisposable
     {
         EndPracticeRecording();
         playback = null;
+        SelectedLevel = null;
+        match.Arena = null;
         ReplayError = null;
         Submenu = MainSubmenu.None;
         InPlayground = false;
@@ -358,12 +371,6 @@ internal sealed class CoopLobby : IDisposable
 
     public void Update(HostInput keys)
     {
-        if (keys.Pressed(Keys.F4))
-        {
-            OpenLobby(!MainMenu && !steamMode);
-            return;
-        }
-
         if (InReplay)
         {
             UpdateReplay(keys);
@@ -379,7 +386,7 @@ internal sealed class CoopLobby : IDisposable
                 if (keys.Pressed(Keys.R))
                 {
                     EndPracticeRecording();
-                    practice = new CoopWorld(GameplayConfiguration.Current, solo: true) { Seeking = practice.Seeking };
+                    practice = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: practice.Arena) { Seeking = practice.Seeking };
                     Playground.ResetInputs();
                     heardMiracleTick = 0;
                 }
@@ -451,11 +458,7 @@ internal sealed class CoopLobby : IDisposable
         }
 
         if (MainMenu)
-        {
-            if (Submenu == MainSubmenu.None && keys.Pressed(Keys.Enter))
-                OpenLobby(true);
             return;
-        }
 
         if (steamMode)
         {
@@ -538,8 +541,15 @@ internal sealed class CoopLobby : IDisposable
             port = $"{7000 + udpSlot}";
     }
 
-    public void ConnectUdp() =>
+    public void ConnectUdp()
+    {
+        if (SelectedLevel == null)
+        {
+            match.Error = "SELECT A LEVEL FIRST";
+            return;
+        }
         match.ConnectUdp(udpSlot, port, remote, SimulatedLatency, ManualUdp, UdpInputDelay, UdpPrediction);
+    }
 
     public SteamLobbyStatus ReadSteamLobby() => match.ReadSteamLobby();
     public void HostSteamLobby() => match.HostSteamLobby();
@@ -549,6 +559,11 @@ internal sealed class CoopLobby : IDisposable
 
     public void ToggleSteamReady()
     {
+        if (SelectedLevel == null)
+        {
+            match.Error = "SELECT THE SAME LEVEL AS YOUR PEER";
+            return;
+        }
         match.Error = null;
         match.ToggleSteamReady();
     }

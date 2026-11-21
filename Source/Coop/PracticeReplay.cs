@@ -8,7 +8,7 @@ namespace Tower;
 
 internal sealed class PracticeReplay : IDisposable
 {
-    private static readonly byte[] Magic = "TOWERSOLO1"u8.ToArray();
+    private static readonly byte[] Magic = "TOWERSOLO2"u8.ToArray();
     private readonly BinaryWriter writer;
     public string Path { get; }
     public static string DirectoryPath => System.IO.Path.Combine(
@@ -24,6 +24,7 @@ internal sealed class PracticeReplay : IDisposable
         {
             writer.Write(Magic);
             writer.Write(GameplayConfiguration.Fingerprint);
+            writer.Write(LevelFiles.Encode(world.Arena));
             writer.Write(world.InitialSnapshot());
         }
         catch
@@ -42,7 +43,7 @@ internal sealed class PracticeReplay : IDisposable
 
     public void Dispose() => writer.Dispose();
 
-    public static bool IsPractice(ReadOnlySpan<byte> bytes) => bytes.StartsWith(Magic);
+    public static bool IsPractice(ReadOnlySpan<byte> bytes) => bytes.StartsWith("TOWERSOLO"u8);
 
     public static void Verify(byte[] recording, string output)
     {
@@ -64,7 +65,7 @@ internal sealed class PracticeReplay : IDisposable
         private readonly int snapshotOffset, firstFrame;
         private readonly byte[] state = new byte[CoopWorld.StateSize];
         private readonly byte[] hash = new byte[SHA256.HashSizeInBytes];
-        public CoopWorld World { get; } = new(GameplayConfiguration.Current, solo: true);
+        public CoopWorld World { get; }
         public int Position { get; private set; }
         public int FrameCount { get; }
         public CoopInput AppliedInput => Position == 0 ? 0 : ReadInput(Position - 1);
@@ -73,13 +74,14 @@ internal sealed class PracticeReplay : IDisposable
 
         public Playback(byte[] recording)
         {
-            if (!IsPractice(recording))
-                throw new InvalidDataException("Select a Playground recording.");
+            if (!recording.AsSpan().StartsWith(Magic))
+                throw new InvalidDataException("This replay needs the build that recorded it.");
             this.recording = recording;
             using var input = new BinaryReader(new MemoryStream(recording));
             input.BaseStream.Position = Magic.Length;
             if (input.ReadString() != GameplayConfiguration.Fingerprint)
                 throw new InvalidDataException("This recording requires matching gameplay.json.");
+            World = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: LevelFiles.Decode(input.ReadString()));
             snapshotOffset = (int)input.BaseStream.Position;
             if (recording.Length - snapshotOffset < CoopWorld.StateSize ||
                 (recording.Length - snapshotOffset - CoopWorld.StateSize) % FrameSize != 0)

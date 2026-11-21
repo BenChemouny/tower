@@ -13,12 +13,12 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Tower;
 
-internal sealed class TowerUi
+internal sealed partial class TowerUi
 {
-    private const int Width = 640, Height = 480;
-    private const int GameplayWidth = ArenaLayout.Width * 2;
+    private const int PanelWidth = 640, Height = 480;
+    private const int CanvasWidth = ArenaLayout.Width * 2;
     private const int SideWidth = ArenaLayout.SideWidth * 2;
-    private const int RightPanel = GameplayWidth - SideWidth;
+    private const int RightPanel = CanvasWidth - SideWidth;
     private static readonly Color Ink = new(244, 239, 252);
     private static readonly Color Muted = new(188, 180, 210);
     private static readonly Color Mint = new(119, 228, 196);
@@ -64,7 +64,7 @@ internal sealed class TowerUi
         gum.Initialize(game);
         RenderingLibrary.Graphics.Renderer.TextureFilter = TextureFilter.Point;
         theme = new PixelUiTheme(game.GraphicsDevice);
-        canvas.Width = Width;
+        canvas.Width = CanvasWidth;
         canvas.Height = Height;
         gum.Root.Children.Add(canvas);
         main = Page();
@@ -73,16 +73,17 @@ internal sealed class TowerUi
         settings = Page();
         steamPanel = Page();
         udp = Page();
+        CreateLevelScreens(game, flow);
         hud = Layer();
-        hud.Width = GameplayWidth;
+        hud.Width = CanvasWidth;
 
         main.Children.Add(theme.Frame(44, 56, 552, 362, new Color(55, 50, 78), recessed: true));
         PixelUiTheme.Font(Label(main, "TOWER", 72, 86), "SilkscreenTitle");
         Label(main, "ARCHERY CO-OP", 72, 158, Mint);
         Label(main, "Invite a friend or warm up in the arena.", 72, 190, Muted);
-        Action(main, "PLAY ON STEAM", 72, 237, 238, () => flow.OpenLobby(true));
+        Action(main, "PLAY ON STEAM", 72, 237, 238, () => game.ChooseLobby(true));
         Action(main, "SOLO PRACTICE", 328, 237, 238, game.OpenSolo);
-        Action(main, "DIRECT UDP", 72, 296, 238, () => flow.OpenLobby(false));
+        Action(main, "DIRECT UDP", 72, 296, 238, () => game.ChooseLobby(false));
         Action(main, "QUIT", 328, 296, 238, game.Exit);
         Action(main, "TOOLS", 72, 348, 238, () => flow.OpenSubmenu(MainSubmenu.Tools));
         Action(main, "SETTINGS", 328, 348, 238, () => flow.OpenSubmenu(MainSubmenu.Settings));
@@ -92,13 +93,14 @@ internal sealed class TowerUi
         Header(tools, "TOOLS", "Practice and replay");
         Action(tools, "DEBUG PLAYGROUND", 36, 126, 268, game.OpenPlayground);
         Action(tools, "PLAY REPLAY", 36, 176, 268, () => BrowseReplays(flow));
+        Action(tools, "LEVEL EDITOR", 36, 226, 268, OpenEditor);
         Action(tools, "BACK", 36, 418, 100, flow.ReturnToMenu);
 
         Header(settings, "SETTINGS", "Arena scaling");
         integerScaling = Action(settings, "INTEGER", 36, 124, 268, () => Scaling = ArenaScaling.Integer);
         aspectFitScaling = Action(settings, "ASPECT FIT", 36, 182, 268, () => Scaling = ArenaScaling.AspectFit);
-        Label(settings, "Integer uses whole pixels where the window allows.", 36, 243, Muted);
-        Label(settings, "Aspect Fit uses as much space as possible.", 36, 270, Muted);
+        var integerScalingHelp = Label(settings, "Integer uses whole pixels where the window allows.", 36, 243, Muted);
+        var aspectFitScalingHelp = Label(settings, "Aspect Fit uses as much space as possible.", 36, 270, Muted);
         Action(settings, "BACK", 36, 418, 100, flow.ReturnToMenu);
 
         Header(replayBrowser, "PLAY REPLAY", "Debug Playground recordings");
@@ -118,6 +120,7 @@ internal sealed class TowerUi
         Action(replayBrowser, "BACK", 36, 418, 100, () => flow.OpenSubmenu(MainSubmenu.Tools));
 
         Header(steamPanel, "STEAM CO-OP", "Friends-only lobby");
+        steamLevel = Action(steamPanel, "SELECT LEVEL", 382, 68, 222, () => OpenLevelPicker(flow.SelectLevel), height: 30);
         host = Action(steamPanel, "CREATE LOBBY", 36, 124, 171, flow.HostSteamLobby);
         joinCode = new TextBox { X = 226, Y = 124, Width = 235, Height = 38 };
         joinCode.Placeholder = "Steam lobby ID";
@@ -142,6 +145,7 @@ internal sealed class TowerUi
         Action(steamPanel, "BACK", 36, 418, 100, flow.ReturnToMenu);
 
         Header(udp, "DIRECT UDP", "Local and LAN testing");
+        udpLevel = Action(udp, "SELECT LEVEL", 382, 68, 222, () => OpenLevelPicker(flow.SelectLevel), height: 30);
         udpSlot = Action(udp, "", 36, 120, 568, flow.ToggleUdpSlot);
         udpPort = Action(udp, "", 36, 161, 568, () => flow.SelectUdpField(1));
         udpPeer = Action(udp, "", 36, 202, 568, () => flow.SelectUdpField(2));
@@ -154,6 +158,9 @@ internal sealed class TowerUi
         udp.Children.Add(theme.Frame(36, 368, 568, 44, new Color(60, 53, 80), recessed: true));
         udpStatus = ConnectionLabel(udp, 370);
         Action(udp, "BACK", 36, 418, 100, flow.ReturnToMenu);
+        foreach (var page in new[] { main, tools, settings, replayBrowser, steamPanel, udp })
+            WidenMenu(page);
+        ConfigureMenuColumns(integerScalingHelp, aspectFitScalingHelp);
 
         OverlayFrame(hud, 0, 0, SideWidth, Height);
         OverlayFrame(hud, RightPanel, 0, SideWidth, Height);
@@ -183,28 +190,30 @@ internal sealed class TowerUi
         replayDisplay = Action(replayControls, "", 456, 429, 158, flow.CycleDisplay, height: 28);
 
         practice = Layer();
-        OverlayFrame(practice, 306, 178, 318, 290);
-        OverlayTitle(Label(practice, "DEBUG PLAYGROUND / F5", 316, 182, Mint));
-        practiceText = Label(practice, "", 316, 208);
-        playgroundPose = Label(practice, "", 316, 308, Mint);
-        Label(practice, "Cyan body / red hit / green pickup", 316, 349, Muted);
-        displayMode = Action(practice, "", 316, 373, 144, flow.CycleDisplay, height: 26);
-        pausePractice = Action(practice, "", 466, 373, 72, flow.TogglePracticePause, height: 26);
-        stepPractice = Action(practice, "STEP / .", 544, 373, 70, flow.RequestPracticeStep, height: 26);
-        startRecording = Action(practice, "START REC", 316, 404, 144, flow.TogglePracticeRecording, height: 26);
-        stopRecording = Action(practice, "END REC", 466, 404, 148, flow.TogglePracticeRecording, height: 26);
-        replayStatus = Label(practice, "", 316, 436, Amber);
+        practice.Width = CanvasWidth;
+        const int sideInset = 8, sideContent = SideWidth - 2 * sideInset;
+        const int inspectX = RightPanel + sideInset;
+        PracticeSideText("SETTINGS / F5", sideInset, 139, Mint);
+        forecastValue = PracticeSideText("", sideInset, 160, new Color(220, 174, 255));
+        earlier = Action(practice, "-", sideInset, 178, 44, () => flow.Playground.AdjustForecast(-1), height: 22);
+        later = Action(practice, "+", sideInset + 52, 178, 44, () => flow.Playground.AdjustForecast(1), height: 22);
+        PracticeSideText("Purple forecast\nHolds input", sideInset, 203, Muted);
+        delayValue = PracticeSideText("", sideInset, 236, Ink);
+        lessDelay = Action(practice, "-", sideInset, 253, 44, () => flow.Playground.AdjustDelay(-1), height: 22);
+        moreDelay = Action(practice, "+", sideInset + 52, 253, 44, () => flow.Playground.AdjustDelay(1), height: 22);
+        delayTiming = PracticeSideText("", sideInset, 279, Muted);
+        PracticeSideText("Cyan body\nRed hit zone\nGreen pickup\nPink pivot", sideInset, 316, Muted);
+        replayStatus = PracticeSideText("", sideInset, 379, Amber);
+        replayStatus.MaxNumberOfLines = 4;
+        replayStatus.IsTruncatingWithEllipsisOnLastLine = true;
 
-        OverlayFrame(practice, 14, 306, 271, 124);
-        OverlayTitle(Label(practice, "PLAYGROUND SETTINGS", 24, 310, Mint));
-        earlier = Action(practice, "-", 24, 335, 28, () => flow.Playground.AdjustForecast(-1), height: 22);
-        later = Action(practice, "+", 247, 335, 28, () => flow.Playground.AdjustForecast(1), height: 22);
-        forecastValue = Label(practice, "", 59, 336, new Color(220, 174, 255));
-        Label(practice, "Purple boxes / hold input", 59, 357, Muted);
-        lessDelay = Action(practice, "-", 24, 378, 28, () => flow.Playground.AdjustDelay(-1), height: 22);
-        moreDelay = Action(practice, "+", 247, 378, 28, () => flow.Playground.AdjustDelay(1), height: 22);
-        delayValue = Label(practice, "", 59, 379);
-        delayTiming = Label(practice, "", 24, 404, Muted);
+        practiceText = PracticeSideText("", inspectX, 109, Ink);
+        playgroundPose = PracticeSideText("", inspectX, 252, Mint);
+        displayMode = Action(practice, "", inspectX, 310, sideContent, flow.CycleDisplay, height: 24);
+        pausePractice = Action(practice, "", inspectX, 338, sideContent, flow.TogglePracticePause, height: 24);
+        stepPractice = Action(practice, "STEP / .", inspectX, 366, sideContent, flow.RequestPracticeStep, height: 24);
+        startRecording = Action(practice, "START REC", inspectX, 394, sideContent, flow.TogglePracticeRecording, height: 24);
+        stopRecording = Action(practice, "END REC", inspectX, 394, sideContent, flow.TogglePracticeRecording, height: 24);
 
         diagnostics = Layer();
         diagnosticsFrame = OverlayFrame(diagnostics, 306, 70, 318, 96);
@@ -272,16 +281,20 @@ internal sealed class TowerUi
 
     public void Refresh(CoopLobby flow)
     {
-        bool inSolo = flow.InPractice;
-        main.Visible = !inSolo && flow.MainMenu && flow.Submenu == MainSubmenu.None;
-        tools.Visible = flow.MainMenu && flow.Submenu == MainSubmenu.Tools;
-        settings.Visible = flow.MainMenu && flow.Submenu == MainSubmenu.Settings;
+        bool inSolo = flow.InPractice && !LevelScreenActive;
+        levelPicker.Visible = levelChosen != null;
+        levelEditorPage.Visible = levelChosen == null && editor != null;
+        diagnosticsToggle.IsVisible = !EditingLevel;
+        bool normal = !LevelScreenActive;
+        main.Visible = normal && !inSolo && flow.MainMenu && flow.Submenu == MainSubmenu.None;
+        tools.Visible = normal && flow.MainMenu && flow.Submenu == MainSubmenu.Tools;
+        settings.Visible = normal && flow.MainMenu && flow.Submenu == MainSubmenu.Settings;
         if (settings.Visible)
         {
             integerScaling.Text = Scaling == ArenaScaling.Integer ? "INTEGER / ACTIVE" : "INTEGER";
             aspectFitScaling.Text = Scaling == ArenaScaling.AspectFit ? "ASPECT FIT / ACTIVE" : "ASPECT FIT";
         }
-        replayBrowser.Visible = flow.MainMenu && flow.Submenu == MainSubmenu.Replays;
+        replayBrowser.Visible = normal && flow.MainMenu && flow.Submenu == MainSubmenu.Replays;
         if (replayBrowser.Visible)
         {
             bool hasReplay = replays.Length > 0;
@@ -292,9 +305,9 @@ internal sealed class TowerUi
             replayBrowserStatus.Text = replayOpenError ?? replayListError ??
                 (hasReplay ? $"Recording {replayIndex + 1} / {replays.Length}" : "Record a run in Debug Playground to play it here.");
         }
-        steamPanel.Visible = !inSolo && !flow.MainMenu && !flow.Playing && flow.SteamMode;
-        udp.Visible = !inSolo && !flow.MainMenu && !flow.Playing && !flow.SteamMode;
-        hud.Visible = inSolo || flow.Playing;
+        steamPanel.Visible = normal && !inSolo && !flow.MainMenu && !flow.Playing && flow.SteamMode;
+        udp.Visible = normal && !inSolo && !flow.MainMenu && !flow.Playing && !flow.SteamMode;
+        hud.Visible = normal && (inSolo || flow.Playing);
         rightHudTitle.Text = "";
         rightHudStatus.Text = "";
         spawnToggle.IsVisible = hud.Visible && !flow.InReplay;
@@ -307,9 +320,9 @@ internal sealed class TowerUi
             spawnFlyer.IsEnabled = flow.CanSpawn(CoopInput.SpawnFlyer);
             spawnFlying3.IsEnabled = flow.CanSpawn(CoopInput.SpawnFlying3);
         }
-        diagnostics.Visible = showDiagnostics;
-        practice.Visible = flow.InPlayground && showPractice && !showDiagnostics;
-        replayControls.Visible = flow.InReplay;
+        diagnostics.Visible = normal && showDiagnostics;
+        practice.Visible = normal && flow.InPlayground && showPractice && !showDiagnostics;
+        replayControls.Visible = normal && flow.InReplay;
         var steam = steamPanel.Visible || showDiagnostics ? flow.ReadSteamLobby() : default;
         if (steamPanel.Visible)
         {
@@ -317,7 +330,9 @@ internal sealed class TowerUi
             host.IsEnabled = join.IsEnabled = joinCode.IsEnabled = canJoin;
             invite.IsEnabled = inviteFriend.IsEnabled = friendPrev.IsEnabled = friendNext.IsEnabled =
                 steam.IsHost && !flow.Connecting;
-            ready.IsEnabled = steam.InLobby && !flow.Connecting;
+            steamLevel.Text = flow.SelectedLevel == null ? "SELECT LEVEL" : $"LEVEL {flow.SelectedLevel.Name}";
+            steamLevel.IsEnabled = !steam.LocalReady && !flow.Connecting;
+            ready.IsEnabled = steam.InLobby && !flow.Connecting && (flow.SelectedLevel != null || steam.LocalReady);
             ready.Text = steam.LocalReady ? "UNREADY" : "READY";
             ButtonTint(ready, steam.LocalReady ? PixelUiTheme.Ready : PixelUiTheme.Primary);
             steamMembers.Text = steam.InLobby
@@ -333,6 +348,8 @@ internal sealed class TowerUi
         }
         if (udp.Visible)
         {
+            udpLevel.Text = flow.SelectedLevel == null ? "SELECT LEVEL" : $"LEVEL {flow.SelectedLevel.Name}";
+            udpLevel.IsEnabled = !flow.Connecting;
             udpSlot.Text = $"ARCHER {flow.Slot + 1}";
             udpPort.Text = $"UDP PORT   {flow.Port}{(flow.Field == 1 ? " |" : "")}";
             udpPeer.Text = $"PEER   {flow.Remote}{(flow.Field == 2 ? " |" : "")}";
@@ -349,7 +366,8 @@ internal sealed class TowerUi
             udpSmoothing.Text = $"CORRECTION SMOOTHING   {(flow.UdpCorrectionSmoothing ? "ON" : "OFF")}   /   F6";
             udpMode.IsEnabled = udpLatency.IsEnabled = !flow.Connecting;
             udpDelay.IsEnabled = udpPrediction.IsEnabled = flow.ManualUdp && !flow.Connecting;
-            udpConnect.IsEnabled = udpSlot.IsEnabled = udpPort.IsEnabled = udpPeer.IsEnabled = !flow.Connecting;
+            udpSlot.IsEnabled = udpPort.IsEnabled = udpPeer.IsEnabled = !flow.Connecting;
+            udpConnect.IsEnabled = !flow.Connecting && flow.SelectedLevel != null;
             udpStatus.Color = flow.Error == null && flow.Connecting ? Mint : Amber;
             udpStatus.Text = flow.Error ?? flow.ReadyStatus?.Replace("   |   ", "\n") ?? (flow.Connecting ? "Connecting..." : "");
         }
@@ -394,20 +412,27 @@ internal sealed class TowerUi
                 string move = actor.CatchStop > 0 ? "CATCH STOP" : actor.Slide != 0 ? "SLIDE" :
                     age > world.Tuning.DodgeTicks ? "STALL" : actor.Dash != 0 ? "DODGE" :
                     actor.Ledge != 0 ? "LEDGE" : actor.Boost > 0 ? "BOOST" : "FREE";
-                practiceText.Text = $"Tick {world.Tick}  {move}   Dodge {age}   CD {actor.Cooldown}\n" +
-                    $"VX {actor.Vx}  VY {actor.Vy}  Coyote {actor.Coyote}\n" +
-                    $"Jump {actor.JumpBuffer}  Hold {actor.JumpHold}  Catch {actor.CatchStop}\n" +
-                    $"Wings {actor.Wings}  Pad {actor.LastPad}  Miracle {actor.MiracleTick}\n" +
-                    $"Last edge {Safe(lastPracticeEdge.ToString(), 24)}";
-                playgroundPose.Text = $"Sim {actor.X / (float)CoopWorld.Scale:0.00}, {actor.Y / (float)CoopWorld.Scale:0.00}   " +
-                    $"Draw {actor.X / CoopWorld.Scale}, {actor.Y / CoopWorld.Scale}\n" +
-                    "Frame 0 (static) / white sim, pink pivot";
-                displayMode.Text = DisplayLabel(flow.Display);
+                practiceText.Text = $"Tick {world.Tick}\n{move}\nDodge {age} / {actor.Cooldown}\n" +
+                    $"VX {actor.Vx}\nVY {actor.Vy}\nCoyote {actor.Coyote}\n" +
+                    $"Jump {actor.JumpBuffer} / {actor.JumpHold}\nCatch {actor.CatchStop}\n" +
+                    $"Wings {actor.Wings} Pad {actor.LastPad}\nMiracle {actor.MiracleTick}\n" +
+                    $"Edge {(lastPracticeEdge == 0 ? "-" : Safe(lastPracticeEdge.ToString(), 10))}";
+                playgroundPose.Text = $"Sim {actor.X / (float)CoopWorld.Scale:0.0} {actor.Y / (float)CoopWorld.Scale:0.0}\n" +
+                    $"Draw {actor.X / CoopWorld.Scale} {actor.Y / CoopWorld.Scale}\nFrame 0 (static)";
+                displayMode.Text = flow.Display switch
+                {
+                    ArenaDisplay.Overlay => "B: BOTH",
+                    ArenaDisplay.Hitboxes => "B: BOXES",
+                    _ => "B: SPRITES"
+                };
                 pausePractice.Text = flow.PracticePaused ? "RESUME" : "PAUSE";
                 stepPractice.IsEnabled = flow.PracticePaused;
-                startRecording.IsEnabled = !flow.Recording;
-                stopRecording.IsEnabled = flow.Recording;
-                replayStatus.Text = flow.ReplayStatus;
+                startRecording.IsVisible = !flow.Recording;
+                stopRecording.IsVisible = flow.Recording;
+                string status = flow.ReplayStatus;
+                replayStatus.Text = status.Length > 22 && status.EndsWith(".replay", StringComparison.Ordinal)
+                    ? $"Saved replay\n{status[..11]}\n{status[11..22]}\n{status[22..]}"
+                    : status;
                 int frames = flow.Playground.ForecastFrames;
                 int delay = flow.Playground.DelayTicks;
                 earlier.IsEnabled = frames > 0;
@@ -415,8 +440,8 @@ internal sealed class TowerUi
                 lessDelay.IsEnabled = delay > 0;
                 moreDelay.IsEnabled = delay < PlaygroundTools.MaxDelayTicks;
                 forecastValue.Text = frames == 0 ? "Forecast off" : $"Forecast +{frames}f";
-                delayValue.Text = $"Input delay {delay}t";
-                delayTiming.Text = $"{delay * 1000.0 / 60:0}ms local / ~{delay * 2000.0 / 60:0}ms RTT";
+                delayValue.Text = $"Delay {delay}t";
+                delayTiming.Text = $"{delay * 1000.0 / 60:0}ms local\n~{delay * 2000.0 / 60:0}ms RTT";
             }
         }
         else if (flow.Playing)
@@ -470,24 +495,61 @@ internal sealed class TowerUi
     {
         float zoom = gameplay is { } rect
             ? rect.Height / (float)Height
-            : Math.Min(width / (float)Width, height / (float)Height);
+            : Math.Min(width / (float)CanvasWidth, height / (float)Height);
         if (zoom <= 0)
             return;
         gum.Renderer.Camera.Zoom = zoom;
-        canvas.Width = gameplay.HasValue ? GameplayWidth : Width;
-        canvas.X = gameplay is { } layout ? layout.X / zoom : (width / zoom - Width) / 2;
+        editorArena = EditingLevel && gameplay is { } editorLayout ? ArenaLayout.Arena(editorLayout) : Rectangle.Empty;
+        canvas.X = gameplay is { } layout ? layout.X / zoom : (width / zoom - CanvasWidth) / 2;
         canvas.Y = gameplay is { } bounds ? bounds.Y / zoom : (height / zoom - Height) / 2;
-        practice.X = replayControls.X = gameplay.HasValue ? SideWidth : 0;
-        diagnostics.X = spawn.X = gameplay.HasValue ? GameplayWidth - Width : 0;
-        diagnosticsToggle.X = gameplay.HasValue ? RightPanel + 60 : 586;
+        replayControls.X = gameplay.HasValue ? SideWidth : 0;
+        diagnostics.X = CanvasWidth - PanelWidth;
+        spawn.X = gameplay.HasValue ? SideWidth * 2 : 0;
+        diagnosticsToggle.X = gameplay.HasValue ? RightPanel + 60 : CanvasWidth - 54;
         spawnToggle.X = RightPanel + 14;
         diagnosticsToggle.Y = spawnToggle.Y = gameplay.HasValue ? 428 : 10;
     }
 
-    public void Update(GameTime gameTime)
+    private void ConfigureMenuColumns(TextRuntime integerHelp, TextRuntime aspectFitHelp)
+    {
+        const int left = 36, gap = 20;
+        const int contentWidth = CanvasWidth - 2 * left;
+        const int toolWidth = (contentWidth - 2 * gap) / 3;
+        for (int i = 0; i < 3; i++)
+            PlaceButton((Button)toolControls[i], left + i * (toolWidth + gap), 128, toolWidth);
+
+        const int columnWidth = (contentWidth - gap) / 2;
+        const int second = left + columnWidth + gap;
+        PlaceButton(integerScaling, left, 126, columnWidth);
+        PlaceButton(aspectFitScaling, second, 126, columnWidth);
+        integerHelp.X = left;
+        aspectFitHelp.X = second;
+        integerHelp.Y = aspectFitHelp.Y = 184;
+        integerHelp.Width = aspectFitHelp.Width = columnWidth;
+        integerHelp.WidthUnits = aspectFitHelp.WidthUnits = DimensionUnitType.Absolute;
+    }
+
+    private static void WidenMenu(ContainerRuntime page)
+    {
+        // Convert the original menu coordinates once at initialization. Window resizing
+        // changes only the Gum camera zoom and canvas offset.
+        page.Width = CanvasWidth;
+        page.Children[0].Width = CanvasWidth - 28;
+        const float scale = (CanvasWidth - 72f) / (PanelWidth - 72f);
+        for (int i = 1; i < page.Children.Count; i++)
+        {
+            var element = page.Children[i];
+            element.X = 36 + (element.X - 36) * scale;
+            if (element.WidthUnits == DimensionUnitType.Absolute)
+                element.Width *= scale;
+        }
+    }
+
+    public void Update(GameTime gameTime, bool active)
     {
         gum.Update(gameTime);
         theme.Update(gum.Cursor);
+        UpdateEditorPointer(active);
 
     }
 
@@ -496,19 +558,22 @@ internal sealed class TowerUi
     {
         gum.Uninitialize();
         theme.Dispose();
+        pickerTexture.Dispose();
+        editorTexture.Dispose();
     }
 
     private ContainerRuntime Layer()
     {
-        var layer = new ContainerRuntime { Width = Width, Height = Height, HasEvents = false };
+        var layer = new ContainerRuntime { Width = PanelWidth, Height = Height, HasEvents = false };
         canvas.Children.Add(layer);
         return layer;
     }
 
-    private ContainerRuntime Page()
+    private ContainerRuntime Page(int width = PanelWidth)
     {
         var page = Layer();
-        page.Children.Add(theme.Frame(14, 14, 612, 452, new Color(74, 66, 99)));
+        page.Width = width;
+        page.Children.Add(theme.Frame(14, 14, width - 28, 452, new Color(74, 66, 99)));
         return page;
     }
 
@@ -529,6 +594,15 @@ internal sealed class TowerUi
         var label = new TextRuntime { X = x, Y = y, Text = text, Color = color ?? Ink };
         PixelUiTheme.Font(label);
         layer.Children.Add(label);
+        return label;
+    }
+
+    private TextRuntime PracticeSideText(string text, int x, int y, Color color)
+    {
+        var label = Label(practice, text, x, y, color);
+        label.Width = SideWidth - 16;
+        label.WidthUnits = DimensionUnitType.Absolute;
+        label.FontScale = .65f;
         return label;
     }
 
@@ -564,6 +638,10 @@ internal sealed class TowerUi
             browserControls.Add(button);
         else if (layer == settings)
             settingsControls.Add(button);
+        else if (layer == levelPicker)
+            levelControls.Add(button);
+        else if (layer == levelEditorPage)
+            editorControls.Add(button);
         else if (layer == steamPanel)
             steamControls.Add(button);
         return button;
@@ -591,7 +669,7 @@ internal sealed class TowerUi
     // Direct UDP already uses Tab to cycle its editable fields.
     public bool HandleMenuKeyboard(HostInput input)
     {
-        var controls = main.Visible ? menuControls : tools.Visible ? toolControls :
+        var controls = levelPicker.Visible ? levelControls : levelEditorPage.Visible ? editorControls : main.Visible ? menuControls : tools.Visible ? toolControls :
             replayBrowser.Visible ? browserControls : settings.Visible ? settingsControls : steamPanel.Visible ? steamControls : null;
         if (controls == null)
             return false;
@@ -604,7 +682,7 @@ internal sealed class TowerUi
             for (int count = 0; count < controls.Count; count++)
             {
                 index = (index + direction + controls.Count) % controls.Count;
-                if (controls[index].IsEnabled)
+                if (controls[index].IsEnabled && controls[index].IsVisible)
                 {
                     controls[index].IsFocused = true;
                     break;

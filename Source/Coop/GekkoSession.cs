@@ -1,5 +1,6 @@
 using System;
 using System.Net;
+using System.IO;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 
@@ -30,7 +31,7 @@ internal sealed class GekkoSession : IDisposable
     private readonly byte[] outgoing;
     private readonly IRollbackTransport transport;
     private IntPtr handle;
-    public CoopWorld World { get; } = new(GameplayConfiguration.Current);
+    public CoopWorld World { get; }
     public NetworkStatus Stats { get; private set; }
     public bool Connected { get; private set; }
     public bool Finished { get; private set; }
@@ -43,7 +44,7 @@ internal sealed class GekkoSession : IDisposable
     private const byte MinimumInputDelay = 2;
     public const byte DefaultLocalDelay = 4, DefaultPrediction = 14;
 
-    public static GekkoSession Connect(int slot, ushort port, string remote, bool recording = false, byte delay = DefaultLocalDelay, byte prediction = DefaultPrediction)
+    public static GekkoSession Connect(int slot, ushort port, string remote, bool recording = false, byte delay = DefaultLocalDelay, byte prediction = DefaultPrediction, ArenaDefinition arena = null)
     {
         if (slot is < 0 or > 1 || port == 0 ||
             !IPEndPoint.TryParse(remote, out var endpoint) || endpoint.AddressFamily != AddressFamily.InterNetwork ||
@@ -52,11 +53,11 @@ internal sealed class GekkoSession : IDisposable
         ValidateSettings(delay, prediction);
         IntPtr handle = tower_open(slot, port, endpoint.ToString(), (uint)CoopWorld.StateSize,
             delay, prediction, recording ? 1 : 0);
-        return new GekkoSession(handle, slot: slot, delay: delay, prediction: prediction);
+        return new GekkoSession(handle, slot: slot, delay: delay, prediction: prediction, arena: arena);
     }
 
     public static GekkoSession ConnectTransport(int slot, ulong peer, IRollbackTransport transport,
-        bool recording = false, byte delay = MinimumInputDelay, byte prediction = DefaultPrediction)
+        bool recording = false, byte delay = MinimumInputDelay, byte prediction = DefaultPrediction, ArenaDefinition arena = null)
     {
         try
         {
@@ -64,7 +65,7 @@ internal sealed class GekkoSession : IDisposable
                 throw new ArgumentException("Invalid peer or player slot.");
             ValidateSettings(delay, prediction);
             return new GekkoSession(tower_open_transport(slot, peer, (uint)CoopWorld.StateSize,
-                delay, prediction, recording ? 1 : 0), transport, slot, delay, prediction);
+                delay, prediction, recording ? 1 : 0), transport, slot, delay, prediction, arena);
         }
         catch
         {
@@ -82,16 +83,31 @@ internal sealed class GekkoSession : IDisposable
             throw new ArgumentException("Input delay must be 0–6 ticks and rollback window must be an even value from 6–18 ticks.");
     }
 
-    public static GekkoSession Replay(byte[] recording) =>
-        new(tower_replay(recording, checked((uint)recording.Length)));
+    private static ReadOnlySpan<byte> RecordingMagic => "TOWERCOOP1"u8;
+
+    public static GekkoSession Replay(byte[] recording)
+    {
+        ArenaDefinition arena = null;
+        if (recording.AsSpan().StartsWith(RecordingMagic))
+        {
+            using var reader = new BinaryReader(new MemoryStream(recording));
+            reader.BaseStream.Position = RecordingMagic.Length;
+            if (reader.ReadString() != GameplayConfiguration.Fingerprint)
+                throw new InvalidDataException("This replay requires matching gameplay.json.");
+            arena = LevelFiles.Decode(reader.ReadString());
+            recording = reader.ReadBytes(checked((int)(reader.BaseStream.Length - reader.BaseStream.Position)));
+        }
+        return new GekkoSession(tower_replay(recording, checked((uint)recording.Length)), arena: arena);
+    }
 
     private readonly int remoteSlot;
 
     private GekkoSession(IntPtr handle, IRollbackTransport transport = null, int slot = 0,
-        byte delay = DefaultLocalDelay, byte prediction = DefaultPrediction)
+        byte delay = DefaultLocalDelay, byte prediction = DefaultPrediction, ArenaDefinition arena = null)
     {
         this.handle = handle != IntPtr.Zero ? handle :
             throw new InvalidOperationException("GekkoNet could not start the session.");
+        World = new CoopWorld(GameplayConfiguration.Current, arena: arena);
         this.transport = transport;
         remoteSlot = 1 - slot;
         InputDelay = delay;
@@ -150,7 +166,7 @@ internal sealed class GekkoSession : IDisposable
                 case 2:
                     // Before the first advance the initial state is reconstructible.
                     if (e.Frame == -1 && e.Size != snapshot.Length)
-                        World.Load(new CoopWorld(World.Tuning).InitialSnapshot());
+                        World.Load(new CoopWorld(World.Tuning, arena: World.Arena).InitialSnapshot());
                     else
                     {
                         if (e.Size != snapshot.Length)
@@ -186,7 +202,13 @@ internal sealed class GekkoSession : IDisposable
             throw new InvalidOperationException("No confirmed recording.");
         byte[] recording = new byte[size];
         Marshal.Copy(data, recording, 0, recording.Length);
-        return recording;
+        using var result = new MemoryStream();
+        using var writer = new BinaryWriter(result);
+        writer.Write(RecordingMagic);
+        writer.Write(GameplayConfiguration.Fingerprint);
+        writer.Write(LevelFiles.Encode(World.Arena));
+        writer.Write(recording);
+        return result.ToArray();
     }
 
     public void Dispose()

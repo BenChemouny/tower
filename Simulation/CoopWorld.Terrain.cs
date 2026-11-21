@@ -6,53 +6,71 @@ public sealed partial class CoopWorld
 {
     private void TouchFallingPlatform(int id, Actor actor, int nextY)
     {
-        ref Tile tile = ref Tiles[0];
-        // A blocked landing retains its last safe fixed-point position, which can be above the surface.
-        if (tile.Mode == 0 && actor.Y <= tile.Y && nextY > tile.Y &&
-            Math.Abs(Difference(actor.X, tile.X + 15 * Scale, Width)) < 15 * Scale + BodyWidth(id) * Scale / 2)
+        for (int i = 0; i < Arena.Dynamic.Length; i++)
         {
-            tile.Mode = 1;
-            tile.Timer = 24;
+            ref Tile tile = ref Tiles[i];
+            if (Arena.Dynamic[i].Kind == ArenaPieceKind.Falling && tile.Mode == 0 &&
+                actor.Y <= tile.Y && nextY > tile.Y &&
+                OverlapsTileWidth(actor.X, tile.X, BodyWidth(id) * Scale / 2, TileWidth(i) * Scale))
+            {
+                tile.Mode = 1;
+                tile.Timer = 24;
+            }
         }
+    }
+
+    private void ResetTile(int index)
+    {
+        var home = Arena.Dynamic[index].Bounds;
+        Tiles[index] = new Tile { X = home.X * Scale, Y = home.Y * Scale };
     }
 
     private void StepTiles()
     {
-        MovePlatform(2, (34 + PingPong(Tick, 32)) * Scale, true);
-        MovePlatform(3, (150 + PingPong(Tick, 40)) * Scale, false);
-
-        ref Tile falling = ref Tiles[0];
-        if (falling.Mode == 1 && --falling.Timer == 0)
+        for (int i = 0; i < Arena.Dynamic.Length; i++)
         {
-            falling.Mode = 2;
-            Stats.FallenTiles++;
+            var definition = Arena.Dynamic[i];
+            bool horizontal = definition.Kind == ArenaPieceKind.MovingX;
+            if (horizontal || definition.Kind == ArenaPieceKind.MovingY)
+                MovePlatform(i, ((horizontal ? definition.Bounds.X : definition.Bounds.Y) +
+                    PingPong(Tick, definition.Travel)) * Scale, horizontal);
         }
-        if (falling.Mode == 2)
+
+        for (int i = 0; i < Arena.Dynamic.Length; i++)
         {
-            falling.Vy = Math.Min(900, falling.Vy + 38);
-            var (travel, hitTile) = FallingTravel(falling);
-            MovePlatform(0, falling.Y + travel, false, falling: true);
-            if (hitTile || falling.Y >= Height * Scale)
+            var definition = Arena.Dynamic[i];
+            ref Tile tile = ref Tiles[i];
+            if (tile.Mode == 3)
             {
-                falling.Mode = 3;
-                falling.Timer = 160;
+                if (--tile.Timer <= 0)
+                {
+                    var home = definition.Bounds;
+                    if (ActorInTile(home.X, home.Y, home.Width, home.Height))
+                        tile.Timer = 1;
+                    else
+                        ResetTile(i);
+                }
+                continue;
+            }
+            if (definition.Kind != ArenaPieceKind.Falling)
+                continue;
+            if (tile.Mode == 1 && --tile.Timer == 0)
+            {
+                tile.Mode = 2;
+                Stats.FallenTiles++;
+            }
+            if (tile.Mode != 2)
+                continue;
+            tile.Vy = Math.Min(900, tile.Vy + 38);
+            var (travel, hitTile) = FallingTravel(i, tile);
+            MovePlatform(i, tile.Y + travel, false, falling: true);
+            if (hitTile || tile.Y >= Height * Scale)
+            {
+                tile.Mode = 3;
+                tile.Timer = 160;
                 if (hitTile)
                     Stats.BrokenTiles++;
             }
-        }
-        else if (falling.Mode == 3 && --falling.Timer == 0 &&
-                 !ActorInTile(30, 100, 30, 10))
-            falling = new Tile { X = 30 * Scale, Y = 100 * Scale };
-        else if (falling.Mode == 3 && falling.Timer == 0)
-            falling.Timer = 1;
-
-        ref Tile brittle = ref Tiles[1];
-        if (brittle.Mode == 3 && --brittle.Timer == 0)
-        {
-            if (ActorInTile(110, 80, 10, 30))
-                brittle.Timer = 1;
-            else
-                brittle.Mode = 0;
         }
     }
 
@@ -74,11 +92,11 @@ public sealed partial class CoopWorld
         return Math.Min(step, range * 4 - step) / 2;
     }
 
-    private (int Travel, bool HitTile) FallingTravel(Tile tile)
+    private (int Travel, bool HitTile) FallingTravel(int index, Tile tile)
     {
         int left = tile.X;
-        int right = left + TileWidth(0) * Scale;
-        int bottom = tile.Y + TileHeight(0) * Scale;
+        int right = left + TileWidth(index) * Scale;
+        int bottom = tile.Y + TileHeight(index) * Scale;
         int travel = tile.Vy;
         bool hitTile = false;
 
@@ -94,11 +112,12 @@ public sealed partial class CoopWorld
             }
         }
 
-        foreach (var surface in Platforms)
+        foreach (var surface in Arena.Solids)
             CheckSurface(surface.X * Scale, surface.Y * Scale, surface.Width * Scale, surface.Height * Scale);
-        CheckSurface(Ghost.X * Scale, Ghost.Y * Scale, Ghost.Width * Scale, Ghost.Height * Scale);
-        for (int i = 1; i < Tiles.Length; i++)
-            if (Tiles[i].Mode <= 1)
+        foreach (var surface in Arena.OneWays)
+            CheckSurface(surface.X * Scale, surface.Y * Scale, surface.Width * Scale, surface.Height * Scale);
+        for (int i = 0; i < Arena.Dynamic.Length; i++)
+            if (i != index && Tiles[i].Mode <= 2)
                 CheckSurface(Tiles[i].X, Tiles[i].Y, TileWidth(i) * Scale, TileHeight(i) * Scale);
         return (travel, hitTile);
     }

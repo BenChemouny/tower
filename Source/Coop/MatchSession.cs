@@ -19,6 +19,9 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath)
     private SteamDatagrams steamWire;
     private string steamRoute;
     private int waitingTicks;
+    private (byte Delay, byte Window)? manualSettings;
+    public ArenaDefinition Arena { get; set; }
+
 
     public int Slot { get; private set; }
     public bool Playing => session is { Connected: true };
@@ -96,20 +99,11 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath)
             if (!ushort.TryParse(port, out var localPort))
                 throw new ArgumentException("Enter a valid local UDP port.");
             Slot = slot;
-            if (!manual)
-            {
-                sessionPeer = (ulong)(2 - slot);
-                readyCheck = new ReadyCheck(new LocalUdpDatagrams(localPort, remote, latency));
-                ReadyStatus = readyCheck.Status;
-                Error = null;
-                return;
-            }
-            session = latency == 0
-                ? GekkoSession.Connect(slot, localPort, remote, delay: delay, prediction: prediction)
-                : GekkoSession.ConnectTransport(slot, (ulong)(2 - slot),
-                    new LocalUdpDatagrams(localPort, remote, latency), delay: delay, prediction: prediction);
+            manualSettings = manual ? (delay, prediction) : null;
+            sessionPeer = (ulong)(2 - slot);
+            readyCheck = new ReadyCheck(new LocalUdpDatagrams(localPort, remote, latency), Arena, manualSettings);
+            ReadyStatus = readyCheck.Status;
             Error = null;
-            waitingTicks = 0;
         }
         catch (DllNotFoundException)
         {
@@ -130,7 +124,8 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath)
             if (useSteam && (steam.MatchFailure != null || !steam.ReadyAttemptActive))
                 throw new InvalidOperationException(steam.MatchFailure ?? "STEAM READY CHECK CANCELED");
             readyCheck.Receive(null);
-            ReadyStatus = readyCheck.Status;
+            ReadyStatus = readyCheck.Ready && manualSettings is { } manual
+                ? $"Manual UDP   {manual.Delay}f delay / {manual.Window}f rollback" : readyCheck.Status;
             if (readyCheck.Failure is { } failure)
                 throw new InvalidOperationException(failure);
             if (!readyCheck.Ready)
@@ -141,7 +136,8 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath)
             readyCheck = null;
             IRollbackTransport transport = useSteam ? check : new MatchDatagrams(check, check.MatchToken);
             session = GekkoSession.ConnectTransport(Slot, sessionPeer, transport,
-                useSteam && recordingPath != null, profile.Delay, profile.Window);
+                useSteam && recordingPath != null, manualSettings?.Delay ?? profile.Delay,
+                manualSettings?.Window ?? profile.Window, Arena);
             waitingTicks = 0;
         }
         catch (Exception failure) when (failure is InvalidOperationException or ArgumentException or
@@ -160,13 +156,16 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath)
 
     public void StartSteamWhenReady()
     {
+        if (Arena == null)
+            return;
+        manualSettings = null;
         steam.BeginReadyCheck();
         if (!steam.TryStart(out var start, out int slot, out sessionPeer))
             return;
 
         Slot = slot;
         steamWire = new SteamDatagrams(sessionPeer);
-        readyCheck = new ReadyCheck(new MatchDatagrams(steamWire, start.Token));
+        readyCheck = new ReadyCheck(new MatchDatagrams(steamWire, start.Token), Arena);
         ReadyStatus = readyCheck.Status;
         Error = null;
     }

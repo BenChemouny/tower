@@ -124,7 +124,7 @@ internal static class MovementChecks
         world.Step(Right | Shoot | ShootAlt, 0);
         world.Step(Right | ShootAlt, 0);
         world.Step(Right, 0);
-        Require(world.Stats.Shots == 2 && world.Actors[0].Ammo == 2, "adjacent-tick stagger shot");
+        Require(world.Stats.Shots == 2 && world.Actors[0].Ammo == T.StartingArrows - 2, "adjacent-tick stagger shot");
 
         world = At();
         var player = world.Actors[0];

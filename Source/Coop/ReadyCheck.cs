@@ -13,9 +13,11 @@ internal sealed class ReadyCheck : IRollbackTransport
 {
     private enum Kind : byte { Hello, HelloReply, Probe, Echo, End, Report, Commit }
 
-    private const uint Magic = 0x32524354;
-    private const int FingerprintOffset = 25, PacketSize = FingerprintOffset + 32, Samples = 200, TimeoutMs = 20000, WaitForPeerMs = 45000;
+    private const uint Magic = 0x33524354;
+    private const int FingerprintOffset = 25, LevelOffset = FingerprintOffset + 32, PacketSize = LevelOffset + 34, Samples = 200, TimeoutMs = 20000, WaitForPeerMs = 45000;
     private readonly IRollbackTransport wire;
+    private readonly byte[] levelFingerprint;
+    private readonly (byte Delay, byte Window)? manual;
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly ulong nonce;
     private ulong peer;
@@ -42,9 +44,11 @@ internal sealed class ReadyCheck : IRollbackTransport
         ? $"{Profile.Name} profile   {Profile.Delay}f delay / {Profile.Window}f rollback   |   {Rtt} ms RTT, {Lost / 2.0:0.#}% loss"
         : peer == 0 ? "READY. WAITING FOR PEER…" : $"MEASURING CONNECTION… {sent}/{Samples}";
 
-    public ReadyCheck(IRollbackTransport wire)
+    public ReadyCheck(IRollbackTransport wire, ArenaDefinition arena = null, (byte Delay, byte Window)? manual = null)
     {
         this.wire = wire;
+        this.manual = manual;
+        levelFingerprint = LevelFiles.Fingerprint(arena ?? ArenaDefinition.Default);
         Span<byte> id = stackalloc byte[sizeof(ulong)];
         do
         {
@@ -142,9 +146,20 @@ internal sealed class ReadyCheck : IRollbackTransport
         }
         if (target != nonce)
             return;
-        if (!bytes[FingerprintOffset..].SequenceEqual(NetworkProfile.Fingerprint))
+        if (!bytes[FingerprintOffset..LevelOffset].SequenceEqual(NetworkProfile.Fingerprint))
         {
             configurationFailure = "PEERS HAVE DIFFERENT ROLLBACK.JSON PROFILES";
+            return;
+        }
+        if (!bytes.Slice(LevelOffset, 32).SequenceEqual(levelFingerprint))
+        {
+            configurationFailure = "PEERS SELECTED DIFFERENT LEVELS OR LEVEL FILES";
+            return;
+        }
+        if (bytes[LevelOffset + 32] != (manual?.Delay ?? 255) ||
+            bytes[LevelOffset + 33] != (manual?.Window ?? 255))
+        {
+            configurationFailure = "PEERS HAVE DIFFERENT UDP MODE OR MANUAL SETTINGS";
             return;
         }
         // A probe also proves the peer saw our nonce. This lets a side recover
@@ -194,6 +209,9 @@ internal sealed class ReadyCheck : IRollbackTransport
         BinaryPrimitives.WriteUInt16LittleEndian(outgoing.AsSpan(21), (ushort)first);
         BinaryPrimitives.WriteUInt16LittleEndian(outgoing.AsSpan(23), (ushort)second);
         NetworkProfile.Fingerprint.CopyTo(outgoing.AsSpan(FingerprintOffset));
+        levelFingerprint.CopyTo(outgoing, LevelOffset);
+        outgoing[LevelOffset + 32] = manual?.Delay ?? 255;
+        outgoing[LevelOffset + 33] = manual?.Window ?? 255;
         wire.Send(outgoing, outgoing.Length);
     }
 

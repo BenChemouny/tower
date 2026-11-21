@@ -43,6 +43,8 @@
   <ItemGroup>
     <None Include="../../UIAssets/Pixel/*" Link="Content/Ui/Pixel/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../Levels/**/*.json" Link="Levels/%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../gameplay.json" Link="gameplay.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../rollback.json" Link="rollback.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="$(NativeBridgeArtifacts)/*LICENSE.txt;$(NativeBridgeArtifacts)/*.dylib"

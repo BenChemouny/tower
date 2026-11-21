@@ -28,6 +28,14 @@ internal static class GameplayConfiguration
             settings.ArrowBurstTicks is < 1 or > 60 || settings.ArrowGravity is < 60 or > 900 ||
             settings.ArrowTerminalSpeed is < 60 or > 420 || settings.ShooterGraceTicks is < 1 or > 60 ||
             settings.ArrowSeekingRange is < 1 or > 120 || settings.DeflectedFallDistance is < 1 or > 120 ||
+            settings.ArrowInventoryCapacity is < 1 or > 12 || settings.StartingArrows < 0 ||
+            settings.StartingArrows > settings.ArrowInventoryCapacity ||
+            settings.ArrowSeekTurn is < 0 or > 24 || settings.ArrowTinkRadiusPixels is < 1 or > 8 ||
+            settings.ArrowTinkBounceSpeed is < 15 or > 240 || settings.ArrowShieldBounceSpeed is < 15 or > 240 ||
+            settings.ArrowBounceHorizontalDragPercent is < 0 or > 100 ||
+            settings.ArrowDeflectionGraceTicks is < 1 or > 60 ||
+            settings.ArrowDeflectionLethalFallSpeed < 1 || settings.ArrowDeflectionLethalFallSpeed > settings.ArrowTerminalSpeed ||
+            settings.ShieldProtectionTicks is < 0 or > 60 ||
             settings.CatchStopTicks is < 1 or > 30 ||
             settings.JumpBufferTicks is < 1 or > 60 || settings.CoyoteTicks is < 1 or > 60 ||
             settings.DodgeCoyoteTicks < settings.CoyoteTicks || settings.DodgeCoyoteTicks > 60 ||

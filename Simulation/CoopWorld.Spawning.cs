@@ -48,7 +48,8 @@ public sealed partial class CoopWorld
             if (BlocksActor(y, x, y, false, height, width) || SpawnOccupied(x, y, width, height))
                 continue;
             Actors[id] = new Actor { X = x, Y = y, Facing = 1, PatrolX = x, PatrolY = y,
-                Ammo = id == GroundEnemy ? 3 : 0, Shield = id == Flying3 ? 2 : 0 };
+                Ammo = id == GroundEnemy ? Tuning.StartingArrows : 0, Shield = id == Flying3 ? 2 : 0 };
+            ClearArrowHitHistory(id);
             Stats.Spawned++;
             return;
         }

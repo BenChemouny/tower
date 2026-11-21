@@ -6,6 +6,8 @@ public sealed partial class CoopWorld
 {
     private bool Fire(int owner, int dx, int dy)
     {
+        if (dx == 0 && dy == 0)
+            return false;
         int slot = Array.FindIndex(Arrows, arrow => arrow.Mode == 0);
         if (slot < 0)
             return false;
@@ -15,10 +17,33 @@ public sealed partial class CoopWorld
             speed = speed * 181 / 256;
         Arrows[slot] = new Arrow { Mode = 1, Owner = owner, X = a.X, Y = Wrap(a.Y - ArrowOriginHeight(owner, a) * Scale, Height * Scale),
             Vx = dx * speed, Vy = dy * speed };
+        ref Arrow shot = ref Arrows[slot];
+        // Move the tip to the muzzle in pixel steps. A point-blank target or wall
+        // can stop this advance, and ordinary collision will handle that impact.
+        int muzzleSteps = Math.Min(dx == 0 ? int.MaxValue : (BodyWidth(owner) + 1) / 2,
+            dy == 0 ? int.MaxValue : dy < 0 ? BodyHeight(owner, a) - ArrowOriginHeight(owner, a) : ArrowOriginHeight(owner, a));
+        for (int step = 0; step < muzzleSteps; step++)
+        {
+            int x = Wrap(shot.X + dx * Scale, Width * Scale);
+            int y = Wrap(shot.Y + dy * Scale, Height * Scale);
+            if (FindArrowTerrain(x, y, shot.Y) >= 0 || OtherActorContains(owner, x, y))
+                break;
+            shot.X = x;
+            shot.Y = y;
+        }
+        shot.Cleared = ActorContains(owner, shot.X, shot.Y) ? 0 : 1;
         Stats.Shots++;
         if (owner >= 2)
             Stats.EnemyShots++;
         return true;
+    }
+
+    private bool OtherActorContains(int owner, int x, int y)
+    {
+        for (int id = 0; id < Actors.Length; id++)
+            if (id != owner && Actors[id].Respawn == 0 && ActorContains(id, x, y))
+                return true;
+        return false;
     }
 
     private void EnemyShot(int id)
@@ -99,7 +124,10 @@ public sealed partial class CoopWorld
                 a.PickupDelay--;
             if (a.Ricochet != 0)
             {
-                a.Vy = Math.Min(ShieldBounceSpeed, a.Vy + ArrowGravityStep);
+                a.Vx = a.Vx * (100 - Tuning.ArrowBounceHorizontalDragPercent) / 100;
+                a.Vy = Math.Min(ArrowFallLimit, a.Vy + ArrowGravityStep);
+                if (a.Harmless > 0 && a.Vy > 0)
+                    a.Harmless = Math.Max(0, a.Harmless - a.Vy);
                 continue;
             }
 
@@ -109,8 +137,6 @@ public sealed partial class CoopWorld
                 ApplySeeking(ref a);
                 a.Vy = Math.Min(ArrowFallLimit, a.Vy + ArrowGravityStep);
             }
-            if (a.Harmless > 0 && a.Vy > 0)
-                a.Harmless = Math.Max(0, a.Harmless - a.Vy);
         }
 
         // Shared substeps keep opposing arrows from skipping each other.
@@ -131,13 +157,16 @@ public sealed partial class CoopWorld
                 }
                 x = Wrap(x, Width * Scale);
                 y = Wrap(y, Height * Scale);
-                int supportTile = ArrowTerrain(x, y);
+                int supportTile = FindArrowTerrain(x, y, a.Y);
                 if (supportTile >= 0)
                 {
-                    if (supportTile != 0 && Tiles[supportTile - 1].Mode == 3)
+                    if (supportTile != 0 && Arena.Dynamic[supportTile - 1].Kind == ArenaPieceKind.Breakable)
+                    {
+                        Tiles[supportTile - 1].Mode = 3;
+                        Tiles[supportTile - 1].Timer = 150;
+                        Stats.BrokenTiles++;
                         DropArrow(ref a);
-                    else if (supportTile == 0 && a.Owner >= 2 && a.Ricochet == 0)
-                        a = default;
+                    }
                     else
                     {
                         a.Mode = 2;
@@ -165,26 +194,64 @@ public sealed partial class CoopWorld
 
     private void ApplySeeking(ref Arrow arrow)
     {
-        if (!Seeking || arrow.Harmless != 0)
+        if (!Seeking || Tuning.ArrowSeekTurn == 0 || arrow.SeekTarget < 0)
             return;
         int first = arrow.Owner < GroundEnemy ? GroundEnemy : 0;
         int end = arrow.Owner < GroundEnemy ? Actors.Length : GroundEnemy;
-        int bestDistance = Tuning.ArrowSeekingRange * Tuning.ArrowSeekingRange + 1;
-        int turn = 0;
-        for (int i = first; i < end; i++)
+        int locked = arrow.SeekTarget - 1;
+        if (locked >= first && locked < end && SeekCandidate(arrow, locked, out _, out int lockedTurn))
         {
-            if (Actors[i].Respawn != 0)
-                continue;
-            int dx = Difference(arrow.X, Actors[i].X, Width) / Scale;
-            int dy = Difference(arrow.Y, Actors[i].Y - ArrowOriginHeight(i, Actors[i]) * Scale, Height) / Scale;
-            int distance = dx * dx + dy * dy;
-            int dot = dx * arrow.Vx + dy * arrow.Vy;
-            int cross = dy * arrow.Vx - dx * arrow.Vy;
-            if (distance >= bestDistance || dot <= 0 || Math.Abs(cross) * 4 > dot * 3)
-                continue;
-            bestDistance = distance;
-            turn = Math.Clamp(cross / 1400, -10, 10);
+            Steer(ref arrow, lockedTurn);
+            return;
         }
+
+        int best = -1, bestDistance = int.MaxValue, turn = 0;
+        for (int i = first; i < end; i++)
+            if (SeekCandidate(arrow, i, out int distance, out int candidateTurn) && distance < bestDistance)
+            {
+                best = i;
+                bestDistance = distance;
+                turn = candidateTurn;
+            }
+        arrow.SeekTarget = best + 1;
+        Steer(ref arrow, turn);
+    }
+
+    private bool SeekCandidate(Arrow arrow, int target, out int distance, out int turn)
+    {
+        distance = turn = 0;
+        var actor = Actors[target];
+        if (actor.Respawn != 0 || (arrow.HitMask & (1 << target)) != 0)
+            return false;
+        int dx = Difference(arrow.X, actor.X, Width);
+        int dy = Difference(arrow.Y, actor.Y - ArrowOriginHeight(target, actor) * Scale, Height);
+        int x = dx / Scale, y = dy / Scale;
+        distance = x * x + y * y;
+        int dot = x * arrow.Vx + y * arrow.Vy;
+        int cross = y * arrow.Vx - x * arrow.Vy;
+        if (distance > Tuning.ArrowSeekingRange * Tuning.ArrowSeekingRange ||
+            dot <= 0 || Math.Abs(cross) * 4 > dot * 3 || !ArrowPathClear(arrow.X, arrow.Y, dx, dy))
+            return false;
+        turn = Math.Clamp(cross / 1400, -Tuning.ArrowSeekTurn, Tuning.ArrowSeekTurn);
+        return true;
+    }
+
+    private bool ArrowPathClear(int x, int y, int dx, int dy)
+    {
+        int steps = (Math.Max(Math.Abs(dx), Math.Abs(dy)) + Scale - 1) / Scale;
+        int previousY = y;
+        for (int i = 1; i <= steps; i++)
+        {
+            int nextY = Wrap(y + dy * i / steps, Height * Scale);
+            if (FindArrowTerrain(Wrap(x + dx * i / steps, Width * Scale), nextY, previousY) >= 0)
+                return false;
+            previousY = nextY;
+        }
+        return true;
+    }
+
+    private void Steer(ref Arrow arrow, int turn)
+    {
         int vx = arrow.Vx;
         int steeringLimit = Math.Max(Tuning.ArrowLaunchSpeed, Tuning.ArrowTerminalSpeed) * Scale / 60;
         arrow.Vx = Math.Clamp(arrow.Vx - turn * arrow.Vy / 1024, -steeringLimit, steeringLimit);
@@ -196,24 +263,24 @@ public sealed partial class CoopWorld
         arrow.Mode = 1;
         arrow.Vx = arrow.Vy = 0;
         arrow.Age = MaxArrowAge;
+        arrow.SeekTarget = -1; // An arrow falling from terrain does not resume seeking.
         arrow.Rest = arrow.SupportTile = arrow.SupportOffsetX = arrow.SupportOffsetY = 0;
     }
 
     // -1 is empty, 0 is permanent terrain, and positive values identify a tile.
-    private int ArrowTerrain(int x, int y)
+    private int FindArrowTerrain(int x, int y, int previousY)
     {
-        foreach (var tile in Platforms)
+        foreach (var tile in Arena.Solids)
             if (InRect(x, y, tile))
                 return 0;
-        ref Tile brittle = ref Tiles[1];
-        if (brittle.Mode == 0 && ArrowInTile(1, x, y))
+        foreach (var platform in Arena.OneWays)
         {
-            brittle.Mode = 3;
-            brittle.Timer = 150;
-            Stats.BrokenTiles++;
-            return 2;
+            int top = platform.Top * Scale;
+            if (previousY <= top && y >= top && Difference(previousY, y, Height) > 0 &&
+                x >= platform.Left * Scale && x < platform.Right * Scale)
+                return 0;
         }
-        for (int i = 0; i < Tiles.Length; i++)
+        for (int i = 0; i < Arena.Dynamic.Length; i++)
             if (Tiles[i].Mode != 3 && ArrowInTile(i, x, y))
                 return i + 1;
         return -1;
@@ -221,10 +288,26 @@ public sealed partial class CoopWorld
 
     private int ArrowGravityStep => (Tuning.ArrowGravity * Scale + 1800) / 3600;
     private int LethalArrowSpeed => (Tuning.ArrowLethalSpeed * Scale + 59) / 60;
-    private const int ShieldBounceSpeed = 11 * Scale / 8;
+    private int ShieldBounceSpeed => Tuning.ArrowShieldBounceSpeed * Scale / 60;
 
-    private bool IsRecoverable(Arrow arrow) => arrow.Ricochet != 0 ||
-        arrow.Vx * arrow.Vx + arrow.Vy * arrow.Vy < LethalArrowSpeed * LethalArrowSpeed;
+    private bool IsRecoverable(Arrow arrow)
+    {
+        if (arrow.Ricochet != 0 && (Tick < arrow.DeflectUntil || arrow.Harmless != 0 ||
+            arrow.Vy * 60 < Tuning.ArrowDeflectionLethalFallSpeed * Scale ||
+            arrow.Ricochet == 1 && !Tuning.ShieldDeflectionsCanRearm))
+            return true;
+        return arrow.Vx * arrow.Vx + arrow.Vy * arrow.Vy < LethalArrowSpeed * LethalArrowSpeed;
+    }
+
+    private void BeginDeflection(ref Arrow arrow, int kind)
+    {
+        arrow.Ricochet = kind; // 1: shield or armor, 2: arrow clash.
+        arrow.Harmless = Tuning.DeflectedFallDistance * Scale;
+        arrow.DeflectUntil = Tick + Tuning.ArrowDeflectionGraceTicks;
+        arrow.PickupDelay = Tuning.ArrowDeflectionGraceTicks;
+        arrow.SeekTarget = 0;
+        arrow.Age = MaxArrowAge;
+    }
 
     private void ArrowContact(ref Arrow arrow)
     {
@@ -238,7 +321,7 @@ public sealed partial class CoopWorld
         for (int target = 0; target < FirstFlyer; target++)
         {
             ref Actor a = ref Actors[target];
-            if (a.Respawn != 0 || a.Dash == 0 || IsProtectedFromOwnArrow(arrow, target) ||
+            if (a.Respawn != 0 || a.Dash == 0 || a.Ammo >= Tuning.ArrowInventoryCapacity || IsProtectedFromOwnArrow(arrow, target) ||
                 !ArrowBodyOverlapsPickup(target, arrow))
                 continue;
             CatchArrow(target);
@@ -250,12 +333,12 @@ public sealed partial class CoopWorld
         {
             ref Actor a = ref Actors[target];
             int inset = !IsFlyer(target) ? Tuning.ArrowDamageInsetPixels : 0;
-            if (a.Respawn != 0 || IsProtectedFromOwnArrow(arrow, target) ||
+            if (a.Respawn != 0 || (arrow.HitMask & (1 << target)) != 0 || IsProtectedFromOwnArrow(arrow, target) ||
                 !ArrowZoneContains(target, arrow.X, arrow.Y, -inset))
                 continue;
             bool sameTeam = (arrow.Owner < GroundEnemy) == (target < GroundEnemy);
             bool teammateDamage = target < GroundEnemy && Tuning.TeammateDamage;
-            if (arrow.Harmless > 0 || (arrow.Owner != target && sameTeam && !teammateDamage))
+            if (arrow.Owner != target && sameTeam && !teammateDamage)
                 continue;
 
             if (target < FirstFlyer)
@@ -271,7 +354,7 @@ public sealed partial class CoopWorld
     }
 
     private bool IsProtectedFromOwnArrow(Arrow arrow, int target) =>
-        arrow.Owner == target && (arrow.Cleared == 0 || arrow.Age < Tuning.ShooterGraceTicks && arrow.Wrapped == 0);
+        arrow.Owner == target && (!Tuning.ArrowSelfDamage || arrow.Cleared == 0 || arrow.Age < Tuning.ShooterGraceTicks && arrow.Wrapped == 0);
 
     private void ResolveArrowHit(ref Arrow arrow, int target)
     {
@@ -280,12 +363,20 @@ public sealed partial class CoopWorld
         if (Actors[target].Respawn != 0)
             return;
 
-        bool shielded = Actors[target].Shield != 0;
-        Hurt(target);
-        if (shielded)
+        var actor = Actors[target];
+        bool shielded = actor.Shield != 0;
+        bool protectedAfterHit = Tick < actor.ProtectedUntil;
+        int height = BodyHeight(target, actor);
+        if (!protectedAfterHit)
         {
-            var actor = Actors[target];
-            int height = BodyHeight(target, actor);
+            Hurt(target);
+            if (shielded)
+                Actors[target].ProtectedUntil = Tick + Tuning.ShieldProtectionTicks;
+            else
+                arrow.HitMask |= 1 << target;
+        }
+        if (shielded || protectedAfterHit || target == Flying3)
+        {
             int dx = Difference(actor.X, arrow.X, Width);
             int dy = Difference(actor.Y - height * Scale / 2, arrow.Y, Height);
             bool side = arrow.Vx != 0 && (arrow.Vy == 0 ||
@@ -300,21 +391,19 @@ public sealed partial class CoopWorld
                 arrow.Vx = Math.Sign(arrow.Vx) * ShieldBounceSpeed / 2;
                 arrow.Vy = arrow.Vy < 0 ? ShieldBounceSpeed : -ShieldBounceSpeed;
             }
-            arrow.Ricochet = 1;
-            arrow.PickupDelay = 12;
+            BeginDeflection(ref arrow, 1);
         }
     }
 
     private void TryPickUpArrow(ref Arrow arrow)
     {
-        for (int player = 0; player < Actors.Length; player++)
+        for (int player = 0; player < FirstFlyer; player++)
         {
-            if (Actors[player].Respawn != 0 ||
-                (player == Flying3 && arrow.Ricochet != 0) ||
-                (arrow.Mode == 1 && IsProtectedFromOwnArrow(arrow, player)) ||
+            if (Actors[player].Respawn != 0 || Actors[player].Ammo >= Tuning.ArrowInventoryCapacity ||
+                (arrow.Mode == 1 && arrow.Owner == player && (arrow.Cleared == 0 || arrow.Age < Tuning.ShooterGraceTicks)) ||
                 !ArrowBodyOverlapsPickup(player, arrow))
                 continue;
-            Actors[player].Ammo = Math.Min(12, Actors[player].Ammo + 1);
+            Actors[player].Ammo = Actors[player].Ammo + 1;
             Stats.Pickups++;
             arrow = default;
             return;
@@ -368,14 +457,16 @@ public sealed partial class CoopWorld
 
         foreach (var arrow in Arrows)
         {
-            if (arrow.Mode == 3 && arrow.PendingTarget == GroundEnemy)
-                return true;
-            if (arrow.Mode != 1 || arrow.Harmless != 0 || arrow.Owner >= GroundEnemy || IsRecoverable(arrow))
+            bool pending = arrow.Mode == 3 && arrow.PendingTarget == GroundEnemy;
+            if ((!pending && arrow.Mode != 1) || arrow.Owner >= GroundEnemy || IsRecoverable(arrow) ||
+                actor.Ammo >= Tuning.ArrowInventoryCapacity)
                 continue;
             int dx = Difference(arrow.X, actor.X, Width);
             int dy = Difference(arrow.Y, actor.Y - BodyHeight(GroundEnemy, actor) * Scale / 2, Height);
             if (Math.Abs(dx) <= 12 * Scale && Math.Abs(dy) <= 9 * Scale &&
-                dx * arrow.Vx + dy * arrow.Vy > 0)
+                arrow.Vx * actor.Facing < 0 && Math.Abs(arrow.Vx) >= Math.Abs(arrow.Vy) &&
+                arrow.Vx * dx + arrow.Vy * dy >= 0 &&
+                ArrowPathClear(arrow.X, arrow.Y, dx, dy))
                 return true;
         }
         return false;
@@ -383,18 +474,21 @@ public sealed partial class CoopWorld
 
     private void CatchPending(int target)
     {
+        if (Actors[target].Ammo >= Tuning.ArrowInventoryCapacity)
+            return;
         foreach (ref Arrow arrow in Arrows.AsSpan())
             if (arrow.Mode == 3 && arrow.PendingTarget == target && Tick <= arrow.PendingUntil)
             {
                 CatchArrow(target);
                 arrow = default;
+                return;
             }
     }
 
     private void CatchArrow(int target)
     {
         ref Actor a = ref Actors[target];
-        a.Ammo = Math.Min(12, a.Ammo + 1);
+        a.Ammo++;
         if (a.CatchStop == 0)
         {
             a.CatchVx = a.Vx;
@@ -411,22 +505,37 @@ public sealed partial class CoopWorld
         for (int i = 0; i < Arrows.Length; i++)
         {
             ref Arrow a = ref Arrows[i];
-            if (a.Mode != 1 || a.Cleared == 0 || a.Harmless != 0 || IsRecoverable(a))
+            if (a.Mode != 1 || a.Cleared == 0 || IsRecoverable(a))
                 continue;
             for (int j = i + 1; j < Arrows.Length; j++)
             {
                 ref Arrow b = ref Arrows[j];
-                if (b.Mode != 1 || b.Cleared == 0 || b.Harmless != 0 || IsRecoverable(b) || a.Owner == b.Owner ||
-                    Math.Abs(Difference(a.X, b.X, Width)) > 2 * Scale ||
-                    Math.Abs(Difference(a.Y, b.Y, Height)) > 2 * Scale)
+                if (b.Mode != 1 || b.Cleared == 0 || IsRecoverable(b) || a.Owner == b.Owner ||
+                    Math.Abs(Difference(a.X, b.X, Width)) > Tuning.ArrowTinkRadiusPixels * Scale ||
+                    Math.Abs(Difference(a.Y, b.Y, Height)) > Tuning.ArrowTinkRadiusPixels * Scale)
                     continue;
-                (a.Vx, b.Vx) = (b.Vx / 2, a.Vx / 2);
-                a.Vy = b.Vy = -245;
-                a.Harmless = b.Harmless = Tuning.DeflectedFallDistance * Scale;
-                a.Age = b.Age = MaxArrowAge;
+                int separation = Math.Sign(Difference(a.X, b.X, Width));
+                if (separation == 0)
+                    separation = a.Vx < b.Vx ? -1 : 1;
+                int speed = Tuning.ArrowTinkBounceSpeed * Scale / 60;
+                a.Vx = -separation * speed;
+                b.Vx = separation * speed;
+                a.Vy = b.Vy = -speed;
+                BeginDeflection(ref a, 2);
+                BeginDeflection(ref b, 2);
                 Stats.Tinks++;
                 break;
             }
+        }
+    }
+
+    private void ClearArrowHitHistory(int id)
+    {
+        foreach (ref Arrow arrow in Arrows.AsSpan())
+        {
+            arrow.HitMask &= ~(1 << id);
+            if (arrow.SeekTarget == id + 1)
+                arrow.SeekTarget = 0;
         }
     }
 

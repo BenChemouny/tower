@@ -1,0 +1,18 @@
+[
+  {"kind": "Player1", "x": 35, "y": 70, "width": 1, "height": 1, "travel": 0},
+  {"kind": "Player2", "x": 285, "y": 70, "width": 1, "height": 1, "travel": 0},
+  {"kind": "Solid", "x": 10, "y": 70, "width": 50, "height": 10, "travel": 0},
+  {"kind": "Solid", "x": 260, "y": 70, "width": 50, "height": 10, "travel": 0},
+  {"kind": "Solid", "x": 0, "y": 170, "width": 50, "height": 10, "travel": 0},
+  {"kind": "Solid", "x": 270, "y": 170, "width": 50, "height": 10, "travel": 0},
+  {"kind": "Solid", "x": 110, "y": 105, "width": 100, "height": 10, "travel": 0},
+  {"kind": "Solid", "x": 110, "y": 200, "width": 100, "height": 10, "travel": 0},
+  {"kind": "MovingY", "x": 75, "y": 95, "width": 20, "height": 10, "travel": 100},
+  {"kind": "MovingY", "x": 225, "y": 95, "width": 20, "height": 10, "travel": 100},
+  {"kind": "OneWay", "x": 130, "y": 155, "width": 60, "height": 10, "travel": 0},
+  {"kind": "Breakable", "x": 100, "y": 125, "width": 10, "height": 30, "travel": 0},
+  {"kind": "Breakable", "x": 210, "y": 125, "width": 10, "height": 30, "travel": 0},
+  {"kind": "Falling", "x": 10, "y": 120, "width": 30, "height": 10, "travel": 0},
+  {"kind": "Wings", "x": 153, "y": 82, "width": 15, "height": 14, "travel": 0},
+  {"kind": "JumpPad", "x": 151, "y": 197, "width": 20, "height": 3, "travel": 0}
+]

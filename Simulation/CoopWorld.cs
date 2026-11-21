@@ -24,7 +24,8 @@ public sealed partial class CoopWorld
     private int HalfActor => ActorWidth * Scale / 2;
     public const int GroundEnemy = 2, FirstFlyer = 3, Flying3 = 5, ActorCount = 6;
     private const int FlyerWidth = 12;
-    private const int DynamicTileCount = 4;
+    private const int DynamicTileCount = ArenaDefinition.DynamicCapacity;
+    public ArenaDefinition Arena { get; }
     private readonly int[] previousSpawnInputs = new int[2];
     public static bool IsFlyer(int id) => id >= FirstFlyer;
     public int BodyHeight(int id, Actor actor) =>
@@ -37,12 +38,13 @@ public sealed partial class CoopWorld
         public int X, Y, Vx, Vy, Previous, Facing, AimX, AimY, Aiming;
         public int Ammo, Shield, Dash, Cooldown, JumpHold, Coyote, JumpBuffer, Respawn, CatchStop;
         public int DashStarted, Slide, Boost, JumpSpeed, LastPad, Wings, WingUsed;
-        public int CatchVx, CatchVy, MiracleTick, Ledge, Duck, Pressed, WallForce, PatrolX, PatrolY;
+        public int CatchVx, CatchVy, MiracleTick, Ledge, Duck, Pressed, WallForce, PatrolX, PatrolY, ProtectedUntil;
     }
     public struct Arrow
     {
         // 0 = free, 1 = flying, 2 = resting, 3 = pending hit.
         public int Mode, Owner, X, Y, Vx, Vy, Age, Cleared, Wrapped, Harmless, Rest, PendingTarget, PendingUntil, Ricochet, PickupDelay;
+        public int DeflectUntil, HitMask, SeekTarget;
         // One-based tile slot. Zero means the arrow has no moving support.
         public int SupportTile, SupportOffsetX, SupportOffsetY;
     }
@@ -56,20 +58,6 @@ public sealed partial class CoopWorld
         public int Stomps, Catches, Tinks, Pickups, Crushed, Spawned;
     }
 
-    private static readonly ArenaPoint[] Spawns = { new(46, 100), new(93, 100) };
-    private static readonly ArenaRect[] platforms =
-    {
-        new(0, 60, 30, 10), new(80, 50, 30, 10), new(140, 60, 40, 10),
-        new(210, 50, 40, 10), new(280, 60, 40, 10),
-        new(0, 120, 30, 10), new(70, 100, 40, 10), new(190, 100, 80, 10),
-        new(280, 120, 40, 10), new(140, 130, 40, 10),
-        new(20, 180, 60, 10), new(90, 160, 30, 10),
-        new(190, 160, 40, 10), new(240, 180, 60, 10)
-    };
-    public static ReadOnlySpan<ArenaRect> Platforms => platforms;
-    public static readonly ArenaRect Ghost = new(140, 210, 40, 10);
-    public static readonly ArenaRect JumpPad = new(240, 97, 20, 3);
-    public static readonly ArenaRect WingsPickup = new(150, 115, 15, 14);
     public bool Solo { get; }
     public bool Seeking { get; set; } = true;
     public readonly Actor[] Actors = new Actor[ActorCount];
@@ -79,26 +67,30 @@ public sealed partial class CoopWorld
     public ref Counters Stats => ref counters[0];
     public int Tick => Stats.Tick;
 
-    public CoopWorld(GameplayTuning tuning, bool solo = false)
+    public CoopWorld(GameplayTuning tuning, bool solo = false, ArenaDefinition arena = null)
     {
         Tuning = tuning ?? throw new ArgumentNullException(nameof(tuning));
         Solo = solo;
+        Arena = arena ?? ArenaDefinition.Default;
         Spawn(0);
         Spawn(1);
         for (int i = GroundEnemy; i < Actors.Length; i++)
             Actors[i].Respawn = int.MaxValue;
         if (Solo)
             Actors[1].Respawn = int.MaxValue;
-        Tiles[0] = new Tile { X = 30 * Scale, Y = 100 * Scale };
-        Tiles[1] = new Tile { X = 110 * Scale, Y = 80 * Scale };
-        Tiles[2] = new Tile { X = 34 * Scale, Y = 146 * Scale };
-        Tiles[3] = new Tile { X = 150 * Scale, Y = 150 * Scale };
+        for (int index = 0; index < Tiles.Length; index++)
+        {
+            if (index >= Arena.Dynamic.Length)
+                Tiles[index].Mode = 4;
+            else
+                ResetTile(index);
+        }
     }
 
     private void Spawn(int id)
     {
-        Actors[id] = new Actor { X = Spawns[id].X * Scale, Y = Spawns[id].Y * Scale,
-            Facing = id == 1 ? -1 : 1, Ammo = id < 2 ? 4 : 0, Shield = id < 2 ? 1 : 0 };
+        Actors[id] = new Actor { X = Arena.Spawn(id).X * Scale, Y = Arena.Spawn(id).Y * Scale,
+            Facing = id == 1 ? -1 : 1, Ammo = id < 2 ? Tuning.StartingArrows : 0, Shield = id < 2 ? 1 : 0 };
     }
 
     public void Step(CoopInput first, CoopInput second)
@@ -137,9 +129,10 @@ public sealed partial class CoopWorld
             return true;
         if (id >= GroundEnemy || Tick < actor.Respawn)
             return false;
-        if (BodyAt(id, Spawns[id].X * Scale, Spawns[id].Y * Scale))
+        if (BodyAt(id, Arena.Spawn(id).X * Scale, Arena.Spawn(id).Y * Scale))
             return false;
         Spawn(id);
+        ClearArrowHitHistory(id);
         Stats.Respawns++;
         return true;
     }
@@ -170,19 +163,22 @@ public sealed partial class CoopWorld
         if (height == 0) height = ActorHeight;
         int halfWidth = (width == 0 ? ActorWidth : width) * Scale / 2;
         int nextX = Wrap(x, Width * Scale), nextY = Wrap(y, Height * Scale);
-        foreach (ArenaRect tile in Platforms)
+        foreach (ArenaRect tile in Arena.Solids)
             if (BodyOverlaps(nextX, nextY, tile, height, halfWidth))
                 return true;
         for (int i = 0; i < Tiles.Length; i++)
             if (i != ignoreTile && Tiles[i].Mode <= 1 && TileOverlapsBody(i, nextX, nextY, height, halfWidth))
                 return true;
-        return !drop && y > previousY && previousY <= Ghost.Top * Scale &&
-            y > Ghost.Top * Scale && nextX + halfWidth > Ghost.Left * Scale &&
-            nextX - halfWidth < Ghost.Right * Scale;
+        if (!drop && y > previousY)
+            foreach (var platform in Arena.OneWays)
+                if (previousY <= platform.Top * Scale && y > platform.Top * Scale &&
+                    OverlapsTileWidth(nextX, platform.Left * Scale, halfWidth, platform.Width * Scale))
+                    return true;
+        return false;
     }
 
-    private static int TileWidth(int index) => index switch { 0 => 30, 1 => TileSize, _ => 20 };
-    private static int TileHeight(int index) => index == 1 ? 30 : TileSize;
+    private int TileWidth(int index) => Arena.Dynamic[index].Bounds.Width;
+    private int TileHeight(int index) => Arena.Dynamic[index].Bounds.Height;
 
     public ArenaRect TileRect(int index) => new(Tiles[index].X / Scale, Tiles[index].Y / Scale,
         TileWidth(index), TileHeight(index));

@@ -59,10 +59,15 @@ public sealed class Game1 : Game
         arenaTarget = null;
     }
 
-    private void OnTextInput(object sender, TextInputEventArgs input) => lobby.Text(input.Character);
+    private void OnTextInput(object sender, TextInputEventArgs input)
+    {
+        if (!ui.LevelScreenActive)
+            lobby.Text(input.Character);
+    }
 
-    internal void OpenSolo() => lobby.OpenPractice();
-    internal void OpenPlayground() => lobby.OpenPractice(playground: true);
+    internal void OpenSolo() => ui.OpenLevelPicker(level => lobby.OpenPractice(level: level));
+    internal void OpenPlayground() => ui.OpenLevelPicker(level => lobby.OpenPractice(playground: true, level));
+    internal void ChooseLobby(bool steamLobby) => ui.OpenLevelPicker(level => lobby.OpenLobby(steamLobby, level));
     protected override void Draw(GameTime gameTime)
     {
         var backBuffer = GraphicsDevice.PresentationParameters;
@@ -71,7 +76,7 @@ public sealed class Game1 : Game
         if (width <= 0 || height <= 0)
             return;
 
-        bool inArena = lobby.Playing || lobby.InPractice;
+        bool inArena = !ui.LevelScreenActive && (lobby.Playing || lobby.InPractice);
         Rectangle layout = ArenaLayout.Fit(width, height, ui.Scaling);
         if (inArena)
         {
@@ -84,13 +89,13 @@ public sealed class Game1 : Game
         }
         GraphicsDevice.Viewport = new Viewport(0, 0, width, height);
         GraphicsDevice.Clear(ClearColor);
-        if (inArena)
+        if (inArena || ui.EditingLevel)
         {
             arenaComposite.Begin(samplerState: SamplerState.PointClamp);
-            arenaComposite.Draw(arenaTarget, ArenaLayout.Arena(layout), Color.White);
+            arenaComposite.Draw(inArena ? arenaTarget : ui.EditorPreview, ArenaLayout.Arena(layout), Color.White);
             arenaComposite.End();
         }
-        ui.Layout(width, height, inArena ? layout : null);
+        ui.Layout(width, height, inArena || ui.EditingLevel ? layout : null);
         ui.Draw();
         base.Draw(gameTime);
     }
@@ -99,7 +104,10 @@ public sealed class Game1 : Game
     {
         steam.Pump();
         if (steam.TakeInvite() is > 0 and var invite)
+        {
+            ui.CancelLevelPicker();
             lobby.JoinSteamInvite(invite);
+        }
 
         bool active = IsActive;
         var keyboard = active ? Keyboard.GetState() : default;
@@ -113,15 +121,17 @@ public sealed class Game1 : Game
         }
 
         lobby.EditingJoinCode = ui.EditingJoinCode;
-        if (!steam.OverlayActive && ui.HandleMenuKeyboard(input))
+        if (!steam.OverlayActive && (ui.HandleMenuKeyboard(input) || ui.LevelScreenActive))
             lobby.EditingJoinCode = false;
-        else
+        else if (!ui.LevelScreenActive)
             lobby.Update(input);
         base.Update(gameTime);
         if (lobby.EditingJoinCode && input.Pressed(Keys.Enter))
             ui.SubmitJoinCode(lobby);
-        if (input.Pressed(Keys.F2))
+        if (!ui.LevelScreenActive && !lobby.Playing && !lobby.Connecting && input.Pressed(Keys.F2))
             OpenSolo();
+        if (!ui.LevelScreenActive && !lobby.Playing && !lobby.Connecting && input.Pressed(Keys.F4))
+            ChooseLobby(!lobby.MainMenu && !lobby.SteamMode);
         if (input.Pressed(Keys.F3))
             ui.ToggleDiagnostics();
         if (input.Pressed(Keys.F7) && !steam.OverlayActive)
@@ -132,8 +142,9 @@ public sealed class Game1 : Game
         ui.Refresh(lobby);
         int width = GraphicsDevice.PresentationParameters.BackBufferWidth;
         int height = GraphicsDevice.PresentationParameters.BackBufferHeight;
-        ui.Layout(width, height, lobby.Playing || lobby.InPractice ? ArenaLayout.Fit(width, height, ui.Scaling) : null);
-        ui.Update(gameTime);
+        bool useArenaLayout = ui.EditingLevel || !ui.LevelScreenActive && (lobby.Playing || lobby.InPractice);
+        ui.Layout(width, height, useArenaLayout ? ArenaLayout.Fit(width, height, ui.Scaling) : null);
+        ui.Update(gameTime, active && !steam.OverlayActive);
 
         // Pacing changes when ticks are scheduled, never the simulation step.
         TargetElapsedTime = TimeSpan.FromSeconds(1.0 / 60 + lobby.FramePacingSeconds);

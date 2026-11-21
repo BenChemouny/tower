@@ -7,6 +7,24 @@ public sealed partial class CoopWorld
     private const CoopInput DodgeButtons = CoopInput.Dodge | CoopInput.DodgeAlt;
     private const CoopInput ShootButtons = CoopInput.Shoot | CoopInput.ShootAlt;
 
+    private bool OnOneWay(Actor a)
+    {
+        foreach (var platform in Arena.OneWays)
+            if (Math.Abs(a.Y - platform.Top * Scale) <= Scale &&
+                OverlapsTileWidth(a.X, platform.X * Scale, HalfActor, platform.Width * Scale))
+                return true;
+        return false;
+    }
+
+    private bool OnJumpPad(Actor a)
+    {
+        foreach (var pad in Arena.JumpPads)
+            if (a.Y >= pad.Top * Scale && a.Y <= pad.Bottom * Scale &&
+                a.X >= pad.Left * Scale && a.X < pad.Right * Scale)
+                return true;
+        return false;
+    }
+
     private void MoveActor(int id, CoopInput input)
     {
         if (!Ready(id))
@@ -21,8 +39,7 @@ public sealed partial class CoopWorld
         int dx = Axis(input, CoopInput.Right, CoopInput.Left);
         int dy = Axis(input, CoopInput.Down, CoopInput.Up);
         bool dropping = dy > 0 && jumpHeld && a.Aiming == 0 &&
-            Math.Abs(a.Y - Ghost.Top * Scale) <= Scale &&
-            a.X + HalfActor > Ghost.Left * Scale && a.X - HalfActor < Ghost.Right * Scale;
+            OnOneWay(a);
         int height = BodyHeight(id, a);
         bool ground = a.Vy >= 0 && (BlocksActor(a.Y, a.X, a.Y + Scale, dropping, height) ||
             BodyAt(id, a.X, a.Y + Scale));
@@ -30,12 +47,12 @@ public sealed partial class CoopWorld
         if (ground)
         {
             a.Coyote = a.Dash > 0 ? Tuning.DodgeCoyoteTicks : Tuning.CoyoteTicks;
-            a.LastPad = a.Y >= JumpPad.Top * Scale && a.Y <= JumpPad.Bottom * Scale &&
-                a.X >= JumpPad.Left * Scale && a.X < JumpPad.Right * Scale ? 1 : 0;
+            a.LastPad = OnJumpPad(a) ? 1 : 0;
             a.WingUsed = 0;
         }
-        if (InRect(a.X, a.Y - 5 * Scale, WingsPickup))
-            a.Wings = 1;
+        foreach (var pickup in Arena.Wings)
+            if (InRect(a.X, a.Y - 5 * Scale, pickup))
+                a.Wings = 1;
 
         a.Cooldown = Math.Max(0, a.Cooldown - 1);
         if ((pressed & CoopInput.Jump) != 0)
@@ -192,8 +209,7 @@ public sealed partial class CoopWorld
         if (fall > 0 && a.Vy == 0 && a.Aiming == 0 && a.Dash == 0 && a.JumpBuffer > 0)
         {
             a.Coyote = Tuning.CoyoteTicks;
-            a.LastPad = a.Y >= JumpPad.Top * Scale && a.Y <= JumpPad.Bottom * Scale &&
-                a.X >= JumpPad.Left * Scale && a.X < JumpPad.Right * Scale ? 1 : 0;
+            a.LastPad = OnJumpPad(a) ? 1 : 0;
             Jump(ref a, dx, 0, false);
         }
         AgeJumpWindows(ref a, ground);

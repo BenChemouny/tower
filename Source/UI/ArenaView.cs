@@ -41,21 +41,29 @@ internal sealed class ArenaView : IDisposable
         Box(0, 0, 320, 240, new Color(17, 15, 29));
         Box(5, 36, 114, 204, new Color(25, 20, 40));
         Box(200, 36, 116, 204, new Color(25, 20, 40));
-        foreach (ArenaRect platform in CoopWorld.Platforms)
+        foreach (ArenaRect platform in world.Arena.Solids)
             Platform(platform, new Color(67, 53, 83), new Color(155, 123, 142));
-        Platform(CoopWorld.Ghost, new Color(48, 95, 108), new Color(103, 180, 192));
-
-        Platform(CoopWorld.JumpPad, new Color(75, 156, 106), new Color(132, 239, 134));
-        var wings = CoopWorld.WingsPickup;
-        Box(wings.Center.X - 5, wings.Center.Y, 4, 3, Color.PaleGoldenrod);
-        Box(wings.Center.X + 1, wings.Center.Y, 4, 3, Color.PaleGoldenrod);
-        for (int i = 0; i < world.Tiles.Length; i++)
+        foreach (var ghost in world.Arena.OneWays)
+            Platform(ghost, new Color(48, 95, 108), new Color(103, 180, 192));
+        foreach (var pad in world.Arena.JumpPads)
+            Platform(pad, new Color(75, 156, 106), new Color(132, 239, 134));
+        foreach (var wings in world.Arena.Wings)
+        {
+            Box(wings.Center.X - 5, wings.Center.Y, 4, 3, Color.PaleGoldenrod);
+            Box(wings.Center.X + 1, wings.Center.Y, 4, 3, Color.PaleGoldenrod);
+        }
+        for (int i = 0; i < world.Arena.Dynamic.Length; i++)
         {
             var tile = world.Tiles[i];
             if (tile.Mode == 3)
                 continue;
-            Color color = i >= 2 ? new Color(80, 127, 179) : i == 1 ? new Color(163, 105, 195) :
-                tile.Mode == 1 && (tile.Timer / 3) % 2 == 0 ? new Color(249, 178, 112) : new Color(182, 111, 66);
+            Color color = world.Arena.Dynamic[i].Kind switch
+            {
+                ArenaPieceKind.Breakable => new Color(163, 105, 195),
+                ArenaPieceKind.Falling when tile.Mode == 1 && (tile.Timer / 3) % 2 == 0 => new Color(249, 178, 112),
+                ArenaPieceKind.Falling => new Color(182, 111, 66),
+                _ => new Color(80, 127, 179)
+            };
             Platform(world.TileRect(i), color, Color.Lerp(color, Color.White, .35f));
         }
 
