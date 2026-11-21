@@ -4,30 +4,39 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace Tower;
 
+internal enum ArenaDisplay { Sprites, Overlay, Hitboxes }
+
 internal sealed class ArenaView : IDisposable
 {
     private readonly SpriteBatch batch;
     private readonly Texture2D pixel;
-    private readonly Texture2D arrowSprite;
+    private readonly Texture2D[] arrowSprites;
     private static readonly Color Accent = new(98, 224, 198);
     private static readonly Color Peer = new(252, 197, 124);
+    private static readonly Color ForecastBody = new(220, 174, 255);
+    private static readonly Color ForecastDamage = new(251, 153, 216);
+    private static readonly Color ForecastPickup = new(166, 155, 247);
 
     public ArenaView(GraphicsDevice device)
     {
         batch = new SpriteBatch(device);
         pixel = new Texture2D(device, 1, 1);
         pixel.SetData(new[] { Color.White });
-        arrowSprite = MakeArrowSprite(device);
+        arrowSprites = new Texture2D[CoopWorld.FirstFlyer];
+        for (int owner = 0; owner < arrowSprites.Length; owner++)
+            arrowSprites[owner] = MakeArrowSprite(device, ActorColor(owner));
     }
 
-    public void Render(CoopWorld world, int localSlot, bool dark, Vector2? remotePosition, Matrix transform)
+    public void Render(CoopWorld world, int localSlot, bool dark, Vector2? remotePosition, Matrix transform,
+        ArenaDisplay display, CoopWorld forecast)
     {
         batch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: transform);
-        DrawMatch(world, localSlot, dark, remotePosition);
+        DrawMatch(world, localSlot, dark, remotePosition, display, forecast);
         batch.End();
     }
 
-    private void DrawMatch(CoopWorld world, int localSlot, bool dark, Vector2? remotePosition)
+    private void DrawMatch(CoopWorld world, int localSlot, bool dark, Vector2? remotePosition,
+        ArenaDisplay display, CoopWorld forecast)
     {
         Box(0, 0, 320, 240, new Color(17, 15, 29));
         Box(5, 36, 114, 204, new Color(25, 20, 40));
@@ -45,7 +54,7 @@ internal sealed class ArenaView : IDisposable
             var tile = world.Tiles[i];
             if (tile.Mode == 3)
                 continue;
-            Color color = i == 1 ? new Color(163, 105, 195) :
+            Color color = i >= 2 ? new Color(80, 127, 179) : i == 1 ? new Color(163, 105, 195) :
                 tile.Mode == 1 && (tile.Timer / 3) % 2 == 0 ? new Color(249, 178, 112) : new Color(182, 111, 66);
             Platform(world.TileRect(i), color, Color.Lerp(color, Color.White, .35f));
         }
@@ -53,16 +62,29 @@ internal sealed class ArenaView : IDisposable
         if (dark)
             Box(0, 0, CoopWorld.Width, CoopWorld.Height, Color.Black * .82f);
 
+        if (forecast != null)
+        {
+            DrawActors(forecast, localSlot, null, ArenaDisplay.Hitboxes, predicted: true);
+            DrawArrows(forecast, ArenaDisplay.Hitboxes, predicted: true);
+        }
+        DrawActors(world, localSlot, remotePosition, display);
+        DrawArrows(world, display);
+    }
+
+    private void DrawActors(CoopWorld world, int localSlot, Vector2? remotePosition, ArenaDisplay display, bool predicted = false)
+    {
         for (int i = 0; i < world.Actors.Length; i++)
             if (world.Actors[i].Respawn == 0)
-                WrappedActor(world, i, localSlot, remotePosition);
+                WrappedActor(world, i, localSlot, remotePosition, display, predicted);
+    }
 
+    private void DrawArrows(CoopWorld world, ArenaDisplay display, bool predicted = false)
+    {
         foreach (var arrow in world.Arrows)
         {
             if (arrow.Mode == 0)
                 continue;
-            var color = arrow.Harmless > 0 ? new Color(185, 185, 195) :
-                arrow.Owner < 2 ? Color.White : new Color(255, 167, 136);
+            var sprite = arrowSprites[arrow.Owner];
             var tuning = world.Tuning;
             var size = new Vector2(tuning.ArrowLengthPixels / 14f, tuning.ArrowThicknessPixels / 6f);
             var at = new Vector2(arrow.X / (float)CoopWorld.Scale, arrow.Y / (float)CoopWorld.Scale);
@@ -74,14 +96,24 @@ internal sealed class ArenaView : IDisposable
                     var position = at + new Vector2(x, y);
                     if (position.X >= -margin && position.X < CoopWorld.Width + margin &&
                         position.Y >= -margin && position.Y < CoopWorld.Height + margin)
-                        batch.Draw(arrowSprite, position, null, color, rotation, new Vector2(13, 3), size,
-                            SpriteEffects.None, 0);
+                    {
+                        if (display != ArenaDisplay.Hitboxes)
+                            batch.Draw(sprite, position, null, Color.White, rotation, new Vector2(13, 3), size, SpriteEffects.None, 0);
+                        if (display != ArenaDisplay.Sprites)
+                        {
+                            float length = tuning.ArrowLengthPixels;
+                            float halfThickness = tuning.ArrowThicknessPixels / 2f;
+                            Outline(position, -length * 13 / 14, -halfThickness, length, 2 * halfThickness,
+                                predicted ? ForecastPickup : Color.LimeGreen, rotation);
+                            Cross(position, predicted ? ForecastDamage : Color.OrangeRed, 1);
+                        }
+                    }
                 }
         }
-
     }
 
-    private void WrappedActor(CoopWorld world, int id, int localSlot, Vector2? remotePosition)
+    private void WrappedActor(CoopWorld world, int id, int localSlot, Vector2? remotePosition,
+        ArenaDisplay display, bool predicted)
     {
         var actor = world.Actors[id];
         Vector2 at = id == 1 - localSlot && remotePosition is { } position
@@ -89,27 +121,31 @@ internal sealed class ArenaView : IDisposable
             : new Vector2(actor.X / (float)CoopWorld.Scale, actor.Y / (float)CoopWorld.Scale);
         for (int dy = -CoopWorld.Height; dy <= CoopWorld.Height; dy += CoopWorld.Height)
             for (int dx = -CoopWorld.Width; dx <= CoopWorld.Width; dx += CoopWorld.Width)
-                DrawActor(world, actor, id, localSlot, (int)at.X + dx, (int)at.Y + dy);
+            {
+                Vector2 drawn = new((int)at.X + dx, (int)at.Y + dy);
+                if (display != ArenaDisplay.Hitboxes)
+                    DrawActor(world, actor, id, localSlot, (int)drawn.X, (int)drawn.Y);
+                if (display != ArenaDisplay.Sprites)
+                {
+                    var simulated = new Vector2(actor.X / (float)CoopWorld.Scale + dx, actor.Y / (float)CoopWorld.Scale + dy);
+                    DrawActorZones(world, id, actor, simulated, drawn, predicted);
+                }
+            }
     }
 
     private void DrawActor(CoopWorld world, CoopWorld.Actor a, int id, int localSlot, int x, int y)
     {
-        Color color = id switch
-        {
-            0 => Accent,
-            1 => Peer,
-            CoopWorld.GroundEnemy => new Color(236, 64, 74),
-            _ => new Color(236, 148, 92)
-        };
+        Color color = ActorColor(id);
         if (a.Dash != 0)
             color = Color.White;
+        int spriteScale = id == CoopWorld.Flying3 ? 3 : 1;
         if (CoopWorld.IsFlyer(id))
-            Box(x - 6, y - 7, 12, 3, color * .65f);
+            Box(x - 6 * spriteScale, y - 7 * spriteScale, 12 * spriteScale, 3 * spriteScale, color * .65f);
         int height = world.BodyHeight(id, a);
         int width = world.BodyWidth(id);
         Box(x - width / 2, y - height, width, height, color);
-        Box(x + a.Facing - 1, y - height + 2, 2, 2, new Color(35, 24, 49));
-        if (a.Shield != 0)
+        Box(x + (a.Facing - 1) * spriteScale, y - height + 2 * spriteScale, 2 * spriteScale, 2 * spriteScale, new Color(35, 24, 49));
+        if (a.Shield != 0 && id != CoopWorld.Flying3)
         {
             Box(x - width / 2 - 1, y - height, 1, height, Color.LightSkyBlue);
             Box(x - width / 2 + width, y - height, 1, height, Color.LightSkyBlue);
@@ -120,11 +156,86 @@ internal sealed class ArenaView : IDisposable
             Box(aimX - 2, aimY, 5, 1, Color.White);
             Box(aimX, aimY - 2, 1, 5, Color.White);
         }
+        if (id < CoopWorld.FirstFlyer)
+            DrawAmmo(x, y - height - (id == localSlot ? 13 : 9), a.Ammo, ActorColor(id));
         if (id == localSlot)
             Box(x - 2, y - height - 4, 4, 2, color);
+        if (id == CoopWorld.Flying3)
+            for (int i = 0; i <= a.Shield; i++)
+                Box(x - (a.Shield * 5 + 3) / 2 + i * 5, y - height - 6, 3, 3, Color.Red);
     }
 
-    private static Texture2D MakeArrowSprite(GraphicsDevice device)
+    private void DrawActorZones(CoopWorld world, int id, CoopWorld.Actor actor, Vector2 simulated, Vector2 drawn,
+        bool predicted)
+    {
+        float halfWidth = world.BodyWidth(id) / 2f;
+        int height = world.BodyHeight(id, actor);
+        int pad = world.Tuning.ArrowPickupPaddingPixels;
+        int inset = CoopWorld.IsFlyer(id) ? 0 : world.Tuning.ArrowDamageInsetPixels;
+        Outline(simulated, -halfWidth - pad, -height - pad, (halfWidth + pad) * 2, height + pad * 2,
+            predicted ? ForecastPickup : Color.LimeGreen);
+        Outline(simulated, -halfWidth, -height, halfWidth * 2, height, predicted ? ForecastBody : Color.Cyan);
+        Outline(simulated, -halfWidth + inset, -height + inset, (halfWidth - inset) * 2, height - inset * 2,
+            predicted ? ForecastDamage : Color.OrangeRed);
+        if (predicted)
+            return;
+        Cross(drawn, Color.Magenta, 2);
+        Cross(simulated, Color.White, 1);
+        if (actor.Aiming != 0)
+        {
+            var origin = simulated - new Vector2(0, world.ArrowOriginHeight(id, actor));
+            Stroke(origin, origin + new Vector2(actor.AimX, actor.AimY) * 14, Color.OrangeRed);
+        }
+    }
+
+    private void Outline(Vector2 at, float x, float y, float width, float height, Color color, float angle = 0)
+    {
+        float sin = MathF.Sin(angle), cos = MathF.Cos(angle);
+        Vector2 Corner(float a, float b) => at + new Vector2(a * cos - b * sin, a * sin + b * cos);
+        var topLeft = Corner(x, y);
+        var topRight = Corner(x + width, y);
+        var bottomLeft = Corner(x, y + height);
+        var bottomRight = Corner(x + width, y + height);
+        Stroke(topLeft, topRight, color);
+        Stroke(topRight, bottomRight, color);
+        Stroke(bottomRight, bottomLeft, color);
+        Stroke(bottomLeft, topLeft, color);
+    }
+
+    private void Cross(Vector2 p, Color color, float radius)
+    {
+        Stroke(p - Vector2.UnitX * radius, p + Vector2.UnitX * radius, color);
+        Stroke(p - Vector2.UnitY * radius, p + Vector2.UnitY * radius, color);
+    }
+
+    private void Stroke(Vector2 from, Vector2 to, Color color)
+    {
+        Vector2 delta = to - from;
+        if (delta != Vector2.Zero)
+            batch.Draw(pixel, from, null, color, MathF.Atan2(delta.Y, delta.X), new Vector2(0, .5f),
+                new Vector2(delta.Length(), .5f), SpriteEffects.None, 0);
+    }
+
+    private void DrawAmmo(int x, int y, int ammo, Color color)
+    {
+        for (int i = 0; i < ammo; i++)
+        {
+            int at = x - ammo * 2 + i * 4;
+            Box(at, y + 1, 3, 5, Color.Black);
+            Box(at + 1, y, 1, 4, Color.White);
+            Box(at, y + 4, 3, 1, color);
+        }
+    }
+
+    private static Color ActorColor(int id) => id switch
+    {
+        0 => Accent,
+        1 => Peer,
+        CoopWorld.GroundEnemy => new Color(236, 64, 74),
+        _ => new Color(236, 148, 92)
+    };
+
+    private static Texture2D MakeArrowSprite(GraphicsDevice device, Color fletching)
     {
         string[] rows =
         {
@@ -141,7 +252,7 @@ internal sealed class ArenaView : IDisposable
                 data[y * 14 + x] = rows[y][x] switch
                 {
                     'o' => new Color(40, 28, 39),
-                    'f' => new Color(201, 111, 74),
+                    'f' => fletching,
                     'w' => new Color(169, 108, 63),
                     'm' => new Color(211, 224, 239),
                     's' => new Color(148, 170, 192),
@@ -169,7 +280,8 @@ internal sealed class ArenaView : IDisposable
 
     public void Dispose()
     {
-        arrowSprite.Dispose();
+        foreach (var sprite in arrowSprites)
+            sprite.Dispose();
         pixel.Dispose();
         batch.Dispose();
     }

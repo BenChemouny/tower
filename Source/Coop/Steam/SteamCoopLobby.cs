@@ -9,7 +9,7 @@ internal sealed class SteamCoopLobby : IDisposable
 {
     // Bump when the simulation, map, snapshot schema or input mapping changes.
     private static readonly string Protocol =
-        $"tower-coop-12:{CoopWorld.StateSize}:{GameplayConfiguration.Fingerprint}:{Convert.ToHexString(NetworkProfile.Fingerprint)}";
+        $"tower-coop-17:{CoopWorld.StateSize}:{GameplayConfiguration.Fingerprint}:{Convert.ToHexString(NetworkProfile.Fingerprint)}";
     private const string ProtocolKey = "tower_protocol";
     private const string EpochKey = "tower_epoch";
     private const string ReadyKey = "tower_ready";

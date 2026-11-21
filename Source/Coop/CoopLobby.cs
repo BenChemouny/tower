@@ -1,9 +1,12 @@
 using System;
+using System.IO;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 
 namespace Tower;
+
+internal enum MainSubmenu { None, Tools, Replays, Settings }
 
 internal sealed class CoopLobby : IDisposable
 {
@@ -48,8 +51,34 @@ internal sealed class CoopLobby : IDisposable
 
     public double FramePacingSeconds => match.FramePacingSeconds;
 
+    private CoopInput pendingSpawn;
+    private bool spawnRelease;
+
+    public bool CanSpawn(CoopInput command) => (Playing || (InPractice && !InReplay)) && pendingSpawn == 0 &&
+        World.HasSpawnSlot(command);
+
+    public void RequestSpawn(CoopInput command)
+    {
+        if (CanSpawn(command))
+            pendingSpawn = command;
+    }
+
+    private CoopInput SpawnInput => spawnRelease ? 0 : pendingSpawn;
+
+    private void AdvanceSpawnInput()
+    {
+        if (spawnRelease)
+            spawnRelease = false;
+        else if (pendingSpawn != 0)
+        {
+            pendingSpawn = 0;
+            spawnRelease = true;
+        }
+    }
+
     public bool EditingJoinCode { get; set; }
     public bool MainMenu { get; set; } = true;
+    public MainSubmenu Submenu { get; private set; }
     public bool SteamMode => steamMode;
     public bool Playing => match.Playing;
     public bool Connecting => match.Connecting;
@@ -59,15 +88,176 @@ internal sealed class CoopLobby : IDisposable
     public string Remote => remote;
     public int Field => this.field;
     public bool InPractice => practice != null;
+    public bool InReplay => playback != null;
+    public int ReplayFrame => playback?.Position ?? 0;
+    public int ReplayLength => playback?.FrameCount ?? 0;
+    public CoopInput ReplayInput => playback?.AppliedInput ?? 0;
+    // Quarter-frame units keep playback pacing exact at each supported speed.
+    private static readonly int[] ReplayRates = { 1, 2, 4, 8, 16 };
+    private int replayRateIndex = 2, replayRemainder;
+    public double ReplaySpeed => ReplayRates[replayRateIndex] / 4.0;
+    public void CycleReplaySpeed()
+    {
+        replayRateIndex = (replayRateIndex + 1) % ReplayRates.Length;
+        replayRemainder = 0;
+    }
+    public string ReplayError { get; private set; }
     public bool PracticePaused => practicePaused;
     public CoopWorld World => practice ?? match.World;
-    public void OpenPractice()
+    public bool InPlayground { get; private set; }
+    public PlaygroundTools Playground { get; } = new();
+    private CoopInput heldPlaygroundInput;
+    public ArenaDisplay Display { get; private set; }
+    public bool Recording => practiceReplay != null;
+    public string ReplayStatus { get; private set; } = "";
+    private bool stepRequested;
+    private PracticeReplay practiceReplay;
+    private PracticeReplay.Playback playback;
+
+    public void OpenSubmenu(MainSubmenu page)
+    {
+        ReturnToMenu();
+        Submenu = page;
+    }
+
+    public string OpenReplay(string path)
+    {
+        PracticeReplay.Playback loaded;
+        try
+        {
+            loaded = new PracticeReplay.Playback(File.ReadAllBytes(path));
+        }
+        catch (InvalidDataException failure)
+        {
+            return failure.Message;
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or FormatException or InvalidOperationException)
+        {
+            Console.Error.WriteLine(failure.Message);
+            return "Could not load this replay.";
+        }
+
+        LeaveMatch();
+        MainMenu = false;
+        playback = loaded;
+        replayRateIndex = 2;
+        replayRemainder = 0;
+        practice = loaded.World;
+        Display = ArenaDisplay.Sprites;
+        practiceDark = false;
+        practicePaused = loaded.FrameCount == 0;
+        return null;
+    }
+
+    public void RestartReplay()
+    {
+        if (!InReplay)
+            return;
+        playback.Reset();
+        replayRemainder = 0;
+        ReplayError = null;
+        practicePaused = ReplayLength == 0;
+        stepRequested = false;
+        heardMiracleTick = 0;
+    }
+
+    public void SeekReplay(int frame)
+    {
+        if (!InReplay)
+            return;
+        practicePaused = true;
+        replayRemainder = 0;
+        stepRequested = false;
+        try
+        {
+            playback.Seek(frame);
+            ReplayError = null;
+        }
+        catch (InvalidDataException failure)
+        {
+            ReplayError = failure.Message;
+        }
+        heardMiracleTick = practice.Actors[0].MiracleTick;
+    }
+
+    public void ExitArena()
+    {
+        if (InReplay)
+            OpenSubmenu(MainSubmenu.Replays);
+        else if (InPlayground)
+            OpenSubmenu(MainSubmenu.Tools);
+        else
+            ReturnToMenu();
+    }
+
+    public void OpenPractice(bool playground = false)
     {
         LeaveMatch();
         MainMenu = false;
+        InPlayground = playground;
+        Display = playground ? ArenaDisplay.Overlay : ArenaDisplay.Sprites;
+        ReplayStatus = "";
         practice = new CoopWorld(GameplayConfiguration.Current, solo: true);
         practicePaused = practiceDark = false;
     }
+
+    public void TogglePracticePause()
+    {
+        if (InPractice && (!InReplay || ReplayFrame < ReplayLength && ReplayError == null))
+        {
+            practicePaused = !practicePaused;
+            stepRequested = false;
+        }
+    }
+
+    public void RequestPracticeStep()
+    {
+        if (InPractice && practicePaused)
+            stepRequested = true;
+    }
+
+    public void CycleDisplay() => Display = (ArenaDisplay)(((int)Display + 1) % 3);
+
+    public void TogglePracticeRecording()
+    {
+        if (!InPlayground)
+            return;
+        if (Recording)
+            EndPracticeRecording();
+        else
+        {
+            try
+            {
+                practiceReplay = new PracticeReplay(practice);
+                ReplayStatus = "Recording...";
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+            {
+                ReplayStatus = "Could not start recording.";
+                Console.Error.WriteLine(failure.Message);
+            }
+        }
+    }
+
+    private void EndPracticeRecording()
+    {
+        var replay = practiceReplay;
+        practiceReplay = null;
+        if (replay == null)
+            return;
+        try
+        {
+            replay.Dispose();
+            ReplayStatus = Path.GetFileName(replay.Path);
+            Console.WriteLine($"Saved Playground replay to {replay.Path}");
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            ReplayStatus = "Could not finish recording.";
+            Console.Error.WriteLine(failure.Message);
+        }
+    }
+
     public GekkoSession.NetworkStatus Network => match.Stats;
     public int Resimulated => match.Resimulated;
     public string Route => match.Route ?? (SimulatedLatency == 0 ? "DIRECT UDP" : $"UDP / +{SimulatedLatency} ms outbound");
@@ -122,7 +312,7 @@ internal sealed class CoopLobby : IDisposable
 
     public void Text(char character)
     {
-        if (MainMenu || steamMode || Connecting || !char.IsAsciiDigit(character) && (field != 2 || character is not ('.' or ':')))
+        if (InReplay || MainMenu || steamMode || Connecting || !char.IsAsciiDigit(character) && (field != 2 || character is not ('.' or ':')))
             return;
         if (field == 1 && port.Length < 5)
             port += character;
@@ -150,7 +340,17 @@ internal sealed class CoopLobby : IDisposable
 
     public void LeaveMatch()
     {
+        EndPracticeRecording();
+        playback = null;
+        ReplayError = null;
+        Submenu = MainSubmenu.None;
+        InPlayground = false;
+        Playground.ResetInputs();
+        heldPlaygroundInput = 0;
+        stepRequested = false;
         match.Leave();
+        pendingSpawn = 0;
+        spawnRelease = false;
         practice = null;
         heardMiracleTick = 0;
         remoteView.Reset();
@@ -164,15 +364,23 @@ internal sealed class CoopLobby : IDisposable
             return;
         }
 
+        if (InReplay)
+        {
+            UpdateReplay(keys);
+            return;
+        }
+
         if (practice != null)
         {
             if (keys.Pressed(Keys.F1))
-                ReturnToMenu();
+                ExitArena();
             else
             {
                 if (keys.Pressed(Keys.R))
                 {
+                    EndPracticeRecording();
                     practice = new CoopWorld(GameplayConfiguration.Current, solo: true) { Seeking = practice.Seeking };
+                    Playground.ResetInputs();
                     heardMiracleTick = 0;
                 }
                 if (keys.Pressed(Keys.H))
@@ -180,10 +388,30 @@ internal sealed class CoopLobby : IDisposable
                 if (keys.Pressed(Keys.F))
                     practiceDark = !practiceDark;
                 if (keys.Pressed(Keys.Enter))
-                    practicePaused = !practicePaused;
-                if (!practicePaused)
+                    TogglePracticePause();
+                if (keys.Pressed(Keys.OemPeriod))
+                    RequestPracticeStep();
+                if (InPlayground && keys.Pressed(Keys.B))
+                    CycleDisplay();
+                if (InPlayground)
+                    heldPlaygroundInput = Encode(ArcherInput.Read(keys));
+                if (!practicePaused || stepRequested)
                 {
-                    practice.Step(Encode(ArcherInput.Read(keys)), 0);
+                    stepRequested = false;
+                    var controls = InPlayground ? Playground.ApplyDelay(heldPlaygroundInput) : Encode(ArcherInput.Read(keys));
+                    var input = controls | SpawnInput;
+                    practice.Step(input, 0);
+                    try
+                    {
+                        practiceReplay?.Write(practice, input);
+                    }
+                    catch (IOException failure)
+                    {
+                        EndPracticeRecording();
+                        ReplayStatus = "Recording write failed.";
+                        Console.Error.WriteLine(failure.Message);
+                    }
+                    AdvanceSpawnInput();
                     PlayMiracle(practice, 0, 0);
                 }
             }
@@ -201,10 +429,15 @@ internal sealed class CoopLobby : IDisposable
             {
                 CoopInput input = keys.IsActive && (!steamMode || !match.SteamOverlayActive)
                     ? Encode(ArcherInput.Read(keys)) : 0;
-                match.Update(input);
+                int previousTick = match.World?.Tick ?? 0;
+                match.Update(input | SpawnInput);
+                if (match.World?.Tick > previousTick)
+                    AdvanceSpawnInput();
                 if (!match.Active)
                 {
                     heardMiracleTick = 0;
+                    pendingSpawn = 0;
+                    spawnRelease = false;
                     remoteView.Reset();
                 }
                 else if (match.World is { } world)
@@ -219,7 +452,7 @@ internal sealed class CoopLobby : IDisposable
 
         if (MainMenu)
         {
-            if (keys.Pressed(Keys.Enter))
+            if (Submenu == MainSubmenu.None && keys.Pressed(Keys.Enter))
                 OpenLobby(true);
             return;
         }
@@ -250,6 +483,48 @@ internal sealed class CoopLobby : IDisposable
         }
         if (keys.Pressed(Keys.Enter))
             ConnectUdp();
+    }
+
+    private void UpdateReplay(HostInput keys)
+    {
+        if (keys.Pressed(Keys.F1))
+        {
+            ExitArena();
+            return;
+        }
+        if (keys.Pressed(Keys.R))
+            RestartReplay();
+        if (keys.Pressed(Keys.B))
+            CycleDisplay();
+        if (keys.Pressed(Keys.Enter))
+            TogglePracticePause();
+        if (keys.Pressed(Keys.OemPeriod))
+            RequestPracticeStep();
+        if (practicePaused && !stepRequested)
+            return;
+
+        int frames = 1;
+        if (!stepRequested)
+        {
+            replayRemainder += ReplayRates[replayRateIndex];
+            frames = replayRemainder / 4;
+            replayRemainder %= 4;
+        }
+        stepRequested = false;
+        if (ReplayError != null)
+            return;
+        try
+        {
+            for (int i = 0; i < frames && playback.Advance(); i++)
+                PlayMiracle(practice, 0, 0);
+            if (ReplayFrame == ReplayLength)
+                practicePaused = true;
+        }
+        catch (InvalidDataException failure)
+        {
+            practicePaused = true;
+            ReplayError = failure.Message;
+        }
     }
 
     public void ToggleUdpSlot()
@@ -332,8 +607,13 @@ internal sealed class CoopLobby : IDisposable
     public void Render(Matrix transform)
     {
         if (Playing || InPractice)
+        {
+            var forecast = InPlayground && Display != ArenaDisplay.Sprites
+                ? Playground.Predict(practice, heldPlaygroundInput) : null;
             arenaView.Render(World, InPractice ? 0 : match.Slot, InPractice && practiceDark,
-                Playing && SmoothRemoteCorrections ? remoteView.Position : null, transform);
+                Playing && SmoothRemoteCorrections ? remoteView.Position : null, transform,
+                InPlayground || InReplay ? Display : ArenaDisplay.Sprites, forecast);
+        }
     }
 
     public void Dispose()

@@ -7,7 +7,9 @@ namespace Tower;
 
 public sealed class Game1 : Game
 {
-    private static readonly Color ClearColor = new(19, 15, 31);
+    private static readonly Color ClearColor = new(17, 16, 30);
+    private RenderTarget2D arenaTarget;
+    private SpriteBatch arenaComposite;
     private CoopLobby lobby;
     private SteamCoopLobby steam;
     private TowerUi ui;
@@ -23,7 +25,7 @@ public sealed class Game1 : Game
         this.recordingPath = recordingPath;
         _ = new GraphicsDeviceManager(this)
         {
-            PreferredBackBufferWidth = CoopWorld.Width * 3,
+            PreferredBackBufferWidth = ArenaLayout.Width * 3,
             PreferredBackBufferHeight = CoopWorld.Height * 3,
             GraphicsProfile = GraphicsProfile.HiDef,
             PreferredDepthStencilFormat = DepthFormat.Depth24Stencil8,
@@ -46,14 +48,21 @@ public sealed class Game1 : Game
         if (launchInvite != 0)
             lobby.QueueSteamInvite(launchInvite);
         ui = new TowerUi(this, lobby);
+        arenaComposite = new SpriteBatch(GraphicsDevice);
+        GraphicsDevice.DeviceResetting += ReleaseArenaTarget;
         Window.TextInput += OnTextInput;
+    }
+
+    private void ReleaseArenaTarget(object sender, EventArgs args)
+    {
+        arenaTarget?.Dispose();
+        arenaTarget = null;
     }
 
     private void OnTextInput(object sender, TextInputEventArgs input) => lobby.Text(input.Character);
 
     internal void OpenSolo() => lobby.OpenPractice();
-    internal void OpenMain() => lobby.ReturnToMenu();
-
+    internal void OpenPlayground() => lobby.OpenPractice(playground: true);
     protected override void Draw(GameTime gameTime)
     {
         var backBuffer = GraphicsDevice.PresentationParameters;
@@ -62,16 +71,26 @@ public sealed class Game1 : Game
         if (width <= 0 || height <= 0)
             return;
 
-        GraphicsDevice.SetRenderTarget(null);
+        bool inArena = lobby.Playing || lobby.InPractice;
+        Rectangle layout = ArenaLayout.Fit(width, height, ui.Scaling);
+        if (inArena)
+        {
+            arenaTarget ??= new RenderTarget2D(GraphicsDevice, CoopWorld.Width, CoopWorld.Height);
+            GraphicsDevice.SetRenderTarget(arenaTarget);
+            GraphicsDevice.Viewport = new Viewport(0, 0, CoopWorld.Width, CoopWorld.Height);
+            GraphicsDevice.Clear(ClearColor);
+            lobby.Render(Matrix.Identity);
+            GraphicsDevice.SetRenderTarget(null);
+        }
         GraphicsDevice.Viewport = new Viewport(0, 0, width, height);
         GraphicsDevice.Clear(ClearColor);
-        float scale = Math.Min(width / (float)CoopWorld.Width, height / (float)CoopWorld.Height);
-        int arenaWidth = Math.Max(1, (int)(CoopWorld.Width * scale));
-        int arenaHeight = Math.Max(1, (int)(CoopWorld.Height * scale));
-        GraphicsDevice.Viewport = new Viewport((width - arenaWidth) / 2, (height - arenaHeight) / 2,
-            arenaWidth, arenaHeight);
-        lobby.Render(Matrix.CreateScale(arenaWidth / (float)CoopWorld.Width));
-        GraphicsDevice.Viewport = new Viewport(0, 0, width, height);
+        if (inArena)
+        {
+            arenaComposite.Begin(samplerState: SamplerState.PointClamp);
+            arenaComposite.Draw(arenaTarget, ArenaLayout.Arena(layout), Color.White);
+            arenaComposite.End();
+        }
+        ui.Layout(width, height, inArena ? layout : null);
         ui.Draw();
         base.Draw(gameTime);
     }
@@ -94,7 +113,10 @@ public sealed class Game1 : Game
         }
 
         lobby.EditingJoinCode = ui.EditingJoinCode;
-        lobby.Update(input);
+        if (!steam.OverlayActive && ui.HandleMenuKeyboard(input))
+            lobby.EditingJoinCode = false;
+        else
+            lobby.Update(input);
         base.Update(gameTime);
         if (lobby.EditingJoinCode && input.Pressed(Keys.Enter))
             ui.SubmitJoinCode(lobby);
@@ -102,12 +124,16 @@ public sealed class Game1 : Game
             OpenSolo();
         if (input.Pressed(Keys.F3))
             ui.ToggleDiagnostics();
+        if (input.Pressed(Keys.F7) && !steam.OverlayActive)
+            ui.ToggleSpawn();
         if (input.Pressed(Keys.F5))
             ui.TogglePractice();
 
         ui.Refresh(lobby);
-        ui.Update(gameTime, GraphicsDevice.PresentationParameters.BackBufferWidth,
-            GraphicsDevice.PresentationParameters.BackBufferHeight);
+        int width = GraphicsDevice.PresentationParameters.BackBufferWidth;
+        int height = GraphicsDevice.PresentationParameters.BackBufferHeight;
+        ui.Layout(width, height, lobby.Playing || lobby.InPractice ? ArenaLayout.Fit(width, height, ui.Scaling) : null);
+        ui.Update(gameTime);
 
         // Pacing changes when ticks are scheduled, never the simulation step.
         TargetElapsedTime = TimeSpan.FromSeconds(1.0 / 60 + lobby.FramePacingSeconds);
@@ -119,6 +145,9 @@ public sealed class Game1 : Game
         ui?.Close();
         lobby?.Dispose();
         steam?.Dispose();
+        GraphicsDevice.DeviceResetting -= ReleaseArenaTarget;
+        ReleaseArenaTarget(this, EventArgs.Empty);
+        arenaComposite?.Dispose();
         base.UnloadContent();
     }
 }

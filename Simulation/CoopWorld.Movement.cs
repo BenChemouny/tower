@@ -17,7 +17,7 @@ public sealed partial class CoopWorld
         a.Previous = (int)input;
         a.Pressed = (int)pressed;
         bool jumpHeld = input.HasFlag(CoopInput.Jump);
-        bool dodgeEdge = id < 2 && (pressed & DodgeButtons) != 0;
+        bool dodgeEdge = (pressed & DodgeButtons) != 0;
         int dx = Axis(input, CoopInput.Right, CoopInput.Left);
         int dy = Axis(input, CoopInput.Down, CoopInput.Up);
         bool dropping = dy > 0 && jumpHeld && a.Aiming == 0 &&
@@ -34,7 +34,7 @@ public sealed partial class CoopWorld
                 a.X >= JumpPad.Left * Scale && a.X < JumpPad.Right * Scale ? 1 : 0;
             a.WingUsed = 0;
         }
-        if (id < 2 && InRect(a.X, a.Y - 5 * Scale, WingsPickup))
+        if (InRect(a.X, a.Y - 5 * Scale, WingsPickup))
             a.Wings = 1;
 
         a.Cooldown = Math.Max(0, a.Cooldown - 1);
@@ -196,8 +196,6 @@ public sealed partial class CoopWorld
                 a.X >= JumpPad.Left * Scale && a.X < JumpPad.Right * Scale ? 1 : 0;
             Jump(ref a, dx, 0, false);
         }
-        if (id < 2)
-            TouchTile(a);
         AgeJumpWindows(ref a, ground);
     }
 
@@ -268,6 +266,8 @@ public sealed partial class CoopWorld
                     a.Vx = 0;
                 else
                 {
+                    if (delta > 0)
+                        TouchFallingPlatform(id, a, y);
                     a.Vy = 0;
                     if (delta < 0)
                         a.JumpHold = 0;
@@ -278,7 +278,7 @@ public sealed partial class CoopWorld
             {
                 if (horizontal)
                     a.Vx = 0;
-                else if (id < 2 && delta > 0 && Stomp(id, x, y))
+                else if (delta > 0 && Stomp(id, x, y))
                     a.Vy = -420;
                 else
                 {
@@ -315,7 +315,9 @@ public sealed partial class CoopWorld
 
     private bool Stomp(int id, int x, int y)
     {
-        for (int enemy = 2; enemy < Actors.Length; enemy++)
+        int first = id < GroundEnemy ? GroundEnemy : 0;
+        int end = id < GroundEnemy ? Actors.Length : GroundEnemy;
+        for (int enemy = first; enemy < end; enemy++)
         {
             ref Actor target = ref Actors[enemy];
             if (target.Respawn != 0 || Math.Abs(Difference(x, target.X, Width)) >= (BodyWidth(id) + BodyWidth(enemy)) * Scale / 2)

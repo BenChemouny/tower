@@ -1,6 +1,6 @@
 # Tower
 
-Tower is a two-player online co-op archery prototype. The arena wraps on both axes. In Solo Practice or co-op, players face two non-shooting flyers and a red ground archer that shoots. Enemies block players and can be stomped. Arrows can arc, seek, wrap, stick, and be caught or recovered. A stepped-on platform falls, and arrows can break a barrier.
+Tower is a two-player online co-op archery prototype. The arena wraps on both axes. Solo Practice and co-op start with just the player archers. Use the **s** button beside diagnostics (or **F7**) to request a ground archer or flyer. Spawn locations are chosen by the shared simulation from clear spots in the arena. Spawned enemies have one life, with room for one ground archer and two flyers at a time. Enemies block players and can be stomped. Arrows can arc, seek, wrap, stick, and be caught or recovered. Blue platforms carry riders and embedded arrows. The orange platform falls when activated and breaks on contact with terrain. A platform kills an actor when it pushes them into a space where they cannot fit, even through a shield. Arrows can break the purple barrier.
 
 The current build includes Steam friends-only lobbies and invites, Direct UDP for local and LAN testing, a solo movement lab, and an in-game rollback diagnostics popup.
 
@@ -14,6 +14,8 @@ The current build includes Steam friends-only lobbies and invites, Direct UDP fo
 | [Presentation](Source/UI/) | [TowerUi](Source/UI/TowerUi.cs) builds the menus and HUD. [ArenaView](Source/UI/ArenaView.cs) draws the arena. [RemoteArcherView](Source/Coop/RemoteArcherView.cs) smooths remote position corrections for display. |
 | [Native](Native/) and [Content](Content/) | The C++20 rollback bridge and the separate MonoGame asset build. |
 | [Tests](Tests/) | Headless peer tests, simulated network impairments, and a pre-refactor replay with reference hashes. |
+
+The main menu and both lobbies use [Kenney nine-slice textures and bitmap fonts](UIAssets/Pixel/). Silkscreen is used for titles and Pixelify Sans for controls and labels. The build ships the atlases with their license files, so players can run it without installing fonts.
 
 ## How a tick reaches the screen
 
@@ -120,7 +122,7 @@ For LAN debugging, choose opposite slots and enter the other player's reachable 
 | Draw and shoot | X and Z, separately | X and Y, separately |
 | Dodge / catch | Tab and Shift, separately | Left and right shoulders or triggers, separately. B also uses the left channel. |
 
-Allies can pass through each other. Returning arrows can hit their shooter. In Solo Practice, **R** resets the arena, **H** toggles seeking, **F** toggles darkness, and **Enter** pauses.
+Allies can pass through each other and dodge-catch each other’s arrows. Set `TeammateDamage` in `gameplay.json` to control allied arrow damage. It defaults to on. Returning arrows can hit their shooter with either setting. Enemies can trigger and be hurt by falling platforms. In Solo Practice, **R** resets the arena, **H** toggles seeking, **F** toggles darkness, and **Enter** pauses.
 
 ## Verify the pre-refactor baseline
 
@@ -173,9 +175,11 @@ Timing and which packets get dropped can vary with process scheduling, even with
 
 Edit `gameplay.json` and restart Tower. The default outlined arrow is 14 × 6 pixels. Arrow length and thickness scale the sprite and the pickup and dodge-catch shape. Damage still checks the tip against the smaller player damage box. Arrows moving slower than `ArrowLethalSpeed` (45 pixels per second by default) can be picked up in flight. A shield hit produces a weak, recoverable ricochet. After a lethal hit resolves, the arrow resumes flight with its existing velocity. Standing archers and ground enemies occupy 9 × 18 pixels, and terrain uses a 10 × 10 pixel grid. Arrow speeds are in pixels per second, gravity in pixels per second squared, and durations in 60 Hz ticks. The default straight burst is 8 ticks and a catch stops movement for 4 ticks. Both modes use this file. Steam checks the tuning values before starting a match. For Direct UDP and replay verification, use the same tuning on both sides.
 
-## Advanced movement lab
+## Debug Playground
 
-Open Solo Practice with F2. F5 toggles the movement readout. It shows input edges, velocity, dodge and cooldown, jump windows, catch stop, wings, and pad state. Velocity is shown in fixed-point units (256 units per pixel per tick). The green strip on the right is a jump pad. Touch the gold wings in the center shaft to gain a wing jump that refreshes when you land.
+Open **Debug Playground** from the main menu. **F5** toggles the inspector, **B** cycles sprite and hitbox views, **Enter** pauses or resumes, and **period** advances one tick while paused. Pause and step shortcuts also work in Solo Practice. Cyan outlines show bodies, red shows the arrow damage zones and attack markers, green shows pickup geometry, pink marks the drawn pivot, and white marks the simulated position. The current placeholder art uses static frame 0. Start and end recording in the inspector. Replays get unique names under `Tower/Replays` in the user’s local application data directory and can be verified with `--verify-replay input.replay output.frames`. A reset or exit closes an active recording.
+
+The movement readout shows input edges, velocity, dodge and cooldown, jump windows, catch stop, wings, and pad state. Velocity is shown in fixed-point units (256 units per pixel per tick). The green strip on the right is a jump pad. Touch the gold wings in the center shaft to gain a wing jump that refreshes when you land.
 
 - **Tap cancel:** Start a dodge and press the other Dodge button on the next tick. Pressing both on the same tick starts one dodge. Hold a Dodge button through its normal duration to stall for up to five additional ticks.
 - **Super and hyper jump:** Hold Down and a horizontal direction as you dodge on a floor. For a super jump, release Down and jump. For a hyper jump, tap cancel the slide and jump while the boost is active.

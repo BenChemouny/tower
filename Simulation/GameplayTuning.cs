@@ -7,6 +7,7 @@ public sealed class GameplayTuning
     public int ActorCrouchHeightPixels { get; init; }
     public int ArrowPickupPaddingPixels { get; init; }
     public int ArrowDamageInsetPixels { get; init; }
+    public bool TeammateDamage { get; init; } = true;
     public int ArrowLethalSpeed { get; init; } = 45;
     public int ArrowLaunchSpeed { get; init; }
     public int ArrowLengthPixels { get; init; }
