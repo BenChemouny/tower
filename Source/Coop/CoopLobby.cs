@@ -285,7 +285,9 @@ internal sealed class CoopLobby : IDisposable
             CycleDisplay();
         if (keys.Pressed(Keys.Enter))
             Session.TogglePracticePause();
-        if (keys.Pressed(Keys.OemPeriod))
+        if (Session.InReplay && Session.ReplayFrame > 0 && keys.Pressed(Keys.OemComma))
+            Session.SeekReplay(Session.ReplayFrame - 1);
+        else if (keys.Pressed(Keys.OemPeriod))
             Session.RequestPracticeStep();
 
         Session.Update(Session.InReplay ? 0 : Encode(ArcherInput.Read(keys)));

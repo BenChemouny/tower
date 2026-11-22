@@ -42,11 +42,17 @@ internal sealed partial class TowerUi
     private readonly Button integerScaling, aspectFitScaling, diagnosticsToggle;
     public ArenaScaling Scaling { get; private set; }
     private readonly TextRuntime replaySelection, replayBrowserStatus, replayPlaybackStatus;
-    private readonly Button previousReplay, nextReplay, playReplay, pauseReplay, stepReplay;
-    private readonly Button replayDisplay, previousFrame;
+    private readonly Button previousReplay, nextReplay, playReplay, pauseReplay;
+    private readonly Button replayDisplay;
     private readonly Button replaySpeed;
     private readonly TextRuntime replayInput;
-    private readonly Slider replayTimeline;
+    private readonly RectangleRuntime replayTimelineProgress, replayTimelineThumb;
+    private const int ReplayTrackTop = 49, ReplayTrackBottom = 354;
+    private const int ReplayTrackX = RightPanel + 19;
+    private MouseState previousReplayMouse;
+    private bool scrubbingReplay;
+    private int replayFrameCount;
+    private readonly Action<int> seekReplay;
     private string[] replays = Array.Empty<string>();
     private int replayIndex;
     private string replayListError, replayOpenError;
@@ -177,29 +183,41 @@ internal sealed partial class TowerUi
         Action(hud, "MENU", 12, 438, 88, flow.ExitArena, height: 30);
 
         replayControls = Layer();
-        OverlayFrame(replayControls, 164, 316, 460, 152);
-        replayInput = Label(replayControls, "", 174, 322, Mint);
-        replayPlaybackStatus = Label(replayControls, "", 174, 372, Amber);
-        replaySpeed = Action(replayControls, "", 500, 367, 114, flow.Session.CycleReplaySpeed, height: 25);
-        previousFrame = Action(replayControls, "<", 174, 397, 30,
-            () => flow.Session.SeekReplay(flow.Session.ReplayFrame - 1), height: 23);
-        replayTimeline = new Slider
+        replayControls.Width = CanvasWidth;
+        const int replayInset = 8, replayPanelWidth = SideWidth - 2 * replayInset;
+        seekReplay = flow.Session.SeekReplay;
+        SidePanelText(replayControls, "TIMELINE", RightPanel + replayInset, 18, Mint);
+        Rect(replayControls, ReplayTrackX - 2, ReplayTrackTop, 5, ReplayTrackBottom - ReplayTrackTop, Muted * .38f);
+        replayTimelineProgress = new RectangleRuntime
         {
-            X = 214, Y = 397, Width = 400, Height = 23, Minimum = 0, SmallChange = 1,
-            IsMoveToPointEnabled = true
+            X = ReplayTrackX - 2, Y = ReplayTrackTop, Width = 5,
+            Height = 0, FillColor = Mint, IsFilled = true, StrokeWidth = 0
         };
-        replayTimeline.ValueChangedByUi += (_, _) => flow.Session.SeekReplay((int)Math.Round(replayTimeline.Value));
-        replayControls.Children.Add(replayTimeline.Visual);
-        pauseReplay = Action(replayControls, "PAUSE", 174, 429, 80, flow.Session.TogglePracticePause, height: 28);
-        stepReplay = Action(replayControls, "STEP / .", 260, 429, 79, flow.Session.RequestPracticeStep, height: 28);
-        Action(replayControls, "RESTART / R", 345, 429, 105, flow.Session.RestartReplay, height: 28);
-        replayDisplay = Action(replayControls, "", 456, 429, 158, flow.CycleDisplay, height: 28);
+        replayTimelineThumb = new RectangleRuntime
+        {
+            X = ReplayTrackX - 7, Y = ReplayTrackTop - 3, Width = 15,
+            Height = 7, FillColor = Ink, IsFilled = true, StrokeWidth = 0
+        };
+        replayControls.Children.Add(replayTimelineProgress);
+        replayControls.Children.Add(replayTimelineThumb);
+        pauseReplay = Action(replayControls, "PAUSE", RightPanel + replayInset, 368, replayPanelWidth,
+            flow.Session.TogglePracticePause, height: 24);
+        replaySpeed = Action(replayControls, "", RightPanel + replayInset, 397, replayPanelWidth,
+            flow.Session.CycleReplaySpeed, height: 24);
+        replayDisplay = Action(replayControls, "", replayInset, 187, replayPanelWidth, flow.CycleDisplay, height: 24);
+
+        SidePanelText(replayControls, "INPUT", RightPanel + 39, 46, Mint).Width = SideWidth - 47;
+        replayInput = SidePanelText(replayControls, "", RightPanel + 39, 66, Ink);
+        replayInput.Width = SideWidth - 47;
+        replayPlaybackStatus = SidePanelText(replayControls, "", replayInset, 137, Amber);
+        replayPlaybackStatus.MaxNumberOfLines = 5;
+        replayPlaybackStatus.IsTruncatingWithEllipsisOnLastLine = true;
 
         practice = Layer();
         practice.Width = CanvasWidth;
         const int sideInset = 8, sideContent = SideWidth - 2 * sideInset;
         const int inspectX = RightPanel + sideInset;
-        PracticeSideText(practice, "TABS / F5", sideInset, 139, Mint);
+        SidePanelText(practice, "TABS / F5", sideInset, 139, Mint);
         inspectTabButton = Action(practice, "INSPECT", sideInset, 160, sideContent,
             () => selectedPlaygroundTab = PlaygroundTab.Inspect, height: 24);
         timingTabButton = Action(practice, "TIMING", sideInset, 188, sideContent,
@@ -211,24 +229,24 @@ internal sealed partial class TowerUi
         timingTab = PracticeTabPanel();
         effectsTab = PracticeTabPanel();
 
-        PracticeSideText(inspectTab, "Cyan body\nRed hit zone\nGreen pickup\nPink pivot", sideInset, 255, Muted);
-        practiceText = PracticeSideText(inspectTab, "", inspectX, 109, Ink);
-        playgroundPose = PracticeSideText(inspectTab, "", inspectX, 252, Mint);
+        SidePanelText(inspectTab, "Cyan body\nRed hit zone\nGreen pickup\nPink pivot", sideInset, 255, Muted);
+        practiceText = SidePanelText(inspectTab, "", inspectX, 109, Ink);
+        playgroundPose = SidePanelText(inspectTab, "", inspectX, 252, Mint);
 
-        forecastValue = PracticeSideText(timingTab, "", sideInset, 252, new Color(220, 174, 255));
+        forecastValue = SidePanelText(timingTab, "", sideInset, 252, new Color(220, 174, 255));
         earlier = Action(timingTab, "-", sideInset, 270, 44, () => flow.Session.Playground.AdjustForecast(-1), height: 22);
         later = Action(timingTab, "+", sideInset + 52, 270, 44, () => flow.Session.Playground.AdjustForecast(1), height: 22);
-        PracticeSideText(timingTab, "Purple forecast\nHolds input", sideInset, 296, Muted);
-        delayValue = PracticeSideText(timingTab, "", inspectX, 109, Ink);
+        SidePanelText(timingTab, "Purple forecast\nHolds input", sideInset, 296, Muted);
+        delayValue = SidePanelText(timingTab, "", inspectX, 109, Ink);
         lessDelay = Action(timingTab, "-", inspectX, 128, 44, () => flow.Session.Playground.AdjustDelay(-1), height: 22);
         moreDelay = Action(timingTab, "+", inspectX + 52, 128, 44, () => flow.Session.Playground.AdjustDelay(1), height: 22);
-        delayTiming = PracticeSideText(timingTab, "", inspectX, 156, Muted);
+        delayTiming = SidePanelText(timingTab, "", inspectX, 156, Muted);
 
         effectsToggle = Action(effectsTab, "", sideInset, 253, sideContent, flow.TogglePlaygroundEffects, height: 26);
-        PracticeSideText(effectsTab, "Off keeps base\nsound cues.", sideInset, 289, Muted);
-        PracticeSideText(effectsTab, "Hitstop\nScreen shake\nSprite effects\nAudio layers\nand pitch", inspectX, 109, Mint);
+        SidePanelText(effectsTab, "Off keeps base\nsound cues.", sideInset, 289, Muted);
+        SidePanelText(effectsTab, "Hitstop\nScreen shake\nSprite effects\nAudio layers\nand pitch", inspectX, 109, Mint);
 
-        replayStatus = PracticeSideText(practice, "", sideInset, 379, Amber);
+        replayStatus = SidePanelText(practice, "", sideInset, 379, Amber);
         replayStatus.MaxNumberOfLines = 4;
         replayStatus.IsTruncatingWithEllipsisOnLastLine = true;
 
@@ -404,13 +422,12 @@ internal sealed partial class TowerUi
             bool canAdvance = flow.Session.ReplayError == null && flow.Session.ReplayFrame < flow.Session.ReplayLength;
             pauseReplay.Text = flow.Session.PracticePaused ? "RESUME" : "PAUSE";
             pauseReplay.IsEnabled = canAdvance;
-            stepReplay.IsEnabled = canAdvance && flow.Session.PracticePaused;
-            previousFrame.IsEnabled = flow.Session.ReplayFrame > 0;
-            replayTimeline.IsEnabled = flow.Session.ReplayLength > 0;
-            replayTimeline.Maximum = Math.Max(1, flow.Session.ReplayLength);
-            replayTimeline.Value = flow.Session.ReplayFrame;
+            replayFrameCount = flow.Session.ReplayLength;
+            float progress = flow.Session.ReplayFrame / (float)Math.Max(1, replayFrameCount);
+            replayTimelineProgress.Height = progress * (ReplayTrackBottom - ReplayTrackTop);
+            replayTimelineThumb.Y = ReplayTrackTop + replayTimelineProgress.Height - 3;
             replayDisplay.Text = DisplayLabel(flow.Display);
-            replaySpeed.Text = $"SPEED {flow.Session.ReplaySpeed:0.##}X";
+            replaySpeed.Text = $"RATE {flow.Session.ReplaySpeed:0.##}X";
             replayInput.Text = ReplayInputLabel(flow.Session.ReplayFrame, flow.Session.ReplayInput);
             replayPlaybackStatus.Text = flow.Session.ReplayError ??
                 (canAdvance ? flow.Session.PracticePaused ? "Paused" : "Playing" : "Replay complete");
@@ -450,12 +467,7 @@ internal sealed partial class TowerUi
                 var drawn = flow.DrawnPlaygroundPose;
                 playgroundPose.Text = $"Sim {actor.X / (float)CoopWorld.Scale:0.0} {actor.Y / (float)CoopWorld.Scale:0.0}\n" +
                     $"Draw {drawn.X / CoopWorld.Scale} {drawn.Y / CoopWorld.Scale}\nFrame 0 (static)";
-                displayMode.Text = flow.Display switch
-                {
-                    ArenaDisplay.Overlay => "B: BOTH",
-                    ArenaDisplay.Hitboxes => "B: BOXES",
-                    _ => "B: SPRITES"
-                };
+                displayMode.Text = DisplayLabel(flow.Display);
                 pausePractice.Text = flow.Session.PracticePaused ? "RESUME" : "PAUSE";
                 stepPractice.IsEnabled = flow.Session.PracticePaused;
                 startRecording.IsVisible = !flow.Session.Recording;
@@ -501,20 +513,20 @@ internal sealed partial class TowerUi
     private static string ReplayInputLabel(int frame, CoopInput input)
     {
         if (frame == 0)
-            return "APPLIED INPUT / INITIAL STATE";
+            return "Initial state";
         if (input == 0)
-            return "APPLIED INPUT / NONE";
+            return "None";
 
-        const CoopInput directions = CoopInput.Up | CoopInput.Down | CoopInput.Left | CoopInput.Right;
-        var direction = input & directions;
-        var actions = input & ~directions;
-        return $"DIRECTION  {(direction == 0 ? "-" : direction)}\n" +
-            $"ACTIONS    {(actions == 0 ? "-" : actions.ToString().Replace("SpawnArcher", "+Archer").Replace("SpawnFlyer", "+Flyer").Replace("SpawnFlying3", "+Flying3"))}";
+        return input.ToString()
+            .Replace(", ", "\n")
+            .Replace("SpawnArcher", "+Archer")
+            .Replace("SpawnFlyer", "+Flyer")
+            .Replace("SpawnFlying3", "+Flying3");
     }
 
     private static string DisplayLabel(ArenaDisplay display) => display switch
     {
-        ArenaDisplay.Overlay => "B: SPRITES + BOXES",
+        ArenaDisplay.Overlay => "B: BOTH",
         ArenaDisplay.Hitboxes => "B: BOXES",
         _ => "B: SPRITES"
     };
@@ -533,7 +545,6 @@ internal sealed partial class TowerUi
         editorArena = EditingLevel && gameplay is { } editorLayout ? ArenaLayout.Arena(editorLayout) : Rectangle.Empty;
         canvas.X = gameplay is { } layout ? layout.X / zoom : (width / zoom - CanvasWidth) / 2;
         canvas.Y = gameplay is { } bounds ? bounds.Y / zoom : (height / zoom - Height) / 2;
-        replayControls.X = gameplay.HasValue ? SideWidth : 0;
         diagnostics.X = CanvasWidth - PanelWidth;
         spawn.X = gameplay.HasValue ? SideWidth * 2 : 0;
         diagnosticsToggle.X = gameplay.HasValue ? RightPanel + 60 : CanvasWidth - 54;
@@ -581,7 +592,30 @@ internal sealed partial class TowerUi
         gum.Update(gameTime);
         theme.Update(gum.Cursor);
         UpdateEditorPointer(active);
+        UpdateReplayPointer(active);
+    }
 
+    private void UpdateReplayPointer(bool active)
+    {
+        var mouse = Mouse.GetState();
+        if (!active || !replayControls.Visible || replayFrameCount == 0)
+            scrubbingReplay = false;
+        else
+        {
+            float zoom = gum.Renderer.Camera.Zoom;
+            float x = mouse.X / zoom - canvas.X;
+            float y = mouse.Y / zoom - canvas.Y;
+            bool pressed = mouse.LeftButton == ButtonState.Pressed;
+            bool began = pressed && previousReplayMouse.LeftButton == ButtonState.Released &&
+                Math.Abs(x - ReplayTrackX) <= 15 && y >= ReplayTrackTop - 6 && y <= ReplayTrackBottom + 6;
+            if (began || scrubbingReplay && mouse.Y != previousReplayMouse.Y)
+            {
+                float progress = Math.Clamp((y - ReplayTrackTop) / (ReplayTrackBottom - ReplayTrackTop), 0, 1);
+                seekReplay((int)MathF.Round(progress * replayFrameCount));
+            }
+            scrubbingReplay = pressed && (began || scrubbingReplay);
+        }
+        previousReplayMouse = mouse;
     }
 
     public void Draw() => gum.Draw();
@@ -635,7 +669,7 @@ internal sealed partial class TowerUi
         return panel;
     }
 
-    private TextRuntime PracticeSideText(ContainerRuntime panel, string text, int x, int y, Color color)
+    private TextRuntime SidePanelText(ContainerRuntime panel, string text, int x, int y, Color color)
     {
         var label = Label(panel, text, x, y, color);
         label.Width = SideWidth - 16;
