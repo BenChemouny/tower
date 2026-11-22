@@ -13,6 +13,7 @@ public sealed class Game1 : Game
     private CoopLobby lobby;
     private SteamCoopLobby steam;
     private TowerUi ui;
+    private GameAudio audio;
     private KeyboardState previousKeyboard;
     private readonly ulong launchInvite;
     private readonly bool relayOnly;
@@ -44,10 +45,11 @@ public sealed class Game1 : Game
     {
         base.Initialize();
         steam = new SteamCoopLobby(relayOnly);
-        lobby = new CoopLobby(GraphicsDevice, steam, recordingPath);
+        audio = new GameAudio();
+        lobby = new CoopLobby(GraphicsDevice, steam, recordingPath, audio);
         if (launchInvite != 0)
             lobby.QueueSteamInvite(launchInvite);
-        ui = new TowerUi(this, lobby);
+        ui = new TowerUi(this, lobby, audio);
         arenaComposite = new SpriteBatch(GraphicsDevice);
         GraphicsDevice.DeviceResetting += ReleaseArenaTarget;
         Window.TextInput += OnTextInput;
@@ -76,7 +78,7 @@ public sealed class Game1 : Game
         if (width <= 0 || height <= 0)
             return;
 
-        bool inArena = !ui.LevelScreenActive && (lobby.Playing || lobby.InPractice);
+        bool inArena = !ui.LevelScreenActive && (lobby.Session.Playing || lobby.Session.InPractice);
         Rectangle layout = ArenaLayout.Fit(width, height, ui.Scaling);
         if (inArena)
         {
@@ -84,7 +86,8 @@ public sealed class Game1 : Game
             GraphicsDevice.SetRenderTarget(arenaTarget);
             GraphicsDevice.Viewport = new Viewport(0, 0, CoopWorld.Width, CoopWorld.Height);
             GraphicsDevice.Clear(ClearColor);
-            lobby.Render(Matrix.Identity);
+            var shake = lobby.ArenaShake;
+            lobby.Render(Matrix.CreateTranslation(shake.X, shake.Y, 0));
             GraphicsDevice.SetRenderTarget(null);
         }
         GraphicsDevice.Viewport = new Viewport(0, 0, width, height);
@@ -128,9 +131,9 @@ public sealed class Game1 : Game
         base.Update(gameTime);
         if (lobby.EditingJoinCode && input.Pressed(Keys.Enter))
             ui.SubmitJoinCode(lobby);
-        if (!ui.LevelScreenActive && !lobby.Playing && !lobby.Connecting && input.Pressed(Keys.F2))
+        if (!ui.LevelScreenActive && !lobby.Session.Playing && !lobby.Session.Connecting && input.Pressed(Keys.F2))
             OpenSolo();
-        if (!ui.LevelScreenActive && !lobby.Playing && !lobby.Connecting && input.Pressed(Keys.F4))
+        if (!ui.LevelScreenActive && !lobby.Session.Playing && !lobby.Session.Connecting && input.Pressed(Keys.F4))
             ChooseLobby(!lobby.MainMenu && !lobby.SteamMode);
         if (input.Pressed(Keys.F3))
             ui.ToggleDiagnostics();
@@ -142,7 +145,7 @@ public sealed class Game1 : Game
         ui.Refresh(lobby);
         int width = GraphicsDevice.PresentationParameters.BackBufferWidth;
         int height = GraphicsDevice.PresentationParameters.BackBufferHeight;
-        bool useArenaLayout = ui.EditingLevel || !ui.LevelScreenActive && (lobby.Playing || lobby.InPractice);
+        bool useArenaLayout = ui.EditingLevel || !ui.LevelScreenActive && (lobby.Session.Playing || lobby.Session.InPractice);
         ui.Layout(width, height, useArenaLayout ? ArenaLayout.Fit(width, height, ui.Scaling) : null);
         ui.Update(gameTime, active && !steam.OverlayActive);
 
@@ -155,6 +158,7 @@ public sealed class Game1 : Game
         Window.TextInput -= OnTextInput;
         ui?.Close();
         lobby?.Dispose();
+        audio?.Dispose();
         steam?.Dispose();
         GraphicsDevice.DeviceResetting -= ReleaseArenaTarget;
         ReleaseArenaTarget(this, EventArgs.Empty);

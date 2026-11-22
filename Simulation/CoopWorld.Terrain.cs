@@ -69,7 +69,10 @@ public sealed partial class CoopWorld
                 tile.Mode = 3;
                 tile.Timer = 160;
                 if (hitTile)
+                {
                     Stats.BrokenTiles++;
+                    Sounds |= WorldSound.Break;
+                }
             }
         }
     }
@@ -165,7 +168,7 @@ public sealed partial class CoopWorld
                 {
                     Stats.Hits++;
                     Stats.Crushed++;
-                    Kill(id);
+                    Kill(id, horizontal ? delta : 0, horizontal ? 0 : delta);
                 }
                 else if (falling && (tile.HitMask & (1 << id)) == 0)
                 {

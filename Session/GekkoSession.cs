@@ -116,7 +116,7 @@ internal sealed class GekkoSession : IDisposable
             outgoing = new byte[MaxPacket];
     }
 
-    public void Update(CoopInput input, Action<int, byte[]> onSave = null)
+    public void Update(CoopInput input, Action<int, byte[]> onSave = null, Action<FeedbackFrame> onStep = null)
     {
         ObjectDisposedException.ThrowIf(handle == IntPtr.Zero, this);
         if (Failure != null || Finished)
@@ -146,6 +146,8 @@ internal sealed class GekkoSession : IDisposable
                     if (e.Size != 4 || World.Tick != e.Frame)
                         throw new InvalidOperationException($"Invalid advance {e.Frame} at world tick {World.Tick}.");
                     World.Step(ReadInput(e.Data, 0), ReadInput(e.Data, 2));
+                    if (onStep != null)
+                        onStep(FeedbackFrame.Capture(World));
                     LastResimulated += e.Rollback;
                     // Compare the same tick before and after resimulation, excluding ordinary movement.
                     if (e.Rollback != 0 && World.Tick == previousTick)

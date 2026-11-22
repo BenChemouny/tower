@@ -27,7 +27,7 @@
     </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\Simulation\Tower.Simulation.csproj" />
+    <ProjectReference Include="../../Session/Tower.Session.csproj" />
     <Compile Include="..\..\Source\**\*.cs" />
   </ItemGroup>
   <ItemGroup>
@@ -41,11 +41,14 @@
     <PackageReference Include="MonoGame.Runtime.Linux.Vulkan" Version="3.8.6.1" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="../../AudioAssets/*" Link="Content/Audio/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../UIAssets/Pixel/*" Link="Content/Ui/Pixel/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../Levels/**/*.json" Link="Levels/%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../gameplay.json" Link="gameplay.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../gamefeel.json" Link="gamefeel.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../rollback.json" Link="rollback.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="$(NativeBridgeArtifacts)/*LICENSE.txt;$(NativeBridgeArtifacts)/*.dylib"
           Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -55,7 +58,6 @@
           Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Steamworks.NET.AnyCPU" Version="2026.164.3" />
   </ItemGroup>
   <Import Project="..\..\Content\BuildContent.targets" />
   <!-- Generates Info.plist for a hand-packaged macOS .app bundle, when building for macOS. -->

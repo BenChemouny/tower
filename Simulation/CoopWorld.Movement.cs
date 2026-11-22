@@ -70,11 +70,12 @@ public sealed partial class CoopWorld
             }
             a.CatchStop = 0;
             a.MiracleTick = Tick;
+            Sounds |= WorldSound.Miracle;
             a.Vx = a.CatchVx * Tuning.MiracleBoostPercent / 100;
             a.Vy = a.CatchVy * Tuning.MiracleBoostPercent / 100;
             a.Boost = Tuning.BoostTicks;
             if (jumpCancel)
-                Jump(ref a, dx, wall, false);
+                Jump(id, ref a, dx, wall, false);
         }
 
         if (dx != 0 && a.Aiming == 0 && a.Dash == 0)
@@ -95,7 +96,7 @@ public sealed partial class CoopWorld
             {
                 if (wall != 0)
                 {
-                    Jump(ref a, dx, wall, false);
+                    Jump(id, ref a, dx, wall, false);
                     a.Slide = a.Duck = 0;
                     jumpedDuringDodge = true;
                 }
@@ -104,7 +105,7 @@ public sealed partial class CoopWorld
                     if (a.Slide != 0)
                         a.Vx = Math.Sign(a.Vx) * Math.Max(Math.Abs(a.Vx), Tuning.SlideSpeed);
                     EndDodge(ref a, true);
-                    Jump(ref a, dx, 0, false);
+                    Jump(id, ref a, dx, 0, false);
                     canceled = true;
                 }
             }
@@ -180,7 +181,7 @@ public sealed partial class CoopWorld
                 bool wing = a.Wings != 0 && a.WingUsed == 0 && a.Coyote == 0 && wall == 0;
                 if (a.Coyote > 0 || wall != 0 || wing)
                 {
-                    Jump(ref a, dx, wall, wing);
+                    Jump(id, ref a, dx, wall, wing);
                     if (ledge != 0 && dx == ledge)
                         a.Vx = 0;
                 }
@@ -206,11 +207,13 @@ public sealed partial class CoopWorld
         MoveBody(id, a.Vx, true, false);
         int fall = a.Vy;
         MoveBody(id, fall, false, dropping);
+        if (fall >= Scale && a.Vy == 0)
+            ReportImpact(ImpactKind.Land, id, a.X, a.Y, a.Vx, fall);
         if (fall > 0 && a.Vy == 0 && a.Aiming == 0 && a.Dash == 0 && a.JumpBuffer > 0)
         {
             a.Coyote = Tuning.CoyoteTicks;
             a.LastPad = OnJumpPad(a) ? 1 : 0;
-            Jump(ref a, dx, 0, false);
+            Jump(id, ref a, dx, 0, false);
         }
         AgeJumpWindows(ref a, ground);
     }
@@ -231,7 +234,7 @@ public sealed partial class CoopWorld
         return 0;
     }
 
-    private void Jump(ref Actor a, int dx, int wall, bool wing)
+    private void Jump(int id, ref Actor a, int dx, int wall, bool wing)
     {
         a.JumpSpeed = wing ? Tuning.WingJumpSpeed : a.LastPad != 0 && a.Coyote > 0 && wall == 0
             ? Tuning.PadJumpSpeed : Tuning.JumpSpeed;
@@ -241,6 +244,7 @@ public sealed partial class CoopWorld
         a.WallForce = wall == 0 ? 0 : Tuning.WallForceTicks;
         if (wing) a.WingUsed = 1;
         a.Coyote = a.JumpBuffer = 0;
+        ReportImpact(ImpactKind.Jump, id, a.X, a.Y, a.Vx, a.Vy);
     }
 
     private void EndDodge(ref Actor a, bool preserve)
@@ -341,7 +345,7 @@ public sealed partial class CoopWorld
             int bottomToTop = Difference(Actors[id].Y, target.Y - BodyHeight(enemy, target) * Scale, Height);
             if (bottomToTop >= 0 && y - Actors[id].Y > bottomToTop)
             {
-                Hurt(enemy);
+                Hurt(enemy, 0, Scale, id);
                 Stats.Stomps++;
                 return true;
             }

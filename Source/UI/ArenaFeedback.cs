@@ -1,0 +1,229 @@
+using System;
+using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+
+namespace Tower;
+
+internal sealed class ArenaFeedback(GameFeelTuning tuning)
+{
+    internal readonly record struct Particle(Vector2 Origin, Vector2 Velocity, Color Color, int Born, int Life, int Size, bool Dust);
+    private struct ActorEffect
+    {
+        public CoopWorld.Actor Pose;
+        public int HoldUntil, FlashUntil, StretchUntil, StretchDuration;
+        public Vector2 Stretch;
+    }
+
+    private readonly ActorEffect[] actors = new ActorEffect[CoopWorld.ActorCount];
+    private readonly (CoopWorld.Arrow Pose, int Until)[] heldArrows = new (CoopWorld.Arrow, int)[CoopWorld.ArrowCapacity];
+    private readonly List<Particle> particles = new();
+    private const int MaxParticles = 128;
+    private int tick, shakeStart, shakeDuration;
+    private float shakeStrength;
+    private Vector2 shakeDirection;
+    private struct Combo
+    {
+        public int Count, Last;
+    }
+
+    private readonly Combo[] kills = new Combo[CoopWorld.ActorCount];
+    private readonly Combo[] catches = new Combo[CoopWorld.ActorCount];
+    public int KillChain { get; private set; }
+    public int CatchChain { get; private set; }
+    public IReadOnlyList<Particle> Particles => particles;
+
+    public Point Shake
+    {
+        get
+        {
+            int age = tick - shakeStart;
+            if (age >= shakeDuration)
+                return Point.Zero;
+            float remaining = 1 - age / (float)shakeDuration;
+            float amplitude = shakeStrength * remaining * remaining * MathF.Cos(age * 1.35f);
+            return new Point((int)MathF.Round(shakeDirection.X * amplitude), (int)MathF.Round(shakeDirection.Y * amplitude));
+        }
+    }
+
+    public void Advance()
+    {
+        tick++;
+        for (int i = particles.Count - 1; i >= 0; i--)
+            if (tick - particles[i].Born >= particles[i].Life)
+                particles.RemoveAt(i);
+    }
+
+    public void Apply(FeedbackFrame frame, CoopWorld live = null)
+    {
+        KillChain = CatchChain = 0;
+        if (live == null)
+            ApplyMotion(frame.Impacts);
+        foreach (var impact in frame.Impacts)
+        {
+            var direction = new Vector2(impact.Vx, impact.Vy);
+            direction = direction == Vector2.Zero ? Vector2.UnitY : Vector2.Normalize(direction);
+            switch (impact.Kind)
+            {
+                case ImpactKind.Catch:
+                    Hold(impact.Target, impact.TargetPose, tuning.CatchHoldFrames, flash: false, live);
+                    Burst(impact, -direction, new Color(142, 242, 212), tuning.CatchSparkCount);
+                    StartShake(direction, tuning.LightShakePixels, tuning.LightShakeFrames);
+                    CatchChain = Math.Max(CatchChain, CountCombo(ref catches[impact.Target], frame.Tick));
+                    break;
+                case ImpactKind.Tink:
+                    HoldArrow(impact.Target, impact.FirstArrow, live);
+                    HoldArrow(impact.Source, impact.SecondArrow, live);
+                    Burst(impact, direction, new Color(255, 223, 152), tuning.ClashSparksPerDirection);
+                    Burst(impact, -direction, Color.White, tuning.ClashSparksPerDirection);
+                    break;
+                case ImpactKind.Shield:
+                    actors[impact.Target].FlashUntil = tick + tuning.FlashFrames;
+                    Burst(impact, -direction, Color.LightSkyBlue, tuning.ShieldSparkCount);
+                    StartShake(direction, tuning.LightShakePixels, tuning.LightShakeFrames);
+                    break;
+                case ImpactKind.Defeat:
+                    if (impact.Source >= 0 && impact.Source != impact.Target)
+                        Hold(impact.Source, impact.SourcePose, tuning.CatchHoldFrames, flash: false, live);
+                    Hold(impact.Target, impact.TargetPose, tuning.DefeatHoldFrames, flash: true, live);
+                    Burst(impact, direction, new Color(255, 178, 122), tuning.DefeatSparkCount);
+                    StartShake(direction, tuning.DefeatShakePixels, tuning.DefeatShakeFrames);
+                    if (impact.Source >= 0)
+                        KillChain = Math.Max(KillChain, CountCombo(ref kills[impact.Source], frame.Tick));
+                    break;
+            }
+        }
+    }
+
+    public void ApplyMotion(IReadOnlyList<WorldImpact> impacts)
+    {
+        foreach (var impact in impacts)
+        {
+            if (impact.Kind == ImpactKind.Jump)
+                Stretch(impact.Target, new Vector2(tuning.JumpScaleX, tuning.JumpScaleY), tuning.StretchFrames);
+            else if (impact.Kind == ImpactKind.Land)
+            {
+                Stretch(impact.Target, new Vector2(tuning.LandScaleX, tuning.LandScaleY), tuning.StretchFrames);
+                Burst(impact, -Vector2.UnitY, new Color(178, 161, 174), tuning.DustCount, dust: true);
+            }
+        }
+    }
+
+    private int CountCombo(ref Combo combo, int frame)
+    {
+        combo.Count = tuning.ComboWindowFrames == 0 || frame - combo.Last > tuning.ComboWindowFrames
+            ? 1 : Math.Min(tuning.ComboPitchSteps + 1, combo.Count + 1);
+        combo.Last = frame;
+        return combo.Count;
+    }
+
+    private void HoldArrow(int index, CoopWorld.Arrow pose, CoopWorld live)
+    {
+        if (index < 0)
+            return;
+        if (live != null)
+        {
+            pose = live.Arrows[index];
+            if (pose.Mode == 0 || pose.Ricochet != 2)
+                return;
+        }
+        heldArrows[index] = (pose, tick + tuning.ClashHoldFrames);
+    }
+
+    public CoopWorld.Arrow DrawnArrow(int index, CoopWorld.Arrow current)
+    {
+        var hold = heldArrows[index];
+        return hold.Until > tick && current.Ricochet == 2 && current.Owner == hold.Pose.Owner
+            ? hold.Pose : current;
+    }
+
+    private void Hold(int id, CoopWorld.Actor pose, int duration, bool flash, CoopWorld live)
+    {
+        if (live != null)
+        {
+            // Stable co-op feedback arrives after prediction. Hold survivors where
+            // they are now and do not bring a defeated actor back onto the screen.
+            pose = live.Actors[id];
+            if (pose.Respawn != 0)
+                return;
+        }
+        ref var effect = ref actors[id];
+        if (effect.HoldUntil <= tick + duration)
+        {
+            effect.HoldUntil = tick + duration;
+            effect.Pose = pose;
+        }
+        if (flash)
+            effect.FlashUntil = tick + tuning.FlashFrames;
+    }
+
+    private void Stretch(int id, Vector2 scale, int duration)
+    {
+        actors[id].Stretch = scale;
+        actors[id].StretchUntil = tick + duration;
+        actors[id].StretchDuration = duration;
+    }
+
+    private void StartShake(Vector2 direction, float strength, int duration)
+    {
+        if (strength == 0 || duration == 0)
+            return;
+        int age = tick - shakeStart;
+        if (age < shakeDuration && strength < shakeStrength)
+        {
+            float remaining = 1 - age / (float)shakeDuration;
+            if (strength < shakeStrength * remaining * remaining)
+                return;
+        }
+        shakeStart = tick;
+        shakeDirection = direction;
+        shakeStrength = strength;
+        shakeDuration = duration;
+    }
+
+    private void Burst(WorldImpact impact, Vector2 direction, Color color, int count, bool dust = false)
+    {
+        var origin = new Vector2(impact.X, impact.Y) / CoopWorld.Scale;
+        var across = new Vector2(-direction.Y, direction.X);
+        for (int i = 0; i < count && particles.Count < MaxParticles; i++)
+        {
+            float spread = count == 1 ? 0 : i / (float)(count - 1) * 2 - 1;
+            var velocity = direction * (dust ? .25f : .75f + (i % 3) * .25f) +
+                across * spread * (dust ? 1.05f : 1.5f);
+            particles.Add(new Particle(origin, velocity, color, tick, tuning.ParticleLifeFrames + i % 5, dust ? 2 : 1, dust));
+        }
+    }
+
+    public bool TryGetHeldPose(int id, out CoopWorld.Actor pose)
+    {
+        pose = actors[id].Pose;
+        return actors[id].HoldUntil > tick;
+    }
+
+    public bool IsFlashing(int id) => actors[id].FlashUntil > tick;
+
+    public Vector2 GetScale(int id)
+    {
+        var effect = actors[id];
+        return effect.StretchUntil > tick
+            ? Vector2.Lerp(Vector2.One, effect.Stretch, (effect.StretchUntil - tick) / (float)effect.StretchDuration)
+            : Vector2.One;
+    }
+
+    public (Vector2 Position, float Alpha) Sample(Particle particle)
+    {
+        int age = tick - particle.Born;
+        var position = particle.Origin + particle.Velocity * age + Vector2.UnitY * (particle.Dust ? .015f : .035f) * age * age;
+        return (position, 1 - age / (float)particle.Life);
+    }
+
+    public void Reset()
+    {
+        Array.Clear(actors);
+        Array.Clear(heldArrows);
+        particles.Clear();
+        tick = shakeStart = shakeDuration = 0;
+        Array.Clear(kills);
+        Array.Clear(catches);
+        KillChain = CatchChain = 0;
+    }
+}

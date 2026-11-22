@@ -118,6 +118,8 @@ internal static class CoopDiagnostics
         CheckMatchToken(start.Token);
         CheckLevelLayouts();
         CheckHostInput();
+        CheckSoundTimeline();
+        CheckArenaFeedback();
         CheckPlaygroundTools();
         CheckArrowTuning();
         CheckArrowSupports();
@@ -265,6 +267,95 @@ internal static class CoopDiagnostics
         Console.WriteLine("Configured arrow burst, catch stop, and enemy patrols passed in solo and co-op.");
     }
 
+    private static void CheckSoundTimeline()
+    {
+        var sounds = new CoopFeedback();
+        WorldSound heard = WorldSound.None;
+        int played = 0;
+        int visuals = 0;
+        void Play(FeedbackFrame frame) { heard |= frame.Sounds; played++; visuals += frame.Impacts.Length; }
+        sounds.Record(new FeedbackFrame(10, WorldSound.Tink, new[] { new WorldImpact(ImpactKind.Tink, 0, 0, 0, 0) }));
+        sounds.Record(new FeedbackFrame(11, WorldSound.Terrain, Array.Empty<WorldImpact>()));
+        sounds.PlayThrough(9, Play);
+        sounds.Record(new FeedbackFrame(10, WorldSound.None, Array.Empty<WorldImpact>())); // The correction removes the predicted clash.
+        sounds.Record(new FeedbackFrame(11, WorldSound.Shield, new[] { new WorldImpact(ImpactKind.Shield, 0, 0, 1, 0, 0) }));
+        sounds.PlayThrough(11, Play);
+        sounds.Record(new FeedbackFrame(11, WorldSound.Bow, Array.Empty<WorldImpact>()));
+        sounds.PlayThrough(11, Play);
+        if (heard != WorldSound.Shield || played != 1 || visuals != 1)
+            throw new InvalidOperationException("Rollback presentation played a corrected or duplicate cue.");
+        sounds.Reset();
+        sounds.Record(new FeedbackFrame(1, WorldSound.Catch, Array.Empty<WorldImpact>()));
+        sounds.PlayThrough(1, Play);
+        if (heard != (WorldSound.Shield | WorldSound.Catch) || played != 2)
+            throw new InvalidOperationException("The next match inherited the audio playback cursor.");
+        Console.WriteLine("Rollback presentation corrections, duplicate suppression and match reset passed.");
+    }
+
+    private static void CheckArenaFeedback()
+    {
+        const int scale = CoopWorld.Scale;
+        var feel = new GameFeelTuning();
+        var feedback = new ArenaFeedback(feel);
+        var world = new CoopWorld(GameplayConfiguration.Current, solo: true);
+        var snapshot = world.InitialSnapshot();
+        var pose = world.Actors[0];
+        var jump = new WorldImpact(ImpactKind.Jump, pose.X, pose.Y, 0, -scale, 0, pose);
+        var land = new WorldImpact(ImpactKind.Land, pose.X, pose.Y, 0, scale, 0, pose);
+        var defeat = new WorldImpact(ImpactKind.Defeat, pose.X, pose.Y, scale, 0, 0, pose, 1, world.Actors[1]);
+        var catchImpact = new WorldImpact(ImpactKind.Catch, pose.X, pose.Y, 0, scale, 0, pose);
+        var otherCatch = new WorldImpact(ImpactKind.Catch, pose.X, pose.Y, 0, scale, 1, world.Actors[1]);
+        void Require(bool condition, string message)
+        {
+            if (!condition)
+                throw new InvalidOperationException("Game feel check: " + message);
+        }
+
+        feedback.Apply(new FeedbackFrame(1, WorldSound.None, new[] { jump }));
+        Require(feedback.GetScale(0).Y > 1 && feedback.GetScale(0).X < 1, "jump stretches only the sprite");
+        feedback.Apply(new FeedbackFrame(2, WorldSound.None, new[] { land }));
+        Require(feedback.GetScale(0).X > 1 && feedback.GetScale(0).Y < 1 &&
+            feedback.Particles.Count > 0, "landing squashes the sprite and emits dust");
+        feedback.Apply(new FeedbackFrame(3, WorldSound.Hit, new[] { defeat }));
+        Require(feedback.TryGetHeldPose(0, out var held) && held.X == pose.X &&
+            feedback.TryGetHeldPose(1, out _) && feedback.IsFlashing(0),
+            "defeat holds both poses and flashes the target");
+        Require(feedback.Shake == new Point(3, 0), "shake starts along the impact vector");
+        for (int i = 0; i < feel.DefeatHoldFrames; i++)
+        {
+            Require(feedback.IsFlashing(0) == (i < feel.FlashFrames), "flash lasts two presentation ticks");
+            Require(feedback.TryGetHeldPose(0, out _), "hold persists for five presentation ticks");
+            feedback.Advance();
+        }
+        Require(!feedback.TryGetHeldPose(0, out _) && !feedback.TryGetHeldPose(1, out _), "hitstop expires on time");
+        for (int i = 0; i < 15; i++)
+            feedback.Advance();
+        Require(feedback.Particles.Count == 0 && feedback.Shake == Point.Zero && feedback.GetScale(0) == Vector2.One,
+            "particles, shake and squash expire");
+        Require(world.InitialSnapshot().AsSpan().SequenceEqual(snapshot), "presentation leaves snapshot bytes untouched");
+
+        feedback.Apply(new FeedbackFrame(20, WorldSound.Catch, new[] { catchImpact }));
+        Require(feedback.CatchChain == 1 && feedback.TryGetHeldPose(0, out _), "catch starts a chain and a pose hold");
+        for (int i = 0; i < feel.CatchHoldFrames; i++)
+            feedback.Advance();
+        Require(!feedback.TryGetHeldPose(0, out _), "catch holds for three ticks");
+        feedback.Apply(new FeedbackFrame(21, WorldSound.Catch, new[] { otherCatch }));
+        Require(feedback.CatchChain == 1, "another actor starts their own combo");
+        feedback.Apply(new FeedbackFrame(22, WorldSound.Catch, new[] { catchImpact }));
+        Require(feedback.CatchChain == 2 && GameAudio.ComboPitch(2, feel) > GameAudio.ComboPitch(1, feel), "combo pitch rises");
+        feedback.Apply(new FeedbackFrame(100, WorldSound.Catch, new[] { catchImpact }));
+        Require(feedback.CatchChain == 1, "combo expires after the window");
+
+        feedback.Reset();
+        world.Actors[0].Respawn = int.MaxValue;
+        feedback.Apply(new FeedbackFrame(1, WorldSound.Hit, new[] { defeat }), world);
+        Require(!feedback.TryGetHeldPose(0, out _), "late online cues do not redraw defeated actors");
+        feedback.Reset();
+        Require(feedback.Shake == Point.Zero && feedback.Particles.Count == 0 && feedback.CatchChain == 0,
+            "seeking or leaving can clear transient feedback");
+        Console.WriteLine("Presentation hitstop, flashes, directional shake, squash, particles and combo pitch passed.");
+    }
+
     private static void CheckArrowHitboxes()
     {
         const int scale = CoopWorld.Scale;
@@ -297,6 +388,8 @@ internal static class CoopDiagnostics
         pickup.Step(0, 0);
         if (pickup.Stats.Pickups != 1 || pickup.Actors[0].Ammo != tuning.StartingArrows + 1)
             throw new InvalidOperationException("Pickup failed at its expanded wrap boundary.");
+        if ((pickup.Sounds & WorldSound.Pickup) == 0)
+            throw new InvalidOperationException("Arrow pickup did not emit its sound cue.");
 
         var outside = AtSeam();
         ArrowAt(outside, halfPickup + tuning.ArrowLengthPixels * scale, 2);
@@ -326,6 +419,10 @@ internal static class CoopDiagnostics
         dodge.Step(CoopInput.Dodge, 0);
         if (dodge.Stats.Catches != 1 || dodge.Stats.Hits != 0 || dodge.Actors[0].Ammo != tuning.StartingArrows + 1)
             throw new InvalidOperationException("Active dodge did not catch an arrow on the pickup boundary.");
+        if ((dodge.Sounds & WorldSound.Catch) == 0)
+            throw new InvalidOperationException("Arrow catch did not emit its sound cue.");
+        if (dodge.Impacts.Count != 1 || dodge.Impacts[0].Kind != ImpactKind.Catch || dodge.Impacts[0].Vx != fast)
+            throw new InvalidOperationException("Arrow catch did not report its impact direction.");
 
         var dashPickup = AtSeam();
         ArrowAt(dashPickup, halfPickup - 1, 2);
@@ -346,6 +443,8 @@ internal static class CoopDiagnostics
             ricochet.Arrows[0].Mode != 1 || ricochet.Arrows[0].Vx >= 0 ||
             Math.Abs(ricochet.Arrows[0].Vx) >= fast / 2)
             throw new InvalidOperationException("A shield did not produce a weak ricochet.");
+        if ((ricochet.Sounds & WorldSound.Shield) == 0 || (ricochet.Sounds & WorldSound.Hit) != 0)
+            throw new InvalidOperationException("Shield absorption emitted the wrong sound cue.");
 
         var kill = AtSeam();
         kill.Actors[0].Shield = 0;
@@ -819,6 +918,7 @@ internal static class CoopDiagnostics
         world.Arrows[1] = Shot(171, 213, 0, -7);
         world.Step(0, 0);
         Require(world.Arrows[0].Mode == 2 && world.Arrows[1].Mode == 1, "one-way terrain and enemy arrow persistence");
+        Require((world.Sounds & WorldSound.Terrain) != 0, "terrain impact sound");
         world.Actors[0].X = 160 * s;
         world.Actors[0].Y = 205 * s;
         world.Actors[0].Ammo = tuning.ArrowInventoryCapacity;
@@ -837,7 +937,16 @@ internal static class CoopDiagnostics
         world.Step(0, 0);
         Require(world.Stats.Tinks == 1 && world.Arrows[0].Vx < 0 && world.Arrows[1].Vx > 0 &&
             world.Arrows[2].Ricochet == 0, "swept head-on tink and independent follow-up shot");
+        Require((world.Sounds & WorldSound.Tink) != 0, "tink sound");
         Require(world.Arrows[0].DeflectUntil > world.Tick, "harmless grace after tink");
+        var tink = new ArenaFeedback(new GameFeelTuning());
+        tink.Apply(FeedbackFrame.Capture(world));
+        var heldArrow = tink.DrawnArrow(0, world.Arrows[0]);
+        Require(heldArrow.Vx > 0 && world.Arrows[0].Vx < 0 && tink.Particles.Count == 10,
+            "tink holds the incoming sprite while physics deflects the live arrow and emits sparks");
+        for (int frame = 0; frame < new GameFeelTuning().ClashHoldFrames; frame++)
+            tink.Advance();
+        Require(tink.DrawnArrow(0, world.Arrows[0]).Vx < 0, "tink pose hold expires");
         int leftBounce = world.Arrows[0].Vx, rightBounce = world.Arrows[1].Vx;
         for (int tick = 0; tick < 14; tick++)
         {
@@ -924,6 +1033,7 @@ internal static class CoopDiagnostics
                 Require(launch.Vx == speed * x && launch.Vy == speed * y &&
                     launch.Cleared != 0 && world.Stats.Shots == 1 &&
                     world.Actors[0].Ammo == tuning.StartingArrows - 1, "eight-way, charge-independent muzzle launch");
+                Require((world.Sounds & WorldSound.Bow) != 0, "bow release sound");
             }
         }
 

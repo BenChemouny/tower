@@ -1,0 +1,21 @@
+Kenney audio, CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+https://opengameart.org/content/50-rpg-sound-effects
+arrow-catch.wav from clothBelt2.ogg
+arrow-tink.wav from metalPot2.ogg
+shield-hit.wav from metalPot3.ogg
+terrain-hit.wav from bookPlace2.ogg
+arrow-pickup.wav from handleCoins2.ogg
+terrain-break.wav from chop.ogg
+actor-hit.wav from dropLeather.ogg
+
+https://opengameart.org/content/interface-sounds
+bow-release.wav from pluck_001.ogg
+miracle.wav from confirmation_004.ogg
+ui-focus.wav from tick_002.ogg
+ui-confirm.wav from select_001.ogg
+ui-back.wav from back_002.ogg
+ui-ready.wav from confirmation_002.ogg
+
+Selected clips converted to 16-bit mono PCM WAV for MonoGame.

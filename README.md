@@ -8,9 +8,9 @@ The current build includes Steam friends-only lobbies and invites, Direct UDP fo
 
 | Area | Entry points and responsibilities |
 | --- | --- |
-| [DesktopVK](Platforms/DesktopVK/) | The .NET 10 executable. [Game1](Source/Game1.cs) uses MonoGame’s native game loop, samples keyboard and controller input, and pumps Steam callbacks. [CoopLobby](Source/Coop/CoopLobby.cs) coordinates input, screens, and the active match. |
+| [DesktopVK](Platforms/DesktopVK/) | The .NET 10 executable. [Game1](Source/Game1.cs) uses MonoGame’s native game loop, samples keyboard and controller input, and pumps Steam callbacks. [CoopLobby](Source/Coop/CoopLobby.cs) maps controls, routes screens, and handles presentation. |
 | [Simulation](Simulation/) | The engine-independent .NET Standard 2.1 library. [CoopWorld](Simulation/CoopWorld.cs) runs both solo and co-op at 60 ticks per second. Its partial class files separate movement, combat, terrain, and snapshots. The host loads and validates [gameplay.json](gameplay.json), then passes tuning to the world. |
-| [Networking](Source/Coop/) | [MatchSession](Source/Coop/MatchSession.cs) owns the ready check and online session. [GekkoSession](Source/Coop/GekkoSession.cs) connects the simulation to GekkoNet. Steam and Direct UDP provide packet transport. |
+| [Session](Session/) | The engine-independent .NET 10 library. [SessionController](Session/SessionController.cs) owns practice, replay, and match advancement. [MatchSession](Session/MatchSession.cs) owns the ready check and online session. [GekkoSession](Session/GekkoSession.cs) connects the simulation to GekkoNet. Steam and Direct UDP provide packet transport. |
 | [Presentation](Source/UI/) | [TowerUi](Source/UI/TowerUi.cs) builds the menus and HUD. [ArenaView](Source/UI/ArenaView.cs) draws the arena. [RemoteArcherView](Source/Coop/RemoteArcherView.cs) smooths remote position corrections for display. |
 | [Native](Native/) and [Content](Content/) | The C++20 rollback bridge and the separate MonoGame asset build. |
 | [Tests](Tests/) | Headless peer tests, simulated network impairments, and a pre-refactor replay with reference hashes. |
@@ -22,8 +22,9 @@ The main menu and both lobbies use [Kenney nine-slice textures and bitmap fonts]
 ```mermaid
 flowchart LR
     Input["Keyboard or controller"] --> Scene["CoopLobby maps input to CoopInput"]
-    Scene -->|Solo| World["CoopWorld advances a 60 Hz tick"]
-    Scene -->|Co-op| Rollback["GekkoSession and GekkoNet"]
+    Scene --> Session["SessionController"]
+    Session -->|Solo or replay| World["CoopWorld advances a 60 Hz tick"]
+    Session -->|Co-op| Rollback["GekkoSession and GekkoNet"]
     Peer["Remote peer"] <-->|Steam or Direct UDP| Rollback
     Rollback -->|Confirmed or predicted inputs| World
     World -->|Saved snapshots| Rollback
@@ -67,7 +68,7 @@ For the current [Windows x64 developer ZIP](Builds/Tower-Windows-x64-App480-Enem
 
 Each peer exchanges per-tick inputs and advances its own copy of the world. GekkoNet predicts missing inputs within the configured rollback window. If an input arrives and differs from the prediction, GekkoNet requests a prior snapshot and advances the world again with corrected inputs. If it reaches the prediction limit, simulation advancement can stall while it waits for inputs. The world snapshots include both players, enemies, arrows, terrain, and gameplay counters. Replay verification compares the serialized state of confirmed frames on both peers.
 
-[ReadyCheck](Source/Coop/ReadyCheck.cs) uses the same datagram route as gameplay. It exchanges measurements and profile acknowledgments before starting GekkoNet. Steam checks the build protocol and gameplay configuration fingerprint in the lobby. Direct UDP peers should use the same build and `gameplay.json`.
+[ReadyCheck](Session/ReadyCheck.cs) uses the same datagram route as gameplay. It exchanges measurements and profile acknowledgments before starting GekkoNet. Steam checks the build protocol and gameplay configuration fingerprint in the lobby. Direct UDP peers should use the same build and `gameplay.json`.
 
 [Smoothing](Source/Coop/RemoteArcherView.cs) only affects the displayed position of the remote player. Ordinary movement displays immediately. When rollback changes the position at the same tick, the renderer applies a correction offset along the shortest wrapped path. The offset is capped at 24 pixels and retains 70% of its value each tick. The simulation continues to use the exact actor position for collisions. The diagnostics show RTT, jitter, stalls, rollback depth, and the active profile settings.
 
@@ -191,5 +192,7 @@ The movement readout shows input edges, velocity, dodge and cooldown, jump windo
 The move timings, boost tuning, and arrow tuning are in `gameplay.json`. Restart after edits. Builds that change the input format or snapshot layout require matching peers and fresh recordings.
 
 The body size, crouch height, pickup padding, and damage inset are editable in `gameplay.json`. Default standing arrow zones are 13 × 22 for ground pickups and dodge catches, and 7 × 16 for damage.
+
+Edit [gamefeel.json](gamefeel.json) and restart Tower to tune hitstop, flashes, shake, squash and stretch, particles, and audio layers and pitch. The file is copied beside the executable and does not affect rollback checksums or replay compatibility. In **Debug Playground → Effects**, use **FX ON/OFF** to compare the presentation. With effects off, the base sound cues still play. The **Timing** tab contains the forecast and input delay controls.
 
 The Steamworks.NET.AnyCPU package selects the native Steam API for the target platform. If the lobby reports a load error, extract the entire ZIP rather than copying only Tower.exe.

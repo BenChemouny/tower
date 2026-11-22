@@ -11,8 +11,9 @@ internal readonly record struct SteamLobbyStatus(bool Online, bool Busy, ulong L
 }
 
 // Owns either the ready-check wire or the running GekkoNet session.
-internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath)
+internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, Action<FeedbackFrame> present)
 {
+    private readonly CoopFeedback feedback = new();
     private GekkoSession session;
     private ReadyCheck readyCheck;
     private ulong sessionPeer;
@@ -86,6 +87,7 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath)
         steamWire = null;
         steamRoute = null;
         waitingTicks = 0;
+        feedback.Reset();
         if (steam.InLobby || steam.Busy)
             steam.Leave();
     }
@@ -188,7 +190,9 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath)
                 Leave();
                 return;
             }
-            session.Update(input);
+            session.Update(input, onStep: feedback.Record);
+            if (session.Connected && session.Failure == null)
+                feedback.PlayThrough(session.World.Tick - session.Prediction - 1, present);
             if (steamWire != null && (waitingTicks % 15 == 0 || steamRoute == null))
                 steamRoute = steamWire.Route();
             if (session.Failure != null)

@@ -33,6 +33,7 @@ public sealed partial class CoopWorld
         }
         shot.Cleared = ActorContains(owner, shot.X, shot.Y) ? 0 : 1;
         Stats.Shots++;
+        Sounds |= WorldSound.Bow;
         if (owner >= 2)
             Stats.EnemyShots++;
         return true;
@@ -165,11 +166,13 @@ public sealed partial class CoopWorld
                         Tiles[supportTile - 1].Mode = 3;
                         Tiles[supportTile - 1].Timer = 150;
                         Stats.BrokenTiles++;
+                        Sounds |= WorldSound.Break;
                         DropArrow(ref a);
                     }
                     else
                     {
                         a.Mode = 2;
+                        Sounds |= WorldSound.Terrain;
                         a.SupportTile = supportTile;
                         if (supportTile != 0)
                         {
@@ -324,7 +327,7 @@ public sealed partial class CoopWorld
             if (a.Respawn != 0 || a.Dash == 0 || a.Ammo >= Tuning.ArrowInventoryCapacity || IsProtectedFromOwnArrow(arrow, target) ||
                 !ArrowBodyOverlapsPickup(target, arrow))
                 continue;
-            CatchArrow(target);
+            CatchArrow(target, arrow);
             arrow = default;
             return;
         }
@@ -369,7 +372,7 @@ public sealed partial class CoopWorld
         int height = BodyHeight(target, actor);
         if (!protectedAfterHit)
         {
-            Hurt(target);
+            Hurt(target, arrow.Vx, arrow.Vy, arrow.Owner);
             if (shielded)
                 Actors[target].ProtectedUntil = Tick + Tuning.ShieldProtectionTicks;
             else
@@ -377,6 +380,11 @@ public sealed partial class CoopWorld
         }
         if (shielded || protectedAfterHit || target == Flying3)
         {
+            if (protectedAfterHit)
+            {
+                Sounds |= WorldSound.Shield;
+                ReportImpact(ImpactKind.Shield, target, arrow.X, arrow.Y, arrow.Vx, arrow.Vy);
+            }
             int dx = Difference(actor.X, arrow.X, Width);
             int dy = Difference(actor.Y - height * Scale / 2, arrow.Y, Height);
             bool side = arrow.Vx != 0 && (arrow.Vy == 0 ||
@@ -405,6 +413,7 @@ public sealed partial class CoopWorld
                 continue;
             Actors[player].Ammo = Actors[player].Ammo + 1;
             Stats.Pickups++;
+            Sounds |= WorldSound.Pickup;
             arrow = default;
             return;
         }
@@ -479,16 +488,17 @@ public sealed partial class CoopWorld
         foreach (ref Arrow arrow in Arrows.AsSpan())
             if (arrow.Mode == 3 && arrow.PendingTarget == target && Tick <= arrow.PendingUntil)
             {
-                CatchArrow(target);
+                CatchArrow(target, arrow);
                 arrow = default;
                 return;
             }
     }
 
-    private void CatchArrow(int target)
+    private void CatchArrow(int target, Arrow arrow)
     {
         ref Actor a = ref Actors[target];
         a.Ammo++;
+        ReportImpact(ImpactKind.Catch, target, arrow.X, arrow.Y, arrow.Vx, arrow.Vy);
         if (a.CatchStop == 0)
         {
             a.CatchVx = a.Vx;
@@ -498,6 +508,7 @@ public sealed partial class CoopWorld
         EndDodge(ref a, false);
         a.CatchStop = Tuning.CatchStopTicks;
         Stats.Catches++;
+        Sounds |= WorldSound.Catch;
     }
 
     private void Tink()
@@ -514,6 +525,10 @@ public sealed partial class CoopWorld
                     Math.Abs(Difference(a.X, b.X, Width)) > Tuning.ArrowTinkRadiusPixels * Scale ||
                     Math.Abs(Difference(a.Y, b.Y, Height)) > Tuning.ArrowTinkRadiusPixels * Scale)
                     continue;
+                int middleX = Wrap(a.X + Difference(a.X, b.X, Width) / 2, Width * Scale);
+                int middleY = Wrap(a.Y + Difference(a.Y, b.Y, Height) / 2, Height * Scale);
+                impacts.Add(new WorldImpact(ImpactKind.Tink, middleX, middleY, a.Vx, a.Vy,
+                    target: i, source: j, firstArrow: a, secondArrow: b));
                 int separation = Math.Sign(Difference(a.X, b.X, Width));
                 if (separation == 0)
                     separation = a.Vx < b.Vx ? -1 : 1;
@@ -524,6 +539,7 @@ public sealed partial class CoopWorld
                 BeginDeflection(ref a, 2);
                 BeginDeflection(ref b, 2);
                 Stats.Tinks++;
+                Sounds |= WorldSound.Tink;
                 break;
             }
         }
@@ -539,21 +555,28 @@ public sealed partial class CoopWorld
         }
     }
 
-    private void Hurt(int target)
+    private void Hurt(int target, int vx = 0, int vy = Scale, int source = -1)
     {
         ref Actor a = ref Actors[target];
         if (a.Respawn != 0)
             return;
         Stats.Hits++;
         if (a.Shield > 0)
+        {
+            ReportImpact(ImpactKind.Shield, target, a.X, a.Y - BodyHeight(target, a) * Scale / 2, vx, vy);
             a.Shield--;
+            Sounds |= WorldSound.Shield;
+        }
         else
-            Kill(target);
+            Kill(target, vx, vy, source);
     }
 
-    private void Kill(int target)
+    private void Kill(int target, int vx = 0, int vy = Scale, int source = -1)
     {
         ref Actor actor = ref Actors[target];
+        ReportImpact(ImpactKind.Defeat, target, actor.X, actor.Y - BodyHeight(target, actor) * Scale / 2,
+            vx, vy, source);
+        Sounds |= WorldSound.Hit;
         actor.Shield = 0;
         actor.Respawn = target < GroundEnemy ? Tick + 90 : int.MaxValue;
     }

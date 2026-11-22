@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Tower;
 
@@ -66,6 +67,15 @@ public sealed partial class CoopWorld
     private readonly Counters[] counters = new Counters[1];
     public ref Counters Stats => ref counters[0];
     public int Tick => Stats.Tick;
+    public WorldSound Sounds { get; private set; }
+    private readonly List<WorldImpact> impacts = new();
+    public IReadOnlyList<WorldImpact> Impacts => impacts;
+
+    private void ReportImpact(ImpactKind kind, int target, int x, int y, int vx, int vy, int source = -1)
+    {
+        impacts.Add(new WorldImpact(kind, x, y, vx, vy, target, Actors[target], source,
+            source >= 0 ? Actors[source] : default));
+    }
 
     public CoopWorld(GameplayTuning tuning, bool solo = false, ArenaDefinition arena = null)
     {
@@ -95,6 +105,8 @@ public sealed partial class CoopWorld
 
     public void Step(CoopInput first, CoopInput second)
     {
+        Sounds = WorldSound.None;
+        impacts.Clear();
         Stats.Tick++;
         ApplySpawnInput(0, first);
         if (!Solo)
