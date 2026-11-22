@@ -113,7 +113,6 @@ public sealed class ArenaDefinition
         new(ArenaPieceKind.Solid, 20, 180, 60, 10), new(ArenaPieceKind.Solid, 90, 160, 30, 10),
         new(ArenaPieceKind.Solid, 190, 160, 40, 10), new(ArenaPieceKind.Solid, 240, 180, 60, 10),
         new(ArenaPieceKind.OneWay, 140, 210, 40, 10), new(ArenaPieceKind.JumpPad, 240, 97, 20, 3),
-        new(ArenaPieceKind.Wings, 150, 115, 15, 14),
         new(ArenaPieceKind.Falling, 30, 100, 30, 10), new(ArenaPieceKind.Breakable, 110, 80, 10, 30),
         new(ArenaPieceKind.MovingX, 34, 146, 20, 10, 32), new(ArenaPieceKind.MovingY, 150, 150, 20, 10, 40)
     });

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -9,7 +10,7 @@ internal enum ArenaDisplay { Sprites, Overlay, Hitboxes }
 internal sealed class ArenaView : IDisposable
 {
     private readonly SpriteBatch batch;
-    private readonly Texture2D pixel;
+    private readonly Texture2D pixel, ground, tintedGround, feather, dust, jumpPad, oneWay, breakableCracks;
     private readonly Texture2D[] arrowSprites;
     private static readonly Color Accent = new(98, 224, 198);
     private static readonly Color Peer = new(252, 197, 124);
@@ -22,9 +23,22 @@ internal sealed class ArenaView : IDisposable
         batch = new SpriteBatch(device);
         pixel = new Texture2D(device, 1, 1);
         pixel.SetData(new[] { Color.White });
+        ground = LoadArt(device, "ground.png");
+        tintedGround = LoadArt(device, "ground_grey.png");
+        feather = LoadArt(device, "feather.png");
+        dust = LoadArt(device, "dust.png");
+        jumpPad = LoadArt(device, "jump_pad.png");
+        oneWay = MakeOneWaySprite(device);
+        breakableCracks = LoadArt(device, "breakable_cracks.png");
         arrowSprites = new Texture2D[CoopWorld.FirstFlyer];
         for (int owner = 0; owner < arrowSprites.Length; owner++)
             arrowSprites[owner] = MakeArrowSprite(device, ActorColor(owner));
+    }
+
+    private static Texture2D LoadArt(GraphicsDevice device, string fileName)
+    {
+        using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Content", "Arena", fileName));
+        return Texture2D.FromStream(device, stream);
     }
 
     public void Render(CoopWorld world, int localSlot, bool dark, Vector2? remotePosition, Matrix transform,
@@ -42,29 +56,28 @@ internal sealed class ArenaView : IDisposable
         Box(5, 36, 114, 204, new Color(25, 20, 40));
         Box(200, 36, 116, 204, new Color(25, 20, 40));
         foreach (ArenaRect platform in world.Arena.Solids)
-            Platform(platform, new Color(67, 53, 83), new Color(155, 123, 142));
-        foreach (var ghost in world.Arena.OneWays)
-            Platform(ghost, new Color(48, 95, 108), new Color(103, 180, 192));
-        foreach (var pad in world.Arena.JumpPads)
-            Platform(pad, new Color(75, 156, 106), new Color(132, 239, 134));
+            Platform(platform, ground, Color.White);
+        foreach (var platform in world.Arena.OneWays)
+            DrawOneWay(platform);
+        for (int i = 0; i < world.Arena.JumpPads.Length; i++)
+            DrawJumpPad(world.Arena.JumpPads[i], feedback.JumpPadFrame(i));
         foreach (var wings in world.Arena.Wings)
-        {
-            Box(wings.Center.X - 5, wings.Center.Y, 4, 3, Color.PaleGoldenrod);
-            Box(wings.Center.X + 1, wings.Center.Y, 4, 3, Color.PaleGoldenrod);
-        }
+            batch.Draw(feather, new Vector2(wings.Center.X - feather.Width / 2, wings.Center.Y - feather.Height / 2),
+                Color.White);
         for (int i = 0; i < world.Arena.Dynamic.Length; i++)
         {
             var tile = world.Tiles[i];
             if (tile.Mode == 3)
                 continue;
-            Color color = world.Arena.Dynamic[i].Kind switch
+            var kind = world.Arena.Dynamic[i].Kind;
+            Color color = kind switch
             {
                 ArenaPieceKind.Breakable => new Color(163, 105, 195),
                 ArenaPieceKind.Falling when tile.Mode == 1 && (tile.Timer / 3) % 2 == 0 => new Color(249, 178, 112),
                 ArenaPieceKind.Falling => new Color(182, 111, 66),
                 _ => new Color(80, 127, 179)
             };
-            Platform(world.TileRect(i), color, Color.Lerp(color, Color.White, .35f));
+            Platform(world.TileRect(i), tintedGround, color, kind == ArenaPieceKind.Breakable ? tile.BreakHits : 0);
         }
 
         if (dark)
@@ -198,15 +211,18 @@ internal sealed class ArenaView : IDisposable
             int x = ((int)MathF.Floor(position.X) % CoopWorld.Width + CoopWorld.Width) % CoopWorld.Width;
             int y = ((int)MathF.Floor(position.Y) % CoopWorld.Height + CoopWorld.Height) % CoopWorld.Height;
             var color = particle.Color * alpha;
-            Box(x, y, particle.Size, particle.Size, color);
+            var texture = particle.Dust ? dust : pixel;
+            void DrawAt(int drawX, int drawY) =>
+                batch.Draw(texture, new Rectangle(drawX, drawY, particle.Size, particle.Size), color);
+            DrawAt(x, y);
             bool wrapX = x + particle.Size > CoopWorld.Width;
             bool wrapY = y + particle.Size > CoopWorld.Height;
             if (wrapX)
-                Box(x - CoopWorld.Width, y, particle.Size, particle.Size, color);
+                DrawAt(x - CoopWorld.Width, y);
             if (wrapY)
-                Box(x, y - CoopWorld.Height, particle.Size, particle.Size, color);
+                DrawAt(x, y - CoopWorld.Height);
             if (wrapX && wrapY)
-                Box(x - CoopWorld.Width, y - CoopWorld.Height, particle.Size, particle.Size, color);
+                DrawAt(x - CoopWorld.Width, y - CoopWorld.Height);
         }
     }
 
@@ -272,7 +288,7 @@ internal sealed class ArenaView : IDisposable
         }
     }
 
-    private static Color ActorColor(int id) => id switch
+    internal static Color ActorColor(int id) => id switch
     {
         0 => Accent,
         1 => Peer,
@@ -308,16 +324,67 @@ internal sealed class ArenaView : IDisposable
         return texture;
     }
 
-    private void Platform(ArenaRect platform, Color color, Color rim)
+    private static Texture2D MakeOneWaySprite(GraphicsDevice device)
+    {
+        const int width = CoopWorld.TileSize;
+        const int height = CoopWorld.TileSize / 2;
+        var pixels = new Color[width * height];
+        var edge = new Color(119, 208, 219);
+        var body = new Color(76, 153, 172);
+        for (int x = 0; x < width; x++)
+        {
+            pixels[x] = edge;
+            pixels[width + x] = body * .8f;
+            if (x != 3 && x != 7)
+                pixels[width * 2 + x] = body * .65f;
+            if (x % 2 == 1)
+                pixels[width * 3 + x] = body * .5f;
+            if (x == 1 || x == 5 || x == 9)
+                pixels[width * 4 + x] = body * .35f;
+        }
+
+        var texture = new Texture2D(device, width, height);
+        texture.SetData(pixels);
+        return texture;
+    }
+
+    private void DrawOneWay(ArenaRect platform)
+    {
+        int height = Math.Min(oneWay.Height, platform.Height);
+        for (int x = platform.Left; x < platform.Right; x += oneWay.Width)
+        {
+            int width = Math.Min(oneWay.Width, platform.Right - x);
+            batch.Draw(oneWay, new Rectangle(x, platform.Top, width, height),
+                new Rectangle(0, 0, width, height), Color.White);
+        }
+    }
+
+    private void DrawJumpPad(ArenaRect pad, int frame)
+    {
+        const int frameHeight = 6;
+        for (int x = pad.Left; x < pad.Right; x += CoopWorld.TileSize)
+        {
+            int width = Math.Min(CoopWorld.TileSize, pad.Right - x);
+            var source = new Rectangle(frame * CoopWorld.TileSize, 0, width, frameHeight);
+            batch.Draw(jumpPad, new Rectangle(x, pad.Bottom - frameHeight, width, frameHeight), source, Color.White);
+        }
+    }
+
+    private void Platform(ArenaRect platform, Texture2D art, Color tint, int cracks = 0)
     {
         for (int y = platform.Top; y < platform.Bottom; y += CoopWorld.TileSize)
             for (int x = platform.Left; x < platform.Right; x += CoopWorld.TileSize)
             {
                 int width = Math.Min(CoopWorld.TileSize, platform.Right - x);
                 int height = Math.Min(CoopWorld.TileSize, platform.Bottom - y);
-                Box(x, y, width, height, color * .68f);
-                Box(x, y, width - 1, height - 1, color);
-                Box(x + 1, y + 1, width - 3, 1, y == platform.Top ? rim : color * .88f);
+                var source = new Rectangle(0, 0, width, height);
+                var destination = new Rectangle(x, y, width, height);
+                batch.Draw(art, destination, source, tint);
+                if (cracks > 0)
+                {
+                    source.X = (Math.Min(cracks, 2) - 1) * CoopWorld.TileSize;
+                    batch.Draw(breakableCracks, destination, source, Color.White);
+                }
             }
     }
     private void Box(int x, int y, int w, int h, Color color) =>
@@ -327,6 +394,13 @@ internal sealed class ArenaView : IDisposable
     {
         foreach (var sprite in arrowSprites)
             sprite.Dispose();
+        breakableCracks.Dispose();
+        oneWay.Dispose();
+        jumpPad.Dispose();
+        dust.Dispose();
+        feather.Dispose();
+        tintedGround.Dispose();
+        ground.Dispose();
         pixel.Dispose();
         batch.Dispose();
     }

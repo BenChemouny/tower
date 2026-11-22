@@ -41,6 +41,8 @@
     <PackageReference Include="MonoGame.Runtime.Linux.Vulkan" Version="3.8.6.1" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="../../Content/Assets/Arena/*.png" Link="Content/Arena/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../AudioAssets/*" Link="Content/Audio/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../UIAssets/Pixel/*" Link="Content/Ui/Pixel/%(Filename)%(Extension)"

@@ -13,6 +13,8 @@
   "LandScaleX": 1.24,
   "LandScaleY": 0.78,
   "DustCount": 5,
+  "JumpDustCount": 3,
+  "WallJumpDustCount": 3,
   "CatchSparkCount": 5,
   "ClashSparksPerDirection": 5,
   "ShieldSparkCount": 7,

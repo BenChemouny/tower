@@ -13,6 +13,5 @@
   {"kind": "Falling", "x": 190, "y": 100, "width": 30, "height": 10, "travel": 0},
   {"kind": "MovingX", "x": 30, "y": 210, "width": 30, "height": 10, "travel": 90},
   {"kind": "Breakable", "x": 150, "y": 80, "width": 20, "height": 20, "travel": 0},
-  {"kind": "JumpPad", "x": 65, "y": 177, "width": 20, "height": 3, "travel": 0},
-  {"kind": "Wings", "x": 154, "y": 119, "width": 15, "height": 14, "travel": 0}
+  {"kind": "JumpPad", "x": 65, "y": 177, "width": 20, "height": 3, "travel": 0}
 ]

@@ -161,12 +161,16 @@ public sealed partial class CoopWorld
                 int supportTile = FindArrowTerrain(x, y, a.Y);
                 if (supportTile >= 0)
                 {
-                    if (supportTile != 0 && Arena.Dynamic[supportTile - 1].Kind == ArenaPieceKind.Breakable)
+                    if (supportTile != 0 && Arena.Dynamic[supportTile - 1].Kind == ArenaPieceKind.Breakable &&
+                        ++Tiles[supportTile - 1].BreakHits == 3)
                     {
-                        Tiles[supportTile - 1].Mode = 3;
-                        Tiles[supportTile - 1].Timer = 150;
+                        int index = supportTile - 1;
+                        ref var tile = ref Tiles[index];
+                        tile.Mode = 3;
                         Stats.BrokenTiles++;
                         Sounds |= WorldSound.Break;
+                        impacts.Add(new WorldImpact(ImpactKind.BreakableShatter,
+                            tile.X + TileWidth(index) * Scale / 2, tile.Y + TileHeight(index) * Scale / 2, 0, -Scale));
                         DropArrow(ref a);
                     }
                     else

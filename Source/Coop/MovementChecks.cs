@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using static Tower.CoopInput;
 
 namespace Tower;
@@ -8,9 +9,9 @@ internal static class MovementChecks
     private static GameplayTuning T => GameplayConfiguration.Current;
     private const int S = CoopWorld.Scale;
 
-    private static CoopWorld At(int x = 214, int y = 100)
+    private static CoopWorld At(int x = 214, int y = 100, ArenaDefinition arena = null)
     {
-        var world = new CoopWorld(GameplayConfiguration.Current, solo: true);
+        var world = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: arena);
         world.Actors[0].X = x * S;
         world.Actors[0].Y = y * S;
         for (int i = CoopWorld.GroundEnemy; i < world.Actors.Length; i++)
@@ -82,7 +83,17 @@ internal static class MovementChecks
         world.Step(Up | Jump, 0);
         Require(world.Actors[0].JumpSpeed == T.PadJumpSpeed, "delayed dodge jump retains jump-pad boost");
 
-        world = At(157, 124);
+        var twoPads = new ArenaDefinition(ArenaDefinition.Default.Pieces.ToArray()
+            .Append(new ArenaPiece(ArenaPieceKind.JumpPad, 40, 177, 20, 3)));
+        world = At(46, 180, twoPads);
+        world.Step(Jump, 0);
+        Require(world.Actors[0].JumpSpeed == T.PadJumpSpeed &&
+            world.Impacts.Any(impact => impact.Kind == ImpactKind.Jump && impact.JumpPad == 2),
+            "pad boost reports the specific pad that launched the actor");
+
+        var wingsArena = new ArenaDefinition(ArenaDefinition.Default.Pieces.ToArray()
+            .Append(new ArenaPiece(ArenaPieceKind.Wings, 150, 115, 15, 14)));
+        world = At(157, 124, wingsArena);
         world.Step(0, 0);
         world.Step(Jump, 0);
         Require(world.Actors[0].Wings != 0 && world.Actors[0].WingUsed != 0 &&

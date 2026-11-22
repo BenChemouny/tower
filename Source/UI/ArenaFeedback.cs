@@ -17,6 +17,8 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning)
     private readonly ActorEffect[] actors = new ActorEffect[CoopWorld.ActorCount];
     private readonly (CoopWorld.Arrow Pose, int Until)[] heldArrows = new (CoopWorld.Arrow, int)[CoopWorld.ArrowCapacity];
     private readonly List<Particle> particles = new();
+    private readonly Dictionary<int, int> jumpPads = new();
+    private const int JumpPadAnimationTicks = 10;
     private const int MaxParticles = 128;
     private int tick, shakeStart, shakeDuration;
     private float shakeStrength;
@@ -48,6 +50,12 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning)
     public void Advance()
     {
         tick++;
+        if (jumpPads.Count != 0 && tick % JumpPadAnimationTicks == 0)
+        {
+            foreach (var (pad, start) in jumpPads)
+                if (tick - start >= JumpPadAnimationTicks)
+                    jumpPads.Remove(pad);
+        }
         for (int i = particles.Count - 1; i >= 0; i--)
             if (tick - particles[i].Born >= particles[i].Life)
                 particles.RemoveAt(i);
@@ -64,6 +72,9 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning)
             direction = direction == Vector2.Zero ? Vector2.UnitY : Vector2.Normalize(direction);
             switch (impact.Kind)
             {
+                case ImpactKind.BreakableShatter:
+                    Burst(impact, -Vector2.UnitY, new Color(200, 133, 224), 7);
+                    break;
                 case ImpactKind.Catch:
                     Hold(impact.Target, impact.TargetPose, tuning.CatchHoldFrames, flash: false, live);
                     Burst(impact, -direction, new Color(142, 242, 212), tuning.CatchSparkCount);
@@ -98,12 +109,20 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning)
     {
         foreach (var impact in impacts)
         {
-            if (impact.Kind == ImpactKind.Jump)
+            if (impact.Kind is ImpactKind.Jump or ImpactKind.WallJump)
+            {
                 Stretch(impact.Target, new Vector2(tuning.JumpScaleX, tuning.JumpScaleY), tuning.StretchFrames);
+                if (impact.JumpPad != 0)
+                    jumpPads[impact.JumpPad - 1] = tick;
+                bool wallJump = impact.Kind == ImpactKind.WallJump;
+                var direction = wallJump ? new Vector2(Math.Sign(impact.Vx), 0) : -Vector2.UnitY;
+                Burst(impact, direction, ArenaView.ActorColor(impact.Target),
+                    wallJump ? tuning.WallJumpDustCount : tuning.JumpDustCount, dust: true);
+            }
             else if (impact.Kind == ImpactKind.Land)
             {
                 Stretch(impact.Target, new Vector2(tuning.LandScaleX, tuning.LandScaleY), tuning.StretchFrames);
-                Burst(impact, -Vector2.UnitY, new Color(178, 161, 174), tuning.DustCount, dust: true);
+                Burst(impact, -Vector2.UnitY, new Color(132, 126, 135), tuning.DustCount, dust: true);
             }
         }
     }
@@ -189,8 +208,23 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning)
             float spread = count == 1 ? 0 : i / (float)(count - 1) * 2 - 1;
             var velocity = direction * (dust ? .25f : .75f + (i % 3) * .25f) +
                 across * spread * (dust ? 1.05f : 1.5f);
-            particles.Add(new Particle(origin, velocity, color, tick, tuning.ParticleLifeFrames + i % 5, dust ? 2 : 1, dust));
+            int size = dust ? 2 : 1;
+            particles.Add(new Particle(origin, velocity, color, tick, tuning.ParticleLifeFrames + i % 5,
+                size, dust));
         }
+    }
+
+    public int JumpPadFrame(int index)
+    {
+        if (!jumpPads.TryGetValue(index, out int start))
+            return 0;
+        return (tick - start) switch
+        {
+            < 2 => 1,
+            < 6 => 2,
+            < JumpPadAnimationTicks => 3,
+            _ => 0
+        };
     }
 
     public bool TryGetHeldPose(int id, out CoopWorld.Actor pose)
@@ -221,6 +255,7 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning)
         Array.Clear(actors);
         Array.Clear(heldArrows);
         particles.Clear();
+        jumpPads.Clear();
         tick = shakeStart = shakeDuration = 0;
         Array.Clear(kills);
         Array.Clear(catches);

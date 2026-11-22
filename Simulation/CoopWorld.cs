@@ -52,6 +52,13 @@ public sealed partial class CoopWorld
     public struct Tile
     {
         public int X, Y, Mode, Timer, Vy, HitMask;
+
+        // Breakable blocks use the same snapshot slot that falling blocks use for their countdown.
+        public int BreakHits
+        {
+            get => Timer;
+            set => Timer = value;
+        }
     }
     public struct Counters
     {
@@ -71,10 +78,10 @@ public sealed partial class CoopWorld
     private readonly List<WorldImpact> impacts = new();
     public IReadOnlyList<WorldImpact> Impacts => impacts;
 
-    private void ReportImpact(ImpactKind kind, int target, int x, int y, int vx, int vy, int source = -1)
+    private void ReportImpact(ImpactKind kind, int target, int x, int y, int vx, int vy, int source = -1, int jumpPad = 0)
     {
         impacts.Add(new WorldImpact(kind, x, y, vx, vy, target, Actors[target], source,
-            source >= 0 ? Actors[source] : default));
+            source >= 0 ? Actors[source] : default, jumpPad: jumpPad));
     }
 
     public CoopWorld(GameplayTuning tuning, bool solo = false, ArenaDefinition arena = null)

@@ -13,6 +13,5 @@
   {"kind": "Breakable", "x": 100, "y": 125, "width": 10, "height": 30, "travel": 0},
   {"kind": "Breakable", "x": 210, "y": 125, "width": 10, "height": 30, "travel": 0},
   {"kind": "Falling", "x": 10, "y": 120, "width": 30, "height": 10, "travel": 0},
-  {"kind": "Wings", "x": 153, "y": 82, "width": 15, "height": 14, "travel": 0},
   {"kind": "JumpPad", "x": 151, "y": 197, "width": 20, "height": 3, "travel": 0}
 ]

@@ -16,13 +16,16 @@ public sealed partial class CoopWorld
         return false;
     }
 
-    private bool OnJumpPad(Actor a)
+    private int FindJumpPad(Actor a)
     {
-        foreach (var pad in Arena.JumpPads)
+        for (int i = 0; i < Arena.JumpPads.Length; i++)
+        {
+            var pad = Arena.JumpPads[i];
             if (a.Y >= pad.Top * Scale && a.Y <= pad.Bottom * Scale &&
                 a.X >= pad.Left * Scale && a.X < pad.Right * Scale)
-                return true;
-        return false;
+                return i + 1;
+        }
+        return 0;
     }
 
     private void MoveActor(int id, CoopInput input)
@@ -47,7 +50,7 @@ public sealed partial class CoopWorld
         if (ground)
         {
             a.Coyote = a.Dash > 0 ? Tuning.DodgeCoyoteTicks : Tuning.CoyoteTicks;
-            a.LastPad = OnJumpPad(a) ? 1 : 0;
+            a.LastPad = FindJumpPad(a);
             a.WingUsed = 0;
         }
         foreach (var pickup in Arena.Wings)
@@ -212,7 +215,7 @@ public sealed partial class CoopWorld
         if (fall > 0 && a.Vy == 0 && a.Aiming == 0 && a.Dash == 0 && a.JumpBuffer > 0)
         {
             a.Coyote = Tuning.CoyoteTicks;
-            a.LastPad = OnJumpPad(a) ? 1 : 0;
+            a.LastPad = FindJumpPad(a);
             Jump(id, ref a, dx, 0, false);
         }
         AgeJumpWindows(ref a, ground);
@@ -236,15 +239,15 @@ public sealed partial class CoopWorld
 
     private void Jump(int id, ref Actor a, int dx, int wall, bool wing)
     {
-        a.JumpSpeed = wing ? Tuning.WingJumpSpeed : a.LastPad != 0 && a.Coyote > 0 && wall == 0
-            ? Tuning.PadJumpSpeed : Tuning.JumpSpeed;
+        int jumpPad = !wing && a.Coyote > 0 && wall == 0 ? a.LastPad : 0;
+        a.JumpSpeed = wing ? Tuning.WingJumpSpeed : jumpPad != 0 ? Tuning.PadJumpSpeed : Tuning.JumpSpeed;
         a.JumpHold = wing ? Tuning.WingJumpHoldTicks : Tuning.JumpHoldTicks;
         a.Vy = -a.JumpSpeed;
         a.Vx = wall == 0 ? a.Vx + dx * 100 : -wall * Tuning.WallJumpSpeed;
         a.WallForce = wall == 0 ? 0 : Tuning.WallForceTicks;
         if (wing) a.WingUsed = 1;
         a.Coyote = a.JumpBuffer = 0;
-        ReportImpact(ImpactKind.Jump, id, a.X, a.Y, a.Vx, a.Vy);
+        ReportImpact(wall == 0 ? ImpactKind.Jump : ImpactKind.WallJump, id, a.X, a.Y, a.Vx, a.Vy, jumpPad: jumpPad);
     }
 
     private void EndDodge(ref Actor a, bool preserve)

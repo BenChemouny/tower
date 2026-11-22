@@ -24,6 +24,8 @@ internal sealed record GameFeelTuning
     public float LandScaleX { get; init; } = 1.24f;
     public float LandScaleY { get; init; } = .78f;
     public int DustCount { get; init; } = 5;
+    public int JumpDustCount { get; init; } = 3;
+    public int WallJumpDustCount { get; init; } = 3;
     public int CatchSparkCount { get; init; } = 5;
     public int ClashSparksPerDirection { get; init; } = 5;
     public int ShieldSparkCount { get; init; } = 7;
@@ -47,7 +49,8 @@ internal sealed record GameFeelTuning
             !InRange(t.LightShakePixels, 0, 12) || !InRange(t.DefeatShakePixels, 0, 12) ||
             !InRange(t.JumpScaleX, .25f, 2) || !InRange(t.JumpScaleY, .25f, 2) ||
             !InRange(t.LandScaleX, .25f, 2) || !InRange(t.LandScaleY, .25f, 2) ||
-            !Count(t.DustCount) || !Count(t.CatchSparkCount) || !Count(t.ClashSparksPerDirection) ||
+            !Count(t.DustCount) || !Count(t.JumpDustCount) || !Count(t.WallJumpDustCount) ||
+            !Count(t.CatchSparkCount) || !Count(t.ClashSparksPerDirection) ||
             !Count(t.ShieldSparkCount) || !Count(t.DefeatSparkCount) || t.ParticleLifeFrames is < 1 or > 120 ||
             t.ComboWindowFrames is < 0 or > 600 || t.ComboPitchSteps is < 0 or > 12 ||
             !InRange(t.ComboPitchSemitones, 0, 12) || !InRange(t.PitchVariationPercent, 0, 30) ||

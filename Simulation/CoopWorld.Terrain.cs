@@ -40,18 +40,6 @@ public sealed partial class CoopWorld
         {
             var definition = Arena.Dynamic[i];
             ref Tile tile = ref Tiles[i];
-            if (tile.Mode == 3)
-            {
-                if (--tile.Timer <= 0)
-                {
-                    var home = definition.Bounds;
-                    if (ActorInTile(home.X, home.Y, home.Width, home.Height))
-                        tile.Timer = 1;
-                    else
-                        ResetTile(i);
-                }
-                continue;
-            }
             if (definition.Kind != ArenaPieceKind.Falling)
                 continue;
             if (tile.Mode == 1 && --tile.Timer == 0)
@@ -67,7 +55,7 @@ public sealed partial class CoopWorld
             if (hitTile || tile.Y >= Height * Scale)
             {
                 tile.Mode = 3;
-                tile.Timer = 160;
+                tile.Timer = 0;
                 if (hitTile)
                 {
                     Stats.BrokenTiles++;
@@ -75,18 +63,6 @@ public sealed partial class CoopWorld
                 }
             }
         }
-    }
-
-    private bool ActorInTile(int x, int y, int w, int h)
-    {
-        var tile = new ArenaRect(x, y, w, h);
-        for (int i = 0; i < Actors.Length; i++)
-        {
-            Actor a = Actors[i];
-            if (a.Respawn == 0 && BodyOverlaps(a.X, a.Y, tile, BodyHeight(i, a), BodyWidth(i) * Scale / 2))
-                return true;
-        }
-        return false;
     }
 
     private static int PingPong(int tick, int range)

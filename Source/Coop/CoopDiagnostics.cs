@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
@@ -123,7 +124,7 @@ internal static class CoopDiagnostics
         CheckPlaygroundTools();
         CheckArrowTuning();
         CheckArrowSupports();
-        CheckFallingPlatformRetrigger();
+        CheckPermanentTerrainRemoval();
         CheckFallingPlatformCrush();
         CheckMovingTerrainAndSpawning();
         CheckFlying3();
@@ -301,6 +302,7 @@ internal static class CoopDiagnostics
         var snapshot = world.InitialSnapshot();
         var pose = world.Actors[0];
         var jump = new WorldImpact(ImpactKind.Jump, pose.X, pose.Y, 0, -scale, 0, pose);
+        var wallJump = new WorldImpact(ImpactKind.WallJump, pose.X, pose.Y, -scale, -scale, 1, world.Actors[1]);
         var land = new WorldImpact(ImpactKind.Land, pose.X, pose.Y, 0, scale, 0, pose);
         var defeat = new WorldImpact(ImpactKind.Defeat, pose.X, pose.Y, scale, 0, 0, pose, 1, world.Actors[1]);
         var catchImpact = new WorldImpact(ImpactKind.Catch, pose.X, pose.Y, 0, scale, 0, pose);
@@ -311,11 +313,36 @@ internal static class CoopDiagnostics
                 throw new InvalidOperationException("Game feel check: " + message);
         }
 
+        var debris = new ArenaFeedback(feel);
+        var shatter = new WorldImpact(ImpactKind.BreakableShatter, pose.X, pose.Y, 0, -scale);
+        debris.Apply(new FeedbackFrame(1, WorldSound.Break, new[] { shatter }));
+        Require(debris.Particles.Count == 7 && debris.Particles.All(p => p.Size == 1 && !p.Dust),
+            "breaking a block emits a small burst of one-pixel debris");
+
+        var padFeedback = new ArenaFeedback(feel);
+        padFeedback.ApplyMotion(new[] { new WorldImpact(ImpactKind.Jump, pose.X, pose.Y, 0, -scale, 0, pose, jumpPad: 2) });
+        for (int tick = 0; tick <= 10; tick++)
+        {
+            int expected = tick < 2 ? 1 : tick < 6 ? 2 : tick < 10 ? 3 : 0;
+            Require(padFeedback.JumpPadFrame(0) == 0 && padFeedback.JumpPadFrame(1) == expected,
+                "only the activated jump pad compresses, extends, and settles");
+            padFeedback.Advance();
+        }
+        padFeedback.ApplyMotion(new[] { jump });
+        Require(padFeedback.JumpPadFrame(1) == 0, "a regular jump does not animate a pad");
+
         feedback.Apply(new FeedbackFrame(1, WorldSound.None, new[] { jump }));
         Require(feedback.GetScale(0).Y > 1 && feedback.GetScale(0).X < 1, "jump stretches only the sprite");
+        Require(feedback.Particles.Count == feel.JumpDustCount &&
+            feedback.Particles.All(p => p.Dust && p.Size == 2 && p.Color == ArenaView.ActorColor(0)), "jump dust matches the first player");
+        feedback.ApplyMotion(new[] { wallJump });
+        Require(feedback.Particles.Count == feel.JumpDustCount + feel.WallJumpDustCount &&
+            feedback.Particles.Skip(feel.JumpDustCount).All(p => p.Dust && p.Size == 2 && p.Color == ArenaView.ActorColor(1) && p.Velocity.X < 0),
+            "wall jump dust matches the second player and moves away from the wall");
         feedback.Apply(new FeedbackFrame(2, WorldSound.None, new[] { land }));
         Require(feedback.GetScale(0).X > 1 && feedback.GetScale(0).Y < 1 &&
-            feedback.Particles.Count > 0, "landing squashes the sprite and emits dust");
+            feedback.Particles.Count(p => p.Dust && p.Size == 2 && p.Color == new Color(132, 126, 135)) == feel.DustCount,
+            "landing squashes the sprite and emits textured dust");
         feedback.Apply(new FeedbackFrame(3, WorldSound.Hit, new[] { defeat }));
         Require(feedback.TryGetHeldPose(0, out var held) && held.X == pose.X &&
             feedback.TryGetHeldPose(1, out _) && feedback.IsFlashing(0),
@@ -593,7 +620,7 @@ internal static class CoopDiagnostics
         Console.WriteLine("Moving platforms, crushes, falling-block impacts, and single-life spawn rollback checks passed.");
     }
 
-    private static void CheckFallingPlatformRetrigger()
+    private static void CheckPermanentTerrainRemoval()
     {
         const int scale = CoopWorld.Scale;
         foreach (bool solo in new[] { true, false })
@@ -602,28 +629,42 @@ internal static class CoopDiagnostics
             for (int i = 1; i < world.Actors.Length; i++)
                 world.Actors[i].Respawn = int.MaxValue;
 
-            for (int landing = 1; landing <= 2; landing++)
-            {
-                ref var player = ref world.Actors[0];
-                player.X = 46 * scale;
-                player.Y = 96 * scale + 1;
-                player.Vx = player.Vy = 0;
-                for (int tick = 0; tick < 30 && world.Tiles[0].Mode == 0; tick++)
-                    world.Step(0, 0);
-                if (world.Tiles[0].Mode != 1 || player.Y >= world.Tiles[0].Y)
-                    throw new InvalidOperationException("A fractional landing did not arm the falling platform.");
+            ref var player = ref world.Actors[0];
+            player.X = 46 * scale;
+            player.Y = 96 * scale + 1;
+            for (int tick = 0; tick < 30 && world.Tiles[0].Mode == 0; tick++)
+                world.Step(0, 0);
+            if (world.Tiles[0].Mode != 1 || player.Y >= world.Tiles[0].Y)
+                throw new InvalidOperationException("A fractional landing did not arm the falling platform.");
 
-                // Stand on a different platform while the activated tile completes its cycle.
-                player.X = 160 * scale;
-                player.Y = 130 * scale;
-                for (int tick = 0; tick < 300 && world.Tiles[0].Mode != 0; tick++)
-                    world.Step(0, 0);
-                if (world.Tiles[0].Mode != 0 || world.Stats.FallenTiles != landing ||
-                    world.Stats.Respawns != 0 || player.Respawn != 0)
-                    throw new InvalidOperationException("Falling platform did not reset during the same life.");
+            player.X = 160 * scale;
+            player.Y = 130 * scale;
+            for (int hit = 0; hit < 3; hit++)
+            {
+                world.Arrows[hit] = new CoopWorld.Arrow
+                    { Mode = 1, Owner = 0, X = 107 * scale, Y = (82 + hit * 6) * scale, Vx = 4 * scale };
+                world.Step(0, 0);
             }
+            for (int tick = 0; tick < 120 && world.Tiles[0].Mode != 3; tick++)
+                world.Step(0, 0);
+            if (world.Tiles[0].Mode != 3 || world.Tiles[1].Mode != 3 || world.Stats.FallenTiles != 1)
+                throw new InvalidOperationException("Falling and breakable platforms were not removed.");
+
+            player.Respawn = world.Tick + 1;
+            var restored = new CoopWorld(GameplayConfiguration.Current, solo);
+            restored.Load(world.InitialSnapshot());
+            for (int tick = 0; tick < 360; tick++)
+            {
+                world.Step(0, 0);
+                restored.Step(0, 0);
+                if (world.Tiles[0].Mode != 3 || world.Tiles[1].Mode != 3 ||
+                    !world.InitialSnapshot().AsSpan().SequenceEqual(restored.InitialSnapshot()))
+                    throw new InvalidOperationException("Removed terrain respawned or diverged after rollback.");
+            }
+            if (world.Stats.Respawns == 0)
+                throw new InvalidOperationException("Terrain check did not exercise a player respawn.");
         }
-        Console.WriteLine("Falling platform triggered twice in one life in solo and co-op.");
+        Console.WriteLine("Falling and breakable platforms stay gone after player respawn and rollback in solo and co-op.");
     }
 
     private static void CheckArrowSupports()
@@ -672,15 +713,29 @@ internal static class CoopDiagnostics
             }
 
             world = Arena();
-            world.Arrows[0] = new CoopWorld.Arrow { Mode = 1, Owner = 0, X = 107 * scale, Y = 90 * scale, Vx = 4 * scale };
-            world.Step(0, 0);
-            if (world.Tiles[1].Mode != 3 || world.Arrows[0].Mode != 1 || world.Arrows[0].Vx != 0)
+            for (int hit = 0; hit < 3; hit++)
+            {
+                world.Arrows[hit] = new CoopWorld.Arrow
+                    { Mode = 1, Owner = 0, X = 107 * scale, Y = (82 + hit * 6) * scale, Vx = 4 * scale };
+                var restored = Arena();
+                restored.Load(world.InitialSnapshot());
+                world.Step(0, 0);
+                restored.Step(0, 0);
+                bool shatters = hit == 2;
+                if (world.Tiles[1].BreakHits != hit + 1 || world.Tiles[1].Mode != (shatters ? 3 : 0) ||
+                    world.Arrows[hit].Mode != (shatters ? 1 : 2) ||
+                    world.Stats.BrokenTiles != (shatters ? 1 : 0) ||
+                    world.Impacts.Count(e => e.Kind == ImpactKind.BreakableShatter) != (shatters ? 1 : 0) ||
+                    !world.InitialSnapshot().AsSpan().SequenceEqual(restored.InitialSnapshot()))
+                    throw new InvalidOperationException($"Breakable block hit {hit + 1} failed: hits={world.Tiles[1].BreakHits}, block={world.Tiles[1].Mode}, arrow={world.Arrows[hit].Mode}, broken={world.Stats.BrokenTiles}.");
+            }
+            if (world.Arrows[2].Vx != 0)
                 throw new InvalidOperationException("Arrow failed to drop when it broke terrain.");
             world.Step(0, 0);
-            if (world.Arrows[0].Vy <= 0)
-                throw new InvalidOperationException("Arrow stayed in the air after breaking terrain.");
+            if (world.Arrows[0].SupportTile != 0 || world.Arrows[0].Mode != 1 || world.Arrows[2].Vy <= 0)
+                throw new InvalidOperationException("Arrows did not fall after breaking terrain.");
         }
-        Console.WriteLine("Solo and co-op platform attachment, drop, and rollback restore checks passed.");
+        Console.WriteLine("Solo and co-op platform attachment, three-hit breakable blocks, arrow drops, and rollback restore checks passed.");
     }
 
     private static void CheckMatchToken(Guid token)

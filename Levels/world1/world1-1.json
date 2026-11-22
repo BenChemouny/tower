@@ -17,7 +17,6 @@
   {"kind": "Solid", "x": 240, "y": 180, "width": 60, "height": 10, "travel": 0},
   {"kind": "OneWay", "x": 140, "y": 210, "width": 40, "height": 10, "travel": 0},
   {"kind": "JumpPad", "x": 240, "y": 97, "width": 20, "height": 3, "travel": 0},
-  {"kind": "Wings", "x": 150, "y": 115, "width": 15, "height": 14, "travel": 0},
   {"kind": "Falling", "x": 30, "y": 100, "width": 30, "height": 10, "travel": 0},
   {"kind": "Breakable", "x": 110, "y": 80, "width": 10, "height": 30, "travel": 0},
   {"kind": "MovingX", "x": 34, "y": 146, "width": 20, "height": 10, "travel": 32},
