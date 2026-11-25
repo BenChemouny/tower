@@ -1,10 +1,13 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
 
 namespace Tower;
 
 internal readonly record struct SteamLobbyStatus(bool Online, bool Busy, ulong LobbyId,
-    bool IsHost, bool LocalReady, bool PeerReady, string LocalName, string PeerName,
+    bool IsHost, bool LocalReady, bool PeerReady, int MemberCount, string LocalName, string PeerName,
     string SelectedFriendName, string Status, string InitializationDetail, string RelayAvailability)
 {
     public bool InLobby => LobbyId != 0;
@@ -17,7 +20,12 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
     private GekkoSession session;
     private ReadyCheck readyCheck;
     private ulong sessionPeer;
-    private SteamDatagrams steamWire;
+    private sealed record SteamLink(SteamDatagrams Wire, ReadyCheck Check);
+    private Dictionary<ulong, SteamLink> steamLinks;
+    private SteamStart steamStart;
+    private bool reportedProfile;
+    private long profileDeadline;
+    private bool SteamChecking => steamLinks != null && session == null;
     private string steamRoute;
     private int waitingTicks;
     private (byte Delay, byte Window)? manualSettings;
@@ -26,15 +34,15 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
 
     public int Slot { get; private set; }
     public bool Playing => session is { Connected: true };
-    public bool Connecting => readyCheck != null || session != null && !Playing;
-    public bool Active => readyCheck != null || session != null;
+    public bool Connecting => SteamChecking || readyCheck != null || session != null && !Playing;
+    public bool Active => SteamChecking || readyCheck != null || session != null;
     public CoopWorld World => session?.World;
     public byte? InputDelay => session?.InputDelay;
     public byte? Prediction => session?.Prediction;
     public GekkoSession.NetworkStatus Stats => session?.Stats ?? default;
     public int Resimulated => session?.LastResimulated ?? 0;
     public (CoopWorld.Actor Before, CoopWorld.Actor After)? RemoteCorrection => session?.RemoteCorrection;
-    public string Route => steamWire != null ? steamRoute ?? "STEAM CONNECTING" : null;
+    public string Route => steamLinks != null ? steamRoute ?? "STEAM CONNECTING" : null;
     public string Error { get; set; }
     public string ReadyStatus { get; private set; }
     public double FramePacingSeconds => Playing
@@ -45,7 +53,7 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
     public bool SteamOverlayActive => steam.OverlayActive;
     public bool InSteamLobby => steam.InLobby;
     public SteamLobbyStatus ReadSteamLobby() =>
-        new(steam.Online, steam.Busy, steam.LobbyId, steam.IsHost, steam.LocalReady, steam.PeerReady,
+        new(steam.Online, steam.Busy, steam.LobbyId, steam.IsHost, steam.LocalReady, steam.PeerReady, steam.MemberCount,
             steam.LocalName, steam.PeerName, steam.SelectedFriendName, steam.Status,
             steam.InitializationDetail, steam.RelayAvailability);
 
@@ -62,7 +70,7 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
     {
         if (session != null)
         {
-            if (steamWire != null && recordingPath != null && session.World.Tick > 0)
+            if (steamLinks != null && recordingPath != null && session.World.Tick > 0)
             {
                 try
                 {
@@ -80,11 +88,13 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
             }
             session.Dispose();
         }
+        else
+            DisposeSteamChecks();
         readyCheck?.Dispose();
         readyCheck = null;
         ReadyStatus = null;
         session = null;
-        steamWire = null;
+        steamLinks = null;
         steamRoute = null;
         waitingTicks = 0;
         feedback.Reset();
@@ -120,11 +130,8 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
 
     private void UpdateReadyCheck()
     {
-        bool useSteam = steamWire != null;
         try
         {
-            if (useSteam && (steam.MatchFailure != null || !steam.ReadyAttemptActive))
-                throw new InvalidOperationException(steam.MatchFailure ?? "STEAM READY CHECK CANCELED");
             readyCheck.Receive(null);
             ReadyStatus = readyCheck.Ready && manualSettings is { } manual
                 ? $"Manual UDP   {manual.Delay}f delay / {manual.Window}f rollback" : readyCheck.Status;
@@ -136,44 +143,117 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
             var check = readyCheck;
             var profile = check.Profile;
             readyCheck = null;
-            IRollbackTransport transport = useSteam ? check : new MatchDatagrams(check, check.MatchToken);
-            session = GekkoSession.ConnectTransport(Slot, sessionPeer, transport,
-                useSteam && recordingPath != null, manualSettings?.Delay ?? profile.Delay,
-                manualSettings?.Window ?? profile.Window, Arena);
+            session = GekkoSession.ConnectTransport(Slot, sessionPeer, new MatchDatagrams(check, check.MatchToken),
+                false, manualSettings?.Delay ?? profile.Delay, manualSettings?.Window ?? profile.Window, Arena);
             waitingTicks = 0;
         }
-        catch (Exception failure) when (failure is InvalidOperationException or ArgumentException or
-                                        DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or
-                                        System.Net.Sockets.SocketException)
+        catch (Exception failure) when (IsConnectionError(failure))
         {
             readyCheck?.Dispose();
             readyCheck = null;
-            steamWire = null;
             ReadyStatus = null;
-            if (useSteam)
-                steam.ResetReadyCheck();
             Error = failure.Message;
         }
     }
 
+    private static bool IsConnectionError(Exception failure) =>
+        failure is InvalidOperationException or ArgumentException or DllNotFoundException or EntryPointNotFoundException
+            or BadImageFormatException or System.Net.Sockets.SocketException;
+
     public void StartSteamWhenReady()
     {
-        if (Arena == null)
+        if (Arena == null || Active)
             return;
-        manualSettings = null;
+        if (steam.MemberCount > Arena.PlayerSpawnCapacity)
+        {
+            Error = $"THIS LEVEL HAS ROOM FOR {Arena.PlayerSpawnCapacity} PLAYER STARTS";
+            return;
+        }
         steam.BeginReadyCheck();
-        if (!steam.TryStart(out var start, out int slot, out sessionPeer))
+        if (!steam.TryStart(out steamStart, out int slot))
             return;
 
         Slot = slot;
-        steamWire = new SteamDatagrams(sessionPeer);
-        readyCheck = new ReadyCheck(new MatchDatagrams(steamWire, start.Token), Arena);
-        ReadyStatus = readyCheck.Status;
+        steamLinks = new Dictionary<ulong, SteamLink>();
+        for (int i = 0; i < steamStart.Roster.Length; i++)
+        {
+            if (i == slot)
+                continue;
+            ulong peer = steamStart.Roster[i];
+            var wire = new SteamDatagrams(peer, slot, i);
+            steamLinks.Add(peer, new SteamLink(wire, new ReadyCheck(new MatchDatagrams(wire, steamStart.Token), Arena)));
+        }
+        reportedProfile = false;
+        profileDeadline = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 45;
+        ReadyStatus = "MEASURING PEER CONNECTIONS…";
         Error = null;
+    }
+
+    private void UpdateSteamCheck()
+    {
+        try
+        {
+            if (steam.MatchFailure != null || !steam.ReadyAttemptActive)
+                throw new InvalidOperationException(steam.MatchFailure ?? "STEAM READY CHECK CANCELED");
+            if (Stopwatch.GetTimestamp() >= profileDeadline)
+                throw new InvalidOperationException("STEAM GROUP READY CHECK TIMED OUT.");
+
+            int ready = 0, worst = -1;
+            foreach (var link in steamLinks.Values)
+            {
+                link.Check.Receive(null);
+                if (link.Check.Failure is { } failure)
+                    throw new InvalidOperationException(failure);
+                if (link.Check.Ready)
+                {
+                    ready++;
+                    worst = Math.Max(worst, link.Check.ProfileIndex);
+                }
+            }
+            ReadyStatus = $"CONNECTION CHECKS {ready}/{steamLinks.Count}";
+            if (ready != steamLinks.Count)
+                return;
+            if (!reportedProfile)
+            {
+                steam.ReportProbe(steamStart, worst);
+                reportedProfile = true;
+            }
+            ReadyStatus = "AGREEING ON GROUP ROLLBACK SETTINGS…";
+            int index = steam.AgreedProfile(steamStart);
+            if (index < 0)
+                return;
+            var profile = NetworkProfile.Get(index);
+            session = GekkoSession.ConnectRoster(Slot, steamStart.Roster,
+                steamLinks.ToDictionary(link => link.Key, link => (IRollbackTransport)link.Value.Check),
+                recordingPath != null, profile.Delay, profile.Window, Arena);
+            ReadyStatus = $"{profile.Name} profile   {profile.Delay}f delay / {profile.Window}f rollback";
+            waitingTicks = 0;
+        }
+        catch (Exception failure) when (IsConnectionError(failure))
+        {
+            DisposeSteamChecks();
+            steam.ResetReadyCheck();
+            ReadyStatus = null;
+            Error = failure is EntryPointNotFoundException ? "REBUILD THE TOWER GEKKONET LIBRARY" : failure.Message;
+        }
+    }
+
+    private void DisposeSteamChecks()
+    {
+        if (steamLinks == null)
+            return;
+        foreach (var link in steamLinks.Values)
+            link.Check.Dispose();
+        steamLinks = null;
     }
 
     public void Update(CoopInput input)
     {
+        if (SteamChecking)
+        {
+            UpdateSteamCheck();
+            return;
+        }
         if (readyCheck != null)
         {
             UpdateReadyCheck();
@@ -184,7 +264,7 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
 
         try
         {
-            if (steamWire != null && (steam.MatchFailure != null || !steam.InLobby))
+            if (steamLinks != null && (steam.MatchFailure != null || !steam.InLobby))
             {
                 Error = steam.MatchFailure ?? "STEAM LOBBY CLOSED";
                 Leave();
@@ -193,8 +273,9 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
             session.Update(input, onStep: feedback.Record);
             if (session.Connected && session.Failure == null)
                 feedback.PlayThrough(session.World.Tick - session.Prediction - 1, present);
-            if (steamWire != null && (waitingTicks % 15 == 0 || steamRoute == null))
-                steamRoute = steamWire.Route();
+            if (steamLinks != null && (waitingTicks % 15 == 0 || steamRoute == null))
+                steamRoute = steamLinks.Count == 1 ? steamLinks.Values.First().Wire.Route() :
+                    $"STEAM {steamLinks.Count} PEERS / {Stats.AveragePing:0} ms MAX AVG";
             if (session.Failure != null)
             {
                 Error = session.Failure;
@@ -202,7 +283,7 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
             }
             else if (++waitingTicks >= 60 * 15 && !session.Connected)
             {
-                Error = steamWire == null ? "PEER DID NOT CONNECT. CHECK THE ADDRESSES." :
+                Error = steamLinks == null ? "PEER DID NOT CONNECT. CHECK THE ADDRESSES." :
                     "STEAM PEER DID NOT CONNECT";
                 Leave();
             }

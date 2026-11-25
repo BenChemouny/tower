@@ -30,7 +30,7 @@ internal sealed class ArenaView : IDisposable
         jumpPad = LoadArt(device, "jump_pad.png");
         oneWay = MakeOneWaySprite(device);
         breakableCracks = LoadArt(device, "breakable_cracks.png");
-        arrowSprites = new Texture2D[CoopWorld.FirstFlyer];
+        arrowSprites = new Texture2D[CoopWorld.PlayerCapacity + 1];
         for (int owner = 0; owner < arrowSprites.Length; owner++)
             arrowSprites[owner] = MakeArrowSprite(device, ActorColor(owner));
     }
@@ -60,10 +60,16 @@ internal sealed class ArenaView : IDisposable
         foreach (var platform in world.Arena.OneWays)
             DrawOneWay(platform);
         for (int i = 0; i < world.Arena.JumpPads.Length; i++)
-            DrawJumpPad(world.Arena.JumpPads[i], feedback.JumpPadFrame(i));
-        foreach (var wings in world.Arena.Wings)
+            if (world.HasJumpPad(i))
+                DrawJumpPad(world.Arena.JumpPads[i].Bounds, feedback.JumpPadFrame(i));
+        for (int i = 0; i < world.Arena.Wings.Length; i++)
+        {
+            if (!world.HasFeather(i))
+                continue;
+            var wings = world.Arena.Wings[i].Bounds;
             batch.Draw(feather, new Vector2(wings.Center.X - feather.Width / 2, wings.Center.Y - feather.Height / 2),
                 Color.White);
+        }
         for (int i = 0; i < world.Arena.Dynamic.Length; i++)
         {
             var tile = world.Tiles[i];
@@ -102,12 +108,13 @@ internal sealed class ArenaView : IDisposable
             var actor = world.Actors[i];
             CoopWorld.Actor pose = default;
             bool held = display != ArenaDisplay.Hitboxes && feedback != null && feedback.TryGetHeldPose(i, out pose);
-            if (actor.Respawn != 0 && i >= CoopWorld.GroundEnemy && display != ArenaDisplay.Hitboxes &&
+            if (actor.Respawn != 0 && i >= CoopWorld.PlayerCapacity && display != ArenaDisplay.Hitboxes &&
                 feedback != null && feedback.TryGetEnemyDefeatPose(i, out var defeated))
             {
                 pose = defeated;
                 held = true;
             }
+            held &= pose.Generation == actor.Generation;
             if (actor.Respawn == 0 || held)
                 WrappedActor(world, i, localSlot, held ? null : remotePosition, display, predicted,
                     held ? pose : actor, feedback);
@@ -143,7 +150,7 @@ internal sealed class ArenaView : IDisposable
                     position.Y < -margin || position.Y >= CoopWorld.Height + margin)
                     continue;
                 if (drawSprite)
-                    batch.Draw(arrowSprites[arrow.Owner], position, null, Color.White, rotation,
+                    batch.Draw(arrowSprites[Math.Min(arrow.Owner, CoopWorld.PlayerCapacity)], position, null, Color.White, rotation,
                         new Vector2(13, 3), new Vector2(length / 14f, halfThickness / 3f), SpriteEffects.None, 0);
                 else
                 {
@@ -158,6 +165,8 @@ internal sealed class ArenaView : IDisposable
         ArenaDisplay display, bool predicted, CoopWorld.Actor pose, ArenaFeedback feedback)
     {
         var actor = world.Actors[id];
+        bool fading = actor.Respawn == 0 && !world.IsTangible(id);
+        float alpha = fading ? (world.Tick - actor.SpawnStart) / (float)(actor.SpawnUntil - actor.SpawnStart) : 1f;
         Vector2 at = id == 1 - localSlot && remotePosition is { } position
             ? position
             : new Vector2(pose.X / (float)CoopWorld.Scale, pose.Y / (float)CoopWorld.Scale);
@@ -167,8 +176,8 @@ internal sealed class ArenaView : IDisposable
                 Vector2 drawn = new((int)at.X + dx, (int)at.Y + dy);
                 if (display != ArenaDisplay.Hitboxes)
                     DrawActor(world, pose, id, localSlot, (int)drawn.X, (int)drawn.Y,
-                        feedback?.GetScale(id) ?? Vector2.One, feedback?.IsFlashing(id) == true);
-                if (display != ArenaDisplay.Sprites && actor.Respawn == 0)
+                        feedback?.GetScale(id) ?? Vector2.One, feedback?.IsFlashing(id) == true, alpha);
+                if (display != ArenaDisplay.Sprites && world.IsTangible(id))
                 {
                     var simulated = new Vector2(actor.X / (float)CoopWorld.Scale + dx, actor.Y / (float)CoopWorld.Scale + dy);
                     DrawActorZones(world, id, actor, simulated, drawn, predicted);
@@ -176,19 +185,20 @@ internal sealed class ArenaView : IDisposable
             }
     }
 
-    private void DrawActor(CoopWorld world, CoopWorld.Actor a, int id, int localSlot, int x, int y, Vector2 scale, bool flash)
+    private void DrawActor(CoopWorld world, CoopWorld.Actor a, int id, int localSlot, int x, int y, Vector2 scale, bool flash, float alpha)
     {
-        Color color = ActorColor(id);
+        Color color = ActorColor(id, a.Kind);
         if (flash || a.Dash != 0)
             color = Color.White;
-        int spriteScale = id == CoopWorld.Flying5 ? 3 : 1;
-        if (CoopWorld.IsFlyer(id))
-            Box(x - 6 * spriteScale, y - 7 * spriteScale, 12 * spriteScale, 3 * spriteScale, flash ? Color.White : color * .65f);
+        color *= alpha;
+        int spriteScale = a.Kind == ArenaPieceKind.Flying5 ? 3 : 1;
+        if (CoopWorld.IsFlyer(a.Kind))
+            Box(x - 6 * spriteScale, y - 7 * spriteScale, 12 * spriteScale, 3 * spriteScale, color * (flash ? 1f : .65f));
         int height = (int)MathF.Round(world.BodyHeight(id, a) * scale.Y);
         int width = (int)MathF.Round(world.BodyWidth(id) * scale.X);
         Box(x - width / 2, y - height, width, height, color);
         if (!flash)
-            Box(x + (a.Facing - 1) * spriteScale, y - height + 2 * spriteScale, 2 * spriteScale, 2 * spriteScale, new Color(35, 24, 49));
+            Box(x + (a.Facing - 1) * spriteScale, y - height + 2 * spriteScale, 2 * spriteScale, 2 * spriteScale, new Color(35, 24, 49) * alpha);
         if (a.Shield != 0)
         {
             Box(x - width / 2 - 1, y - height, 1, height, Color.LightSkyBlue);
@@ -200,13 +210,13 @@ internal sealed class ArenaView : IDisposable
             Box(aimX - 2, aimY, 5, 1, Color.White);
             Box(aimX, aimY - 2, 1, 5, Color.White);
         }
-        if (id < CoopWorld.FirstFlyer)
-            DrawAmmo(x, y - height - (id == localSlot ? 13 : 9), a.Ammo, ActorColor(id));
+        if (alpha == 1f && !CoopWorld.IsFlyer(a.Kind))
+            DrawAmmo(x, y - height - (id == localSlot ? 13 : 9), a.Ammo, ActorColor(id, a.Kind));
         if (id == localSlot)
             Box(x - 2, y - height - 4, 4, 2, color);
-        if (id == CoopWorld.Flying5)
+        if (a.Kind == ArenaPieceKind.Flying5)
             for (int i = 0; i < a.Health; i++)
-                Box(x - ((a.Health - 1) * 5 + 3) / 2 + i * 5, y - height - 6, 3, 3, Color.Red);
+                Box(x - ((a.Health - 1) * 5 + 3) / 2 + i * 5, y - height - 6, 3, 3, Color.Red * alpha);
     }
 
     private void DrawParticles(ArenaFeedback feedback)
@@ -238,7 +248,7 @@ internal sealed class ArenaView : IDisposable
         float halfWidth = world.BodyWidth(id) / 2f;
         int height = world.BodyHeight(id, actor);
         int pad = world.Tuning.ArrowPickupPaddingPixels;
-        int inset = CoopWorld.IsFlyer(id) ? 0 : world.Tuning.ArrowDamageInsetPixels;
+        int inset = CoopWorld.IsFlyer(actor.Kind) ? 0 : world.Tuning.ArrowDamageInsetPixels;
         Outline(simulated, -halfWidth - pad, -height - pad, (halfWidth + pad) * 2, height + pad * 2,
             predicted ? ForecastPickup : Color.LimeGreen);
         Outline(simulated, -halfWidth, -height, halfWidth * 2, height, predicted ? ForecastBody : Color.Cyan);
@@ -294,11 +304,13 @@ internal sealed class ArenaView : IDisposable
         }
     }
 
-    internal static Color ActorColor(int id) => id switch
+    internal static Color ActorColor(int id, ArenaPieceKind kind = ArenaPieceKind.Archer) => id switch
     {
         0 => Accent,
         1 => Peer,
-        CoopWorld.GroundEnemy => new Color(236, 64, 74),
+        2 => new Color(151, 163, 255),
+        3 => new Color(249, 145, 215),
+        _ when kind == ArenaPieceKind.Archer => new Color(236, 64, 74),
         _ => new Color(236, 148, 92)
     };
 

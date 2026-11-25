@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.IO;
 using Gum;
@@ -33,6 +34,7 @@ internal sealed partial class TowerUi
     private readonly TextRuntime steamStatus, steamMembers, steamCode, steamFriend, udpStatus, steamInitDetail;
     private readonly TextRuntime hudTitle, hudStatus, rightHudTitle, rightHudStatus, diagText, practiceText;
     private readonly NineSliceRuntime diagnosticsFrame;
+    private readonly Button arenaExit;
     private readonly Button host, invite, inviteFriend, ready, join, friendPrev, friendNext;
     private readonly Button udpSlot, udpPort, udpPeer, udpConnect, udpLatency, udpDelay, udpPrediction, udpSmoothing, udpMode;
     private readonly TextBox joinCode;
@@ -180,7 +182,7 @@ internal sealed partial class TowerUi
         hudStatus = Label(hud, "", 9, 65);
         rightHudTitle = Label(hud, "", RightPanel + 9, 15, Mint);
         rightHudStatus = Label(hud, "", RightPanel + 9, 65);
-        Action(hud, "MENU", 12, 438, 88, flow.ExitArena, height: 30);
+        arenaExit = Action(hud, "MENU", 12, 438, 88, flow.ExitArena, height: 30);
 
         replayControls = Layer();
         replayControls.Width = CanvasWidth;
@@ -322,9 +324,15 @@ internal sealed partial class TowerUi
 
     public void Refresh(CoopLobby flow)
     {
+        if (editorPlaytest && !flow.Session.InPlayground)
+        {
+            editorPlaytest = false;
+            RefreshEditor();
+        }
+        arenaExit.Text = editorPlaytest ? "EDITOR" : "MENU";
         bool inSolo = flow.Session.InPractice && !LevelScreenActive;
         levelPicker.Visible = levelChosen != null;
-        levelEditorPage.Visible = levelChosen == null && editor != null;
+        levelEditorPage.Visible = EditingLevel;
         diagnosticsToggle.IsVisible = !EditingLevel;
         bool normal = !LevelScreenActive;
         main.Visible = normal && !inSolo && flow.MainMenu && flow.Submenu == MainSubmenu.None;
@@ -377,15 +385,15 @@ internal sealed partial class TowerUi
             ready.Text = steam.LocalReady ? "UNREADY" : "READY";
             ButtonTint(ready, steam.LocalReady ? PixelUiTheme.Ready : PixelUiTheme.Primary);
             steamMembers.Text = steam.InLobby
-                ? $"You: {Safe(steam.LocalName, 18)} [{(steam.LocalReady ? "ready" : "waiting")}]    Peer: {Safe(steam.PeerName, 18)}"
+                ? $"You: {Safe(steam.LocalName, 18)} [{(steam.LocalReady ? "ready" : "waiting")}]    Peers: {Safe(steam.PeerName, 42)}"
                 : "No active lobby";
             steamCode.Text = steam.InLobby
-                ? $"Lobby ID: {steam.LobbyId}   /   Peer {(steam.PeerReady ? "ready" : "waiting")}"
+                ? $"Lobby ID: {steam.LobbyId}   /   {steam.MemberCount}/4 players   /   Peers {(steam.PeerReady ? "ready" : "waiting")}"
                 : "Join with a lobby ID or accept an invite in Steam.";
             steamFriend.Text = steam.IsHost ? $"Friend: {Safe(steam.SelectedFriendName, 20)}" : "";
             steamInitDetail.Text = Safe(steam.InitializationDetail, 75);
             steamStatus.Color = flow.Error == null && flow.Session.Connecting ? Mint : Amber;
-            steamStatus.Text = flow.Error ?? flow.ReadyStatus?.Replace("   |   ", "\n") ?? (flow.Session.Connecting ? "Connecting to Steam peer..." : steam.Status);
+            steamStatus.Text = flow.Error ?? flow.ReadyStatus?.Replace("   |   ", "\n") ?? (flow.Session.Connecting ? "Connecting to Steam peers..." : steam.Status);
         }
         if (udp.Visible)
         {
@@ -436,7 +444,7 @@ internal sealed partial class TowerUi
         {
             var actor = world.Actors[0];
             hudTitle.Text = flow.Session.InPlayground ? "DEBUG\nPLAYGROUND" : "SOLO\nPRACTICE";
-            hudStatus.Text = $"Arrows {actor.Ammo}\n{SideStatus(actor)}\nHits {world.Stats.Hits}";
+            hudStatus.Text = $"Arrows {actor.Ammo}\n{SideStatus(actor)}\nHits {world.Stats.Hits}" + WaveStatus(world);
             rightHudTitle.Text = flow.Session.PracticePaused ? "PAUSED" : "";
             rightHudStatus.Text = world.Seeking ? "R Reset" : "R Reset\nSeek off";
             if (practice.Visible)
@@ -455,7 +463,7 @@ internal sealed partial class TowerUi
                 }
                 if (actor.Pressed != 0)
                     lastPracticeEdge = (CoopInput)actor.Pressed;
-                int age = actor.Dash != 0 ? world.Tick - actor.DashStarted + 1 : 0;
+                int age = actor.Dash != 0 ? world.ActionTick - actor.DashStarted + 1 : 0;
                 string move = actor.CatchStop > 0 ? "CATCH STOP" : actor.Slide != 0 ? "SLIDE" :
                     age > world.Tuning.DodgeTicks ? "STALL" : actor.Dash != 0 ? "DODGE" :
                     actor.Ledge != 0 ? "LEDGE" : actor.Boost > 0 ? "BOOST" : "FREE";
@@ -489,12 +497,14 @@ internal sealed partial class TowerUi
         }
         else if (flow.Session.Playing)
         {
-            var a = world.Actors[0];
-            var b = world.Actors[1];
-            hudTitle.Text = flow.Slot == 0 ? "P1 / YOU" : "P1";
-            rightHudTitle.Text = flow.Slot == 1 ? "P2 / YOU" : "P2";
-            hudStatus.Text = $"Arrows {a.Ammo}\n{SideStatus(a)}";
-            rightHudStatus.Text = $"Arrows {b.Ammo}\n{SideStatus(b)}";
+            var a = world.Actors[flow.Slot];
+            hudTitle.Text = $"P{flow.Slot + 1} / YOU";
+            hudStatus.Text = $"Arrows {a.Ammo}\n{SideStatus(a)}" + WaveStatus(world);
+            rightHudTitle.Text = world.PlayerCount == 2 ? $"P{2 - flow.Slot}" : "TEAM";
+            rightHudStatus.Text = string.Join("\n\n", Enumerable.Range(0, world.PlayerCount)
+                .Where(slot => slot != flow.Slot).Select(slot => world.PlayerCount == 2
+                    ? $"Arrows {world.Actors[slot].Ammo}\n{SideStatus(world.Actors[slot])}"
+                    : $"P{slot + 1}  {world.Actors[slot].Ammo} arrows\n{SideStatus(world.Actors[slot])}"));
             if (!flow.SteamMode)
                 rightHudStatus.Text += $"\n\nF6 Smooth\n{(flow.UdpCorrectionSmoothing ? "On" : "Off")}";
         }
@@ -530,6 +540,11 @@ internal sealed partial class TowerUi
         ArenaDisplay.Hitboxes => "B: BOXES",
         _ => "B: SPRITES"
     };
+
+    private static string WaveStatus(CoopWorld world) => !world.Arena.WavesEnabled || world.Arena.WaveCount == 0 ? "" :
+        world.WavesCleared ? "\nWaves cleared" :
+        world.WaveIntroRemaining > 0 ? $"\nWave {world.Stats.Wave}/{world.Arena.WaveCount}\nStarts {world.WaveIntroRemaining / 60f:0.0}s" :
+        $"\nWave {world.Stats.Wave}/{world.Arena.WaveCount}\n{world.WaveEnemiesRemaining} enemies";
 
     private static string SideStatus(CoopWorld.Actor actor) =>
         actor.Respawn != 0 ? "Respawn" : actor.Shield != 0 ? "Shield" : "Exposed";

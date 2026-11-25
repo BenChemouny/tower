@@ -23,15 +23,17 @@ public sealed partial class CoopWorld
     private int CrouchHeight => Tuning.ActorCrouchHeightPixels;
     // Keep the half pixel when the configured body width is odd.
     private int HalfActor => ActorWidth * Scale / 2;
-    public const int GroundEnemy = 2, FirstFlyer = 3, Flying5 = 5, ActorCount = 6;
-    private const int FlyerWidth = 12;
+    public const int PlayerCapacity = 4, EnemyCapacity = 12, ActorCount = PlayerCapacity + EnemyCapacity;
+    // Preferred starting slots preserve the existing debug spawn order. Any enemy can use any free slot.
+    public const int GroundEnemy = PlayerCapacity, FirstFlyer = GroundEnemy + 1, Flying5 = FirstFlyer + 2;
     private const int DynamicTileCount = ArenaDefinition.DynamicCapacity;
     public ArenaDefinition Arena { get; }
-    private readonly int[] previousSpawnInputs = new int[2];
-    public static bool IsFlyer(int id) => id >= FirstFlyer;
-    public int BodyHeight(int id, Actor actor) =>
-        id == Flying5 ? 30 : IsFlyer(id) ? 10 : actor.Duck != 0 ? CrouchHeight : ActorHeight;
-    public int BodyWidth(int id) => id == Flying5 ? 3 * FlyerWidth : IsFlyer(id) ? FlyerWidth : ActorWidth;
+    private readonly int[] previousSpawnInputs = new int[PlayerCapacity];
+    public int PlayerCount { get; }
+    public static bool IsFlyer(ArenaPieceKind kind) => kind is ArenaPieceKind.Flyer or ArenaPieceKind.Flying5;
+    public int BodyHeight(int id, Actor actor) => IsFlyer(actor.Kind) ? ArenaDefinition.EnemySpawnSize(actor.Kind).Height :
+        actor.Duck != 0 ? CrouchHeight : ActorHeight;
+    public int BodyWidth(int id) => IsFlyer(Actors[id].Kind) ? ArenaDefinition.EnemySpawnSize(Actors[id].Kind).Width : ActorWidth;
     public int ArrowOriginHeight(int id, Actor actor) => BodyHeight(id, actor) / 2;
     public const int ArrowCapacity = 80;
     public struct Actor
@@ -39,14 +41,15 @@ public sealed partial class CoopWorld
         public int X, Y, Vx, Vy, Previous, Facing, AimX, AimY, Aiming;
         public int Ammo, Shield, Dash, Cooldown, JumpHold, Coyote, JumpBuffer, Respawn, CatchStop;
         public int DashStarted, Slide, Boost, JumpSpeed, LastPad, Wings, WingUsed;
-        public int Health, StaggerUntil;
+        public int Health, StaggerUntil, Generation, SpawnWave, SpawnStart, SpawnUntil;
+        public ArenaPieceKind Kind;
         public int CatchVx, CatchVy, MiracleTick, Ledge, Duck, Pressed, WallForce, PatrolX, PatrolY, ProtectedUntil;
     }
     public struct Arrow
     {
         // 0 = free, 1 = flying, 2 = resting, 3 = pending hit.
         public int Mode, Owner, X, Y, Vx, Vy, Age, Cleared, Wrapped, Harmless, Rest, PendingTarget, PendingUntil, Ricochet, PickupDelay;
-        public int DeflectUntil, HitMask, SeekTarget;
+        public int DeflectUntil, HitMask, SeekTarget, OwnerGeneration;
         // One-based tile slot. Zero means the arrow has no moving support.
         public int SupportTile, SupportOffsetX, SupportOffsetY;
     }
@@ -64,7 +67,7 @@ public sealed partial class CoopWorld
     public struct Counters
     {
         public int Tick, Hits, Shots, EnemyShots, BrokenTiles, FallenTiles, Wraps, Respawns;
-        public int Stomps, Catches, Tinks, Pickups, Crushed, Spawned;
+        public int Stomps, Catches, Tinks, Pickups, Crushed, Spawned, Wave, WaveIntroUntil, SlowTicks;
     }
 
     public bool Solo { get; }
@@ -75,6 +78,18 @@ public sealed partial class CoopWorld
     private readonly Counters[] counters = new Counters[1];
     public ref Counters Stats => ref counters[0];
     public int Tick => Stats.Tick;
+    public int ActionTick => Tick - Stats.SlowTicks;
+    public const int WaveIntroTicks = 120, DebugSpawnFadeTicks = 30;
+    private readonly int[] introInputs = new int[PlayerCapacity];
+    private const int FeatherWords = (ArenaDefinition.PieceCapacity + 31) / 32;
+    private readonly int[] collectedWings = new int[FeatherWords];
+    public int WaveIntroRemaining => Math.Max(0, Stats.WaveIntroUntil - Tick);
+    public bool IsTangible(int id) => Actors[id].Respawn == 0 && Tick >= Actors[id].SpawnUntil;
+    private int ItemWave => Arena.WavesEnabled && Arena.WaveCount > 0
+        ? Math.Clamp(Stats.Wave - 1, 0, Arena.WaveCount - 1) : 0;
+    public bool HasFeather(int index) => Arena.Wings[index].Wave == ItemWave &&
+        (collectedWings[index / 32] & (1 << (index % 32))) == 0;
+    public bool HasJumpPad(int index) => Arena.JumpPads[index].Wave == ItemWave;
     public WorldSound Sounds { get; private set; }
     private readonly List<WorldImpact> impacts = new();
     public IReadOnlyList<WorldImpact> Impacts => impacts;
@@ -85,17 +100,21 @@ public sealed partial class CoopWorld
             source >= 0 ? Actors[source] : default, jumpPad: jumpPad));
     }
 
-    public CoopWorld(GameplayTuning tuning, bool solo = false, ArenaDefinition arena = null)
+    public CoopWorld(GameplayTuning tuning, bool solo = false, ArenaDefinition arena = null, int playerCount = 2)
     {
         Tuning = tuning ?? throw new ArgumentNullException(nameof(tuning));
-        Solo = solo;
+        PlayerCount = solo ? 1 : playerCount;
+        if (PlayerCount is < 1 or > PlayerCapacity)
+            throw new ArgumentOutOfRangeException(nameof(playerCount));
+        Solo = PlayerCount == 1;
         Arena = arena ?? ArenaDefinition.Default;
-        Spawn(0);
-        Spawn(1);
-        for (int i = GroundEnemy; i < Actors.Length; i++)
-            Actors[i].Respawn = int.MaxValue;
-        if (Solo)
-            Actors[1].Respawn = int.MaxValue;
+        if (PlayerCount > Arena.PlayerSpawnCapacity)
+            throw new ArgumentException($"This level has room for only {Arena.PlayerSpawnCapacity} player starts.", nameof(arena));
+        for (int i = 0; i < Actors.Length; i++)
+            if (i < PlayerCount)
+                Spawn(i);
+            else
+                Actors[i].Respawn = int.MaxValue;
         for (int index = 0; index < Tiles.Length; index++)
         {
             if (index >= Arena.Dynamic.Length)
@@ -103,52 +122,78 @@ public sealed partial class CoopWorld
             else
                 ResetTile(index);
         }
-        SpawnLevelEnemies();
+        AdvanceWave();
     }
 
     private void Spawn(int id)
     {
         Actors[id] = new Actor { X = Arena.Spawn(id).X * Scale, Y = Arena.Spawn(id).Y * Scale,
-            Facing = id == 1 ? -1 : 1, Ammo = id < 2 ? Tuning.StartingArrows : 0, Shield = id < 2 ? 1 : 0 };
+            Facing = Arena.SpawnFacing(id), Ammo = Tuning.StartingArrows, Shield = 1 };
     }
 
-    public void Step(CoopInput first, CoopInput second)
+    public void Step(CoopInput first, CoopInput second) => Step(stackalloc CoopInput[] { first, second });
+
+    public void Step(ReadOnlySpan<CoopInput> inputs)
     {
+        if (inputs.Length < PlayerCount)
+            throw new ArgumentException("Each active player needs one input.", nameof(inputs));
         Sounds = WorldSound.None;
         impacts.Clear();
         Stats.Tick++;
-        ApplySpawnInput(0, first);
-        if (!Solo)
-            ApplySpawnInput(1, second);
-        MoveActor(0, first);
-        if (!Solo)
-            MoveActor(1, second);
+        AdvanceWave();
+        KeepOverlappingSpawnsIntangible();
+        if ((WaveIntroRemaining & 1) != 0)
+        {
+            Stats.SlowTicks++;
+            for (int slot = 0; slot < PlayerCount; slot++)
+                introInputs[slot] = (int)inputs[slot];
+            return;
+        }
+        Span<CoopInput> effective = stackalloc CoopInput[PlayerCapacity];
+        for (int slot = 0; slot < PlayerCount; slot++)
+        {
+            effective[slot] = inputs[slot] | (CoopInput)introInputs[slot];
+            introInputs[slot] = 0;
+            ApplySpawnInput(slot, effective[slot]);
+        }
+        for (int slot = 0; slot < PlayerCount; slot++)
+            MoveActor(slot, effective[slot]);
 
         const uint seed = 0xA19DCD13;
-        bool jump = Noise(31, 3, seed ^ 0x8ED2A1F1) > 635;
-        int run = Noise(57, 3, seed);
-        CoopInput walker = run < 400 ? CoopInput.Left : run > 625 ? CoopInput.Right : 0;
-        if (GroundEnemyShouldDodge())
-            walker |= CoopInput.Dodge;
-        MoveActor(GroundEnemy, walker | (jump ? CoopInput.Jump : 0));
-        for (int id = FirstFlyer; id < Actors.Length; id++)
-            MoveFlyer(id, seed);
-        if (Tick % 142 == 60)
-            EnemyShot(GroundEnemy);
+        for (int id = PlayerCapacity; id < Actors.Length; id++)
+        {
+            if (!IsTangible(id))
+                continue;
+            if (IsFlyer(Actors[id].Kind))
+            {
+                MoveFlyer(id, seed);
+                continue;
+            }
+
+            uint noiseId = (uint)(id - PlayerCapacity + 3);
+            bool jump = Noise(31, noiseId, seed ^ 0x8ED2A1F1) > 635;
+            int run = Noise(57, noiseId, seed);
+            CoopInput walker = run < 400 ? CoopInput.Left : run > 625 ? CoopInput.Right : 0;
+            if (ArcherShouldDodge(id))
+                walker |= CoopInput.Dodge;
+            MoveActor(id, walker | (jump ? CoopInput.Jump : 0));
+            if ((ActionTick + (id - PlayerCapacity) * 11) % 142 == 60)
+                EnemyShot(id);
+        }
 
         StepTiles();
         StepArrows();
     }
 
     private int Noise(uint wavelength, uint id, uint seed) =>
-        IntegerValueNoise.Sample((ulong)Tick, wavelength, id, seed);
+        IntegerValueNoise.Sample((ulong)ActionTick, wavelength, id, seed);
 
     private bool Ready(int id)
     {
         ref Actor actor = ref Actors[id];
         if (actor.Respawn == 0)
             return true;
-        if (id >= GroundEnemy || Tick < actor.Respawn)
+        if (id >= PlayerCapacity || ActionTick < actor.Respawn)
             return false;
         if (BodyAt(id, Arena.Spawn(id).X * Scale, Arena.Spawn(id).Y * Scale))
             return false;
@@ -163,10 +208,10 @@ public sealed partial class CoopWorld
         if (!Ready(id))
             return;
         ref Actor a = ref Actors[id];
-        if (Tick < a.StaggerUntil)
+        if (ActionTick < a.StaggerUntil)
             return;
-        int x = a.PatrolX + (42 * Noise(102, (uint)(id + 1), seed) / IntegerValueNoise.Scale - 21) * Scale;
-        int y = a.PatrolY + (10 * Noise(73, (uint)(id + 1), seed ^ 0x431CB983) / IntegerValueNoise.Scale - 5) * Scale;
+        int x = a.PatrolX + (42 * Noise(102, (uint)(id - PlayerCapacity + 3), seed) / IntegerValueNoise.Scale - 21) * Scale;
+        int y = a.PatrolY + (10 * Noise(73, (uint)(id - PlayerCapacity + 3), seed ^ 0x431CB983) / IntegerValueNoise.Scale - 5) * Scale;
         // The patrol lies in an open corridor above the platforms.
         x = Approach(a.X, x, Scale);
         y = Approach(a.Y, y, Scale);

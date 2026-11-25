@@ -5,15 +5,18 @@ namespace Tower;
 
 internal sealed class SteamDatagrams : IRollbackTransport
 {
-    private const int Channel = 17391;
+    private const int ChannelBase = 17391;
+    private readonly int sendChannel, receiveChannel;
     private readonly ulong peerId;
     private SteamNetworkingIdentity identity;
     private readonly IntPtr[] batch = new IntPtr[64];
     private EResult sendResult = EResult.k_EResultOK;
 
-    public SteamDatagrams(ulong peerId)
+    public SteamDatagrams(ulong peerId, int localSlot, int peerSlot)
     {
         this.peerId = peerId;
+        sendChannel = ChannelBase + peerSlot * CoopWorld.PlayerCapacity + localSlot;
+        receiveChannel = ChannelBase + localSlot * CoopWorld.PlayerCapacity + peerSlot;
         identity.SetSteamID64(peerId);
     }
 
@@ -25,12 +28,12 @@ internal sealed class SteamDatagrams : IRollbackTransport
     {
         fixed (byte* data = packet)
             sendResult = SteamNetworkingMessages.SendMessageToUser(ref identity, (IntPtr)data,
-                (uint)length, Constants.k_nSteamNetworkingSend_UnreliableNoNagle, Channel);
+                (uint)length, Constants.k_nSteamNetworkingSend_UnreliableNoNagle, sendChannel);
     }
 
     public void Receive(Action<IntPtr, int> packet)
     {
-        int count = SteamNetworkingMessages.ReceiveMessagesOnChannel(Channel, batch, batch.Length);
+        int count = SteamNetworkingMessages.ReceiveMessagesOnChannel(receiveChannel, batch, batch.Length);
         try
         {
             for (int i = 0; i < count; i++)

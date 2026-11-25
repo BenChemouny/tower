@@ -1,6 +1,6 @@
 # Tower
 
-Tower is a two-player online co-op archery prototype. The arena wraps on both axes. Solo Practice and co-op start with just the player archers. Use the **s** button beside diagnostics (or **F7**) to request a ground archer or flyer. Spawn locations are chosen by the shared simulation from clear spots in the arena. Spawned enemies have one life, with room for one ground archer and two flyers at a time. Enemies block players and can be stomped. Arrows can arc, seek, wrap, stick, and be caught or recovered. Blue platforms carry riders and embedded arrows. The orange platform falls when activated and breaks on contact with terrain. A platform kills an actor when it pushes them into a space where they cannot fit, even through a shield. Arrows can break the purple barrier.
+Tower is an online co-op archery prototype for two to four Steam players. The arena wraps on both axes. PvE rooms can spawn authored waves with any combination of Archers, Flyers, and Flying5 up to 12 active enemies. Each new wave starts after the previous one is defeated. Rooms without enemy markers start with just the player archers. The **s** button (or **F7**) can spawn an enemy in an open slot.
 
 The current build includes Steam friends-only lobbies and invites, Direct UDP for local and LAN testing, a solo movement lab, and an in-game rollback diagnostics popup.
 
@@ -62,23 +62,33 @@ dotnet run --project Platforms/DesktopVK
 
 CMake fetches the exact GekkoNet commit pinned in [Native/CMakeLists.txt](Native/CMakeLists.txt). The managed project copies the native bridge and license into its output directory. The co-op path was exercised on Linux x64. On Linux, if the Vulkan window does not open on Wayland, try running with `SDL_VIDEODRIVER=x11`.
 
-For the current [Windows x64 developer ZIP](Builds/Tower-Windows-x64-App480-Enemies-Steam164.zip), extract the whole archive and run `Tower.exe`. It includes the .NET runtime, GekkoNet bridge, matched Steamworks SDK 1.64 libraries, and `steam_appid.txt` set to 480. For Steam play, start Steam first and run both applications at the same privilege level. If initialization fails, the ZIP includes `Check-Steam.cmd`, which writes `steam-check.txt`.
+Rebuild the native bridge for this version before launching Steam co-op. Previous Windows archives contain an earlier bridge and protocol. Recordings made before the new snapshot format require their original build.
+
+## Author enemy waves
+
+In the level editor, open a room or use **New Level** or **New World** in the editor’s level picker. The right sidebar selects the current wave. New enemies, feathers, and jump pads go into that wave. Terrain and player spawn points are shared by all waves. To reassign a placed object, select it and use the arrows around **Move To**. Each wave can contain up to 12 enemies, and wave numbering must be consecutive. Use **Playtest** to try the draft and return to the same selection.
+
+For PvP rooms, use **Waves On/Off** in the editor’s right sidebar. Each wave, including the first, starts with two seconds of half-speed play while its enemies fade in and remain intangible.
+
+The **Tools** tab sits below **Terrain** and opens its controls in the right sidebar. **Clear** empties the draft across all waves. Select a moving platform and use **Flip** to start it at the opposite end of its path. Flip an enemy or player spawn to reverse its starting facing. The arrows beside **Mirror** copy terrain in the direction they point. Each tool supports undo and redo.
+
+For three- and four-player layouts, use **P3 Spawn** and **P4 Spawn** under **Spawns**. Older levels can use automatically chosen free starts. Share the same saved level with everyone before starting co-op.
 
 ## Networking
 
-Each peer exchanges per-tick inputs and advances its own copy of the world. GekkoNet predicts missing inputs within the configured rollback window. If an input arrives and differs from the prediction, GekkoNet requests a prior snapshot and advances the world again with corrected inputs. If it reaches the prediction limit, simulation advancement can stall while it waits for inputs. The world snapshots include both players, enemies, arrows, terrain, and gameplay counters. Replay verification compares the serialized state of confirmed frames on both peers.
+Each peer exchanges per-tick inputs and advances its own copy of the world. GekkoNet predicts missing inputs within the configured rollback window. If an input arrives and differs from the prediction, GekkoNet requests a prior snapshot and advances the world again with corrected inputs. If it reaches the prediction limit, simulation advancement can stall while it waits for inputs. The world snapshots include all active players, enemy slots and generations, wave progress, arrows, and terrain. Replay verification compares the serialized state of confirmed frames on both peers.
 
-[ReadyCheck](Session/ReadyCheck.cs) uses the same datagram route as gameplay. It exchanges measurements and profile acknowledgments before starting GekkoNet. Steam checks the build protocol and gameplay configuration fingerprint in the lobby. Direct UDP peers should use the same build and `gameplay.json`.
+[ReadyCheck](Session/ReadyCheck.cs) uses the same datagram route as gameplay. It exchanges measurements and profile acknowledgments before starting GekkoNet. Steam uses the highest profile reported across the roster. Steam checks the build protocol and gameplay configuration fingerprint in the lobby. Direct UDP peers should use the same build and `gameplay.json`.
 
-[Smoothing](Source/Coop/RemoteArcherView.cs) only affects the displayed position of the remote player. Ordinary movement displays immediately. When rollback changes the position at the same tick, the renderer applies a correction offset along the shortest wrapped path. The offset is capped at 24 pixels and retains 70% of its value each tick. The simulation continues to use the exact actor position for collisions. The diagnostics show RTT, jitter, stalls, rollback depth, and the active profile settings.
+[Smoothing](Source/Coop/RemoteArcherView.cs) only affects the displayed position of the remote player in two-player matches. Ordinary movement displays immediately. When rollback changes the position at the same tick, the renderer applies a correction offset along the shortest wrapped path. The offset is capped at 24 pixels and retains 70% of its value each tick. The simulation continues to use the exact actor position for collisions. The diagnostics show RTT, jitter, stalls, rollback depth, and the active profile settings.
 
-## Play with a Steam friend
+## Play with Steam friends
 
-Both players need to be signed into Steam and running the same Tower build under the same App ID. The DesktopVK build uses the pinned Steamworks.NET.AnyCPU package with its matching native Steam API. Build the GekkoNet bridge on the target OS.
+Everyone needs to be signed into Steam and running the same Tower build under the same App ID. The DesktopVK build uses the pinned Steamworks.NET.AnyCPU package with its matching native Steam API. Build the GekkoNet bridge on the target OS.
 
 1. Choose **Play on Steam** in the Gum main menu, then select **Create Lobby** to host a friends-only room.
 2. Select **Steam Invite** to open the overlay, or select an online friend with the arrows and click **Invite Friend** to send the invite from Tower.
-3. The guest accepts the invite in Steam or enters the host’s lobby ID and selects **Join Lobby**. Both players select **Ready**. The ready check starts automatically and keeps the lobby on screen while it measures the connection and both peers agree on the profile. The host is Archer 1. Click the **i** icon or press **F3** to open diagnostics from any screen. The pop-up does not pause the match.
+3. Guests accept the invite in Steam or enter the host’s lobby ID and select **Join Lobby**. Wait for the intended roster to join, then have everyone select **Ready**. The ready check measures each peer link and agrees on one profile for the whole group. The host is Archer 1. Click the **i** icon or press **F3** to open diagnostics from any screen. The pop-up does not pause the match.
 
 Steam transports GekkoNet packets by Steam ID, using its direct or relayed route. This mode does not need an IP address, a manually opened port, or port forwarding. The lobby checks protocol compatibility before starting, and the match overlay reports the active Steam route when available. There is no public matchmaking, mid-game joining, or reconnection.
 
@@ -196,3 +206,10 @@ The body size, crouch height, pickup padding, and damage inset are editable in `
 Edit [gamefeel.json](gamefeel.json) and restart Tower to tune hitstop, flashes, shake, squash and stretch, particles, and audio layers and pitch. The file is copied beside the executable and does not affect rollback checksums or replay compatibility. In **Debug Playground → Effects**, use **FX ON/OFF** to compare the presentation. With effects off, the base sound cues still play. The **Timing** tab contains the forecast and input delay controls.
 
 The Steamworks.NET.AnyCPU package selects the native Steam API for the target platform. If the lobby reports a load error, extract the entire ZIP rather than copying only Tower.exe.
+
+
+To exercise wave completion and slot reuse through the two-process proxy:
+
+```sh
+python3 Tests/rollback_matrix.py --dll Platforms/DesktopVK/bin/Debug/net10.0/Tower.dll   --out /tmp/tower-waves --ticks 900 --profiles jitter --wave-fixture
+```

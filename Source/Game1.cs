@@ -119,8 +119,13 @@ public sealed class Game1 : Game
         previousKeyboard = keyboard;
         if (input.Pressed(Keys.Escape))
         {
-            Exit();
-            return;
+            if (ui.EditorPlaytest)
+                lobby.ExitArena();
+            else
+            {
+                Exit();
+                return;
+            }
         }
 
         lobby.EditingJoinCode = ui.EditingJoinCode;

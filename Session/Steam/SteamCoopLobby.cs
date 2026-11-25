@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Steamworks;
 
 namespace Tower;
@@ -9,11 +10,13 @@ internal sealed class SteamCoopLobby : IDisposable
 {
     // Bump when the simulation, map, snapshot schema or input mapping changes.
     private static readonly string Protocol =
-        $"tower-coop-32:{CoopWorld.StateSize}:{GameplayConfiguration.Fingerprint}:{Convert.ToHexString(NetworkProfile.Fingerprint)}";
+        $"tower-coop-36:{CoopWorld.StateSize}:{GameplayConfiguration.Fingerprint}:{Convert.ToHexString(NetworkProfile.Fingerprint)}";
     private const string ProtocolKey = "tower_protocol";
     private const string EpochKey = "tower_epoch";
     private const string ReadyKey = "tower_ready";
     private const string StartKey = "tower_start";
+    private const string ProfileKey = "tower_profile";
+    private const string ProbeKey = "tower_probe";
 
     private CallResult<LobbyCreated_t> created;
     private CallResult<LobbyEnter_t> entered;
@@ -21,7 +24,8 @@ internal sealed class SteamCoopLobby : IDisposable
     private Callback<GameOverlayActivated_t> overlay;
     private Callback<SteamNetworkingMessagesSessionRequest_t> sessionRequest;
     private Callback<SteamNetworkingMessagesSessionFailed_t> sessionFailed;
-    private ulong queuedInvite, joinTarget, local, owner, guest, allowedPeer;
+    private ulong queuedInvite, joinTarget, local, owner;
+    private ulong[] roster = Array.Empty<ulong>(), allowedPeers = Array.Empty<ulong>();
     private Guid openedMatch, rejectedStart;
     private CSteamID selectedFriend;
     private bool pending, canceled, steamInitialized;
@@ -35,11 +39,12 @@ internal sealed class SteamCoopLobby : IDisposable
     public bool Busy => pending;
     public bool IsHost => InLobby && local == owner;
     public bool LocalReady => MemberReady(local);
-    public bool PeerReady => MemberReady(Peer);
-    private ulong Peer => local == owner ? guest : owner;
+    public bool PeerReady => roster.Length >= 2 && roster.Where(id => id != local).All(MemberReady);
+    public int MemberCount => roster.Length;
     public string LocalName { get; private set; } = "";
     public string SelectedFriendName => selectedFriend == default ? "" : SteamFriends.GetFriendPersonaName(selectedFriend);
-    public string PeerName => Peer == 0 ? "" : SteamFriends.GetFriendPersonaName(new CSteamID(Peer));
+    public string PeerName => string.Join(", ", roster.Where(id => id != local)
+        .Select(id => SteamFriends.GetFriendPersonaName(new CSteamID(id))));
     public string Status { get; private set; } = "";
     public string MatchFailure { get; private set; }
     public string InitializationDetail { get; private set; } = "";
@@ -117,23 +122,26 @@ internal sealed class SteamCoopLobby : IDisposable
             return;
         }
 
-        ulong previousGuest = guest;
-        guest = 0;
-        int members = SteamMatchmaking.GetNumLobbyMembers(lobby);
-        for (int i = 0; i < members; i++)
+        var members = ReadRoster();
+        if (members.AsSpan().SequenceEqual(roster))
+            return;
+        if (openedMatch != Guid.Empty)
         {
-            ulong member = SteamMatchmaking.GetLobbyMemberByIndex(lobby, i).m_SteamID;
-            if (member != owner)
-            {
-                guest = member;
-                break;
-            }
+            Leave("STEAM LOBBY ROSTER CHANGED");
+            return;
         }
-
-        if (openedMatch != Guid.Empty && (guest == 0 || guest != previousGuest))
-            Leave("PEER LEFT THE STEAM LOBBY");
-        else if (previousGuest != 0 && previousGuest != guest && IsHost)
+        if (roster.Length >= 2 && IsHost)
             SteamMatchmaking.SetLobbyMemberData(lobby, ReadyKey, "");
+        roster = members;
+    }
+
+    private ulong[] ReadRoster()
+    {
+        int count = SteamMatchmaking.GetNumLobbyMembers(lobby);
+        var members = new ulong[count];
+        for (int i = 0; i < count; i++)
+            members[i] = SteamMatchmaking.GetLobbyMemberByIndex(lobby, i).m_SteamID;
+        return members.OrderBy(id => id == owner ? 0UL : id).ToArray();
     }
 
     private void RefreshLogin()
@@ -181,7 +189,7 @@ internal sealed class SteamCoopLobby : IDisposable
         pending = true;
         canceled = false;
         Status = "CREATING FRIENDS-ONLY LOBBY";
-        var call = SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly, 2);
+        var call = SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly, CoopWorld.PlayerCapacity);
         if (call == SteamAPICall_t.Invalid)
         {
             pending = false;
@@ -209,13 +217,14 @@ internal sealed class SteamCoopLobby : IDisposable
 
         lobby = id;
         owner = local;
+        roster = ReadRoster();
         if (!SteamMatchmaking.SetLobbyData(lobby, ProtocolKey, Protocol) ||
             !SteamMatchmaking.SetLobbyData(lobby, EpochKey, Guid.NewGuid().ToString("N")))
         {
             Leave("COULD NOT SET LOBBY VERSION");
             return;
         }
-        Status = "INVITE A FRIEND, THEN BOTH READY UP";
+        Status = "INVITE 1–3 FRIENDS, THEN EVERYONE READY UP";
     }
 
     public void Join(ulong id)
@@ -256,6 +265,7 @@ internal sealed class SteamCoopLobby : IDisposable
 
         lobby = id;
         owner = SteamMatchmaking.GetLobbyOwner(lobby).m_SteamID;
+        roster = ReadRoster();
         if (LobbyValue(ProtocolKey) != Protocol || Epoch().Length == 0)
         {
             Leave("INCOMPATIBLE TOWER LOBBY / BUILD");
@@ -300,7 +310,7 @@ internal sealed class SteamCoopLobby : IDisposable
         {
             index = (index + direction + count) % count;
             var friend = SteamFriends.GetFriendByIndex(index, flags);
-            if (friend.m_SteamID == guest ||
+            if (roster.Contains(friend.m_SteamID) ||
                 SteamFriends.GetFriendPersonaState(friend) == EPersonaState.k_EPersonaStateOffline)
                 continue;
             selectedFriend = friend;
@@ -329,10 +339,10 @@ internal sealed class SteamCoopLobby : IDisposable
 
     public void BeginReadyCheck()
     {
-        if (!IsHost || openedMatch != Guid.Empty || guest == 0 || !LocalReady || !PeerReady ||
+        if (!IsHost || openedMatch != Guid.Empty || roster.Length < 2 || !LocalReady || !PeerReady ||
             LobbyValue(StartKey).Length != 0)
             return;
-        var start = new SteamStart(Guid.NewGuid(), owner, guest);
+        var start = new SteamStart(Guid.NewGuid(), roster);
         if (!SteamMatchmaking.SetLobbyJoinable(lobby, false) ||
             !SteamMatchmaking.SetLobbyData(lobby, StartKey, start.ToString()))
         {
@@ -341,25 +351,53 @@ internal sealed class SteamCoopLobby : IDisposable
         }
     }
 
-    public bool TryStart(out SteamStart start, out int slot, out ulong peer)
+    public bool TryStart(out SteamStart start, out int slot)
     {
         start = default;
-        slot = local == owner ? 0 : 1;
-        peer = Peer;
-        if (!InLobby || openedMatch != Guid.Empty || guest == 0 ||
+        slot = Array.IndexOf(roster, local);
+        if (!InLobby || openedMatch != Guid.Empty || slot < 0 ||
             !SteamStart.TryParse(LobbyValue(StartKey), out start) || start.Token == rejectedStart ||
-            !start.Matches(owner, guest) || (local != owner && local != guest))
+            !start.Matches(roster))
             return false;
 
         openedMatch = start.Token;
-        allowedPeer = peer;
+        allowedPeers = roster.Where(id => id != local).ToArray();
         MatchFailure = null;
-        // The other peer can send before the Start metadata reaches this
-        // client. Accept a request already queued for the now authorized ID.
-        SteamNetworkingIdentity identity = default;
-        identity.SetSteamID64(peer);
-        SteamNetworkingMessages.AcceptSessionWithUser(ref identity);
+        foreach (ulong peer in allowedPeers)
+        {
+            SteamNetworkingIdentity identity = default;
+            identity.SetSteamID64(peer);
+            SteamNetworkingMessages.AcceptSessionWithUser(ref identity);
+        }
         return true;
+    }
+
+    public void ReportProbe(SteamStart start, int profile) =>
+        SteamMatchmaking.SetLobbyMemberData(lobby, ProbeKey, FormattableString.Invariant($"{start.Token:N}:{profile}"));
+
+    public int AgreedProfile(SteamStart start)
+    {
+        int ReadProfile(string value)
+        {
+            string prefix = start.Token.ToString("N") + ":";
+            return value != null && value.StartsWith(prefix, StringComparison.Ordinal) &&
+                int.TryParse(value.AsSpan(prefix.Length), out int index) && index >= 0 && index < NetworkProfile.Count
+                ? index : -1;
+        }
+
+        int profile = ReadProfile(LobbyValue(ProfileKey));
+        if (profile >= 0 || !IsHost)
+            return profile;
+        int worst = -1;
+        foreach (ulong member in start.Roster)
+        {
+            int report = ReadProfile(SteamMatchmaking.GetLobbyMemberData(lobby, new CSteamID(member), ProbeKey));
+            if (report < 0)
+                return -1;
+            worst = Math.Max(worst, report);
+        }
+        return SteamMatchmaking.SetLobbyData(lobby, ProfileKey, FormattableString.Invariant($"{start.Token:N}:{worst}"))
+            ? worst : -1;
     }
 
     public bool ReadyAttemptActive =>
@@ -371,15 +409,16 @@ internal sealed class SteamCoopLobby : IDisposable
             return;
         rejectedStart = openedMatch;
         openedMatch = Guid.Empty;
-        allowedPeer = 0;
+        allowedPeers = Array.Empty<ulong>();
         MatchFailure = null;
         SteamMatchmaking.SetLobbyMemberData(lobby, ReadyKey, "");
         if (IsHost)
         {
             SteamMatchmaking.DeleteLobbyData(lobby, StartKey);
+            SteamMatchmaking.DeleteLobbyData(lobby, ProfileKey);
             SteamMatchmaking.SetLobbyJoinable(lobby, true);
         }
-        Status = "BOTH PLAYERS MUST READY UP AGAIN";
+        Status = "EVERYONE MUST READY UP AGAIN";
     }
 
     private static string ReadyValue(string epoch) => Protocol + "/" + epoch;
@@ -391,13 +430,13 @@ internal sealed class SteamCoopLobby : IDisposable
     private void OnSessionRequest(SteamNetworkingMessagesSessionRequest_t request)
     {
         var identity = request.m_identityRemote;
-        if (allowedPeer != 0 && identity.GetSteamID64() == allowedPeer)
+        if (allowedPeers.Contains(identity.GetSteamID64()))
             SteamNetworkingMessages.AcceptSessionWithUser(ref identity);
     }
 
     private void OnSessionFailed(SteamNetworkingMessagesSessionFailed_t failed)
     {
-        if (allowedPeer != 0 && failed.m_info.m_identityRemote.GetSteamID64() == allowedPeer)
+        if (allowedPeers.Contains(failed.m_info.m_identityRemote.GetSteamID64()))
             MatchFailure = $"STEAM PEER FAILED ({failed.m_info.m_eEndReason})";
     }
 
@@ -409,7 +448,8 @@ internal sealed class SteamCoopLobby : IDisposable
         if (openedMatch != Guid.Empty && reason != null)
             MatchFailure = reason;
         lobby = selectedFriend = default;
-        owner = guest = allowedPeer = 0;
+        owner = 0;
+        roster = allowedPeers = Array.Empty<ulong>();
         openedMatch = rejectedStart = Guid.Empty;
         Status = reason ?? "READY TO HOST OR ACCEPT A STEAM INVITE";
     }

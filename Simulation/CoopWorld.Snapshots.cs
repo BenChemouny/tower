@@ -7,8 +7,8 @@ namespace Tower;
 public sealed partial class CoopWorld
 {
     public static readonly int StateSize = 4 + Marshal.SizeOf<Counters>() + Marshal.SizeOf<Actor>() * ActorCount
-        + Marshal.SizeOf<Arrow>() * ArrowCapacity + Marshal.SizeOf<Tile>() * DynamicTileCount + sizeof(int) * 2;
-    private const int StateVersion = 19;
+        + Marshal.SizeOf<Arrow>() * ArrowCapacity + Marshal.SizeOf<Tile>() * DynamicTileCount + sizeof(int) * (2 * PlayerCapacity + FeatherWords);
+    private const int StateVersion = 21;
 
     public byte[] InitialSnapshot()
     {
@@ -26,6 +26,8 @@ public sealed partial class CoopWorld
         Write(Arrows, ref destination);
         Write(Tiles, ref destination);
         Write(previousSpawnInputs, ref destination);
+        Write(introInputs, ref destination);
+        Write(collectedWings, ref destination);
     }
 
     public void Load(ReadOnlySpan<byte> source)
@@ -38,6 +40,8 @@ public sealed partial class CoopWorld
         Read(Arrows, ref source);
         Read(Tiles, ref source);
         Read(previousSpawnInputs, ref source);
+        Read(introInputs, ref source);
+        Read(collectedWings, ref source);
     }
 
     private static void Write<T>(T[] data, ref Span<byte> destination) where T : unmanaged

@@ -3,29 +3,58 @@ using System.Collections.Generic;
 
 namespace Tower;
 
-public enum ArenaPieceKind { Solid, OneWay, Falling, Breakable, MovingX, MovingY, JumpPad, Wings, Player1, Player2, Archer, Flyer, Flying5 }
+public enum ArenaPieceKind { Solid, OneWay, Falling, Breakable, MovingX, MovingY, JumpPad, Wings, Player1, Player2, Archer, Flyer, Flying5, Player3, Player4 }
 
 public readonly struct ArenaPiece
 {
     public ArenaPieceKind Kind { get; }
     public ArenaRect Bounds { get; }
     public int Travel { get; }
+    public int Wave { get; }
+    public bool Flipped { get; }
+    public ArenaRect StartBounds => Flipped && ArenaDefinition.IsMoving(Kind) ?
+        new ArenaRect(Bounds.X + (Kind == ArenaPieceKind.MovingX ? Travel : 0),
+            Bounds.Y + (Kind == ArenaPieceKind.MovingY ? Travel : 0), Bounds.Width, Bounds.Height) : Bounds;
+    public int SpawnFacing => ArenaDefinition.DefaultSpawnFacing(ArenaDefinition.PlayerSpawnSlot(Kind)) * (Flipped ? -1 : 1);
 
-    public ArenaPiece(ArenaPieceKind kind, int x, int y, int width, int height, int travel = 0) =>
-        (Kind, Bounds, Travel) = (kind, new ArenaRect(x, y, width, height), travel);
+    public ArenaPiece(ArenaPieceKind kind, int x, int y, int width, int height, int travel = 0, int wave = 0, bool flipped = false) =>
+        (Kind, Bounds, Travel, Wave, Flipped) = (kind, new ArenaRect(x, y, width, height), travel, wave, flipped);
 }
 
 public sealed class ArenaDefinition
 {
     public bool PvP { get; }
+    public bool WavesEnabled { get; }
+    public const int PieceCapacity = 1024;
     public const int DynamicCapacity = 16;
     private readonly ArenaPiece[] pieces, dynamic;
-    private readonly ArenaRect[] solids, oneWays, jumpPads, wings;
+    private readonly ArenaRect[] solids, oneWays;
+    private readonly ArenaPiece[] jumpPads, wings;
     private readonly ArenaPoint[] spawns;
+    private readonly int[] spawnFacings = new int[CoopWorld.PlayerCapacity];
     private readonly ArenaPiece[] enemies;
     public ReadOnlySpan<ArenaPiece> Enemies => enemies;
+    public const int MaxWaves = 16;
+    public int WaveCount { get; }
+    public int PlayerSpawnCapacity { get; }
+    public static int PlayerSpawnSlot(ArenaPieceKind kind) => kind switch
+    {
+        ArenaPieceKind.Player1 => 0,
+        ArenaPieceKind.Player2 => 1,
+        ArenaPieceKind.Player3 => 2,
+        ArenaPieceKind.Player4 => 3,
+        _ => -1
+    };
     public static bool IsEnemySpawn(ArenaPieceKind kind) =>
         kind is ArenaPieceKind.Archer or ArenaPieceKind.Flyer or ArenaPieceKind.Flying5;
+    public static bool IsSpawn(ArenaPieceKind kind) => PlayerSpawnSlot(kind) >= 0 || IsEnemySpawn(kind);
+    internal static int DefaultSpawnFacing(int playerSlot) => playerSlot is 1 or 3 ? -1 : 1;
+    public static bool CanFlip(ArenaPieceKind kind) => IsMoving(kind) || IsSpawn(kind);
+    public static bool IsWavePiece(ArenaPieceKind kind) =>
+        IsEnemySpawn(kind) || kind is ArenaPieceKind.Wings or ArenaPieceKind.JumpPad;
+    public static bool IsMoving(ArenaPieceKind kind) => kind is ArenaPieceKind.MovingX or ArenaPieceKind.MovingY;
+    public static bool IsTerrain(ArenaPieceKind kind) =>
+        kind is ArenaPieceKind.Solid or ArenaPieceKind.OneWay or ArenaPieceKind.Falling or ArenaPieceKind.Breakable || IsMoving(kind);
     public static (int Width, int Height) EnemySpawnSize(ArenaPieceKind kind) => kind switch
     {
         ArenaPieceKind.Archer => (9, 18),
@@ -38,25 +67,27 @@ public sealed class ArenaDefinition
     public ReadOnlySpan<ArenaPiece> Dynamic => dynamic;
     public ReadOnlySpan<ArenaRect> Solids => solids;
     public ReadOnlySpan<ArenaRect> OneWays => oneWays;
-    public ReadOnlySpan<ArenaRect> JumpPads => jumpPads;
-    public ReadOnlySpan<ArenaRect> Wings => wings;
+    public ReadOnlySpan<ArenaPiece> JumpPads => jumpPads;
+    public ReadOnlySpan<ArenaPiece> Wings => wings;
     public ArenaPoint Spawn(int player) => spawns[player];
+    public int SpawnFacing(int player) => spawnFacings[player] == 0 ? DefaultSpawnFacing(player) : spawnFacings[player];
 
-    public ArenaDefinition(IEnumerable<ArenaPiece> source, bool pvp = false)
+    public ArenaDefinition(IEnumerable<ArenaPiece> source, bool pvp = false, bool? wavesEnabled = null)
     {
         PvP = pvp;
+        WavesEnabled = wavesEnabled ?? !pvp;
         var all = new List<ArenaPiece>(source);
-        if (all.Count > 1024)
+        if (all.Count > PieceCapacity)
             throw new ArgumentException("An arena can contain at most 1024 pieces.");
         var solid = new List<ArenaRect>();
         var oneWay = new List<ArenaRect>();
-        var pads = new List<ArenaRect>();
-        var pickups = new List<ArenaRect>();
+        var pads = new List<ArenaPiece>();
+        var pickups = new List<ArenaPiece>();
         var moving = new List<ArenaPiece>();
         var enemySpawns = new List<ArenaPiece>();
-        var enemyCounts = new int[3];
-        spawns = new ArenaPoint[2];
-        var assigned = new bool[2];
+        var enemyCounts = new int[MaxWaves];
+        spawns = new ArenaPoint[CoopWorld.PlayerCapacity];
+        var assigned = new bool[CoopWorld.PlayerCapacity];
         foreach (var piece in all)
         {
             var r = piece.Bounds;
@@ -64,34 +95,41 @@ public sealed class ArenaDefinition
                 r.Width <= 0 || r.Height <= 0 || r.Width > CoopWorld.Width || r.Height > CoopWorld.Height ||
                 r.X > CoopWorld.Width - r.Width || r.Y > CoopWorld.Height - r.Height)
                 throw new ArgumentException("Arena pieces must be inside the 320x240 arena.");
+            if (piece.Wave < 0 || piece.Wave >= MaxWaves || (piece.Wave != 0 && !IsWavePiece(piece.Kind)))
+                throw new ArgumentException("Only enemies, feathers, and jump pads can be assigned to waves 1–16.");
             int travelLimit = piece.Kind == ArenaPieceKind.MovingX ? CoopWorld.Width - r.Right :
                 piece.Kind == ArenaPieceKind.MovingY ? CoopWorld.Height - r.Bottom : 0;
-            if (piece.Travel < 0 || piece.Travel > travelLimit ||
-                (piece.Kind is ArenaPieceKind.MovingX or ArenaPieceKind.MovingY && piece.Travel == 0))
+            if (piece.Travel < 0 || piece.Travel > travelLimit || (IsMoving(piece.Kind) && piece.Travel == 0))
                 throw new ArgumentException("Moving platforms need a travel path inside the arena.");
+            if (piece.Flipped && !CanFlip(piece.Kind))
+                throw new ArgumentException("Only moving platforms and spawn markers can be flipped.");
+            if (IsWavePiece(piece.Kind) && (piece.Wave != 0 || IsEnemySpawn(piece.Kind)))
+                WaveCount = Math.Max(WaveCount, piece.Wave + 1);
 
             switch (piece.Kind)
             {
                 case ArenaPieceKind.Solid: solid.Add(r); break;
                 case ArenaPieceKind.OneWay: oneWay.Add(r); break;
-                case ArenaPieceKind.JumpPad: pads.Add(r); break;
-                case ArenaPieceKind.Wings: pickups.Add(r); break;
+                case ArenaPieceKind.JumpPad: pads.Add(piece); break;
+                case ArenaPieceKind.Wings: pickups.Add(piece); break;
                 case ArenaPieceKind.Player1:
                 case ArenaPieceKind.Player2:
-                    int slot = piece.Kind == ArenaPieceKind.Player1 ? 0 : 1;
+                case ArenaPieceKind.Player3:
+                case ArenaPieceKind.Player4:
+                    int slot = PlayerSpawnSlot(piece.Kind);
                     if (assigned[slot])
                         throw new ArgumentException("Place one spawn marker for each player.");
                     assigned[slot] = true;
                     spawns[slot] = new ArenaPoint(r.X, r.Y);
+                    spawnFacings[slot] = piece.SpawnFacing;
                     break;
                 case ArenaPieceKind.Archer:
                 case ArenaPieceKind.Flyer:
                 case ArenaPieceKind.Flying5:
-                    if (PvP || r.Width != 1 || r.Height != 1)
-                        throw new ArgumentException("Enemy spawn markers are single points in PvE levels.");
-                    int count = ++enemyCounts[(int)piece.Kind - (int)ArenaPieceKind.Archer];
-                    if (count > (piece.Kind == ArenaPieceKind.Flyer ? 2 : 1))
-                        throw new ArgumentException("Use at most one Archer, two Flyers, and one Flying5.");
+                    if (r.Width != 1 || r.Height != 1)
+                        throw new ArgumentException("Enemy spawn markers must be single points.");
+                    if (++enemyCounts[piece.Wave] > CoopWorld.EnemyCapacity)
+                        throw new ArgumentException($"Wave {piece.Wave + 1} supports up to {CoopWorld.EnemyCapacity} enemies.");
                     enemySpawns.Add(piece);
                     break;
                 default: moving.Add(piece); break;
@@ -101,17 +139,51 @@ public sealed class ArenaDefinition
             throw new ArgumentException("Place one spawn marker for each player.");
         if (moving.Count > DynamicCapacity)
             throw new ArgumentException($"Use at most {DynamicCapacity} falling, breakable, and moving platforms.");
-        int spawnDistance = Math.Abs(spawns[0].X - spawns[1].X);
-        if (Math.Min(spawnDistance, CoopWorld.Width - spawnDistance) < 9 &&
-            Math.Abs(spawns[0].Y - spawns[1].Y) < 18)
-            throw new ArgumentException("Separate the two player spawn markers.");
-        foreach (var point in spawns)
+        bool OverlapsAssigned(ArenaPoint point, int except)
         {
-            foreach (var r in solid)
-                CheckSpawn(point, r);
-            foreach (var piece in moving)
-                CheckSpawn(point, piece.Bounds);
+            for (int i = 0; i < spawns.Length; i++)
+            {
+                int dx = Math.Abs(point.X - spawns[i].X);
+                if (i != except && assigned[i] && Math.Min(dx, CoopWorld.Width - dx) < 9 &&
+                    Math.Abs(point.Y - spawns[i].Y) < 18)
+                    return true;
+            }
+            return false;
         }
+
+        for (int i = 0; i < spawns.Length; i++)
+        {
+            if (!assigned[i])
+                continue;
+            if (OverlapsAssigned(spawns[i], i))
+                throw new ArgumentException("Separate the player spawn markers.");
+            foreach (var r in solid)
+                CheckSpawn(spawns[i], r);
+            foreach (var piece in moving)
+                CheckSpawn(spawns[i], piece.StartBounds);
+        }
+        // Legacy layouts supply two markers. Find deterministic free starts for extra players.
+        for (int slot = 2; slot < spawns.Length; slot++)
+            if (!assigned[slot])
+            {
+                bool found = false;
+                for (int y = 30; y < CoopWorld.Height && !found; y += 10)
+                    for (int x = 15; x < CoopWorld.Width; x += 10)
+                    {
+                        var point = new ArenaPoint(x, y);
+                        if (OverlapsAssigned(point, slot) || solid.Exists(r => SpawnOverlaps(point, r, 9, 18)) ||
+                            moving.Exists(p => SpawnOverlaps(point, p.StartBounds, 9, 18)) ||
+                            WavesEnabled && enemySpawns.Exists(p => EnemyOverlaps(point, p)))
+                            continue;
+                        spawns[slot] = point;
+                        assigned[slot] = found = true;
+                        break;
+                    }
+            }
+        PlayerSpawnCapacity = assigned[2] ? (assigned[3] ? 4 : 3) : 2;
+        for (int wave = 0; WavesEnabled && wave < WaveCount; wave++)
+            if (enemyCounts[wave] == 0)
+                throw new ArgumentException($"Wave {wave + 1} needs at least one enemy.");
         foreach (var enemy in enemySpawns)
         {
             var point = new ArenaPoint(enemy.Bounds.X, enemy.Bounds.Y);
@@ -119,7 +191,7 @@ public sealed class ArenaDefinition
             foreach (var r in solid)
                 CheckSpawn(point, r, width, height);
             foreach (var piece in moving)
-                CheckSpawn(point, piece.Bounds, width, height);
+                CheckSpawn(point, piece.StartBounds, width, height);
         }
         enemies = enemySpawns.ToArray();
         pieces = all.ToArray();
@@ -130,12 +202,26 @@ public sealed class ArenaDefinition
         dynamic = moving.ToArray();
     }
 
-    private static void CheckSpawn(ArenaPoint p, ArenaRect r, int width = 8, int height = 18)
+    private static bool EnemyOverlaps(ArenaPoint point, ArenaPiece enemy)
+    {
+        var (width, height) = EnemySpawnSize(enemy.Kind);
+        var r = enemy.Bounds;
+        return SpawnOverlaps(point, new ArenaRect(r.X - width / 2, r.Y - height, width, height), 9, 18);
+    }
+
+    private static bool SpawnOverlaps(ArenaPoint p, ArenaRect r, int width, int height)
     {
         for (int wrap = -CoopWorld.Width; wrap <= CoopWorld.Width; wrap += CoopWorld.Width)
             if (2 * (p.X + wrap - r.Left) + width > 0 && 2 * (p.X + wrap - r.Right) - width < 0 &&
                 p.Y > r.Top && p.Y - height < r.Bottom)
-                throw new ArgumentException("Spawn markers must have room above their feet.");
+                return true;
+        return false;
+    }
+
+    private static void CheckSpawn(ArenaPoint p, ArenaRect r, int width = 8, int height = 18)
+    {
+        if (SpawnOverlaps(p, r, width, height))
+            throw new ArgumentException("Spawn markers must have room above their feet.");
     }
 
     public static ArenaDefinition Default { get; } = new ArenaDefinition(new ArenaPiece[]

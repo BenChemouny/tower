@@ -1,4 +1,6 @@
 #include "gekkonet.h"
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <new>
@@ -16,8 +18,10 @@ struct Bridge {
     GekkoGameEvent** events = nullptr;
     int local = 0, remote = 1;
     bool online = false, udp = false;
-    uint64_t peer_id = 0;
-    std::deque<std::vector<uint8_t>> incoming, outgoing;
+    struct Packet { uint64_t peer; std::vector<uint8_t> data; };
+    std::array<uint64_t, 4> roster{};
+    int players = 2;
+    std::deque<Packet> incoming, outgoing;
     std::vector<GekkoNetResult> results;
     std::vector<GekkoNetResult*> result_pointers;
 };
@@ -45,10 +49,13 @@ static constexpr size_t queue_limit = 256;
 
 static void relay_send(GekkoNetAddress* address, const char* data, int length) {
     auto* bridge = active_bridge;
-    if (!bridge || !address || address->size != sizeof(bridge->peer_id) ||
-        std::memcmp(address->data, &bridge->peer_id, sizeof(bridge->peer_id)) != 0 ||
+    uint64_t peer = 0;
+    if (!bridge || !address || address->size != sizeof(peer) ||
         length <= 0 || length > max_packet || bridge->outgoing.size() >= queue_limit) return;
-    bridge->outgoing.emplace_back(data, data + length);
+    std::memcpy(&peer, address->data, sizeof(peer));
+    if (!peer || peer == bridge->roster[bridge->local] ||
+        std::find(bridge->roster.begin(), bridge->roster.end(), peer) == bridge->roster.end()) return;
+    bridge->outgoing.push_back({peer, {data, data + length}});
 }
 
 static GekkoNetResult** relay_receive(int* count) {
@@ -59,8 +66,8 @@ static GekkoNetResult** relay_receive(int* count) {
     bridge->result_pointers.clear();
     bridge->results.reserve(bridge->incoming.size());
     for (auto& packet : bridge->incoming)
-        bridge->results.push_back({{&bridge->peer_id, sizeof(bridge->peer_id)},
-                                   static_cast<uint32_t>(packet.size()), packet.data()});
+        bridge->results.push_back({{&packet.peer, sizeof(packet.peer)},
+                                   static_cast<uint32_t>(packet.data.size()), packet.data.data()});
     for (auto& result : bridge->results)
         bridge->result_pointers.push_back(&result);
     *count = static_cast<int>(bridge->result_pointers.size());
@@ -78,7 +85,7 @@ EXPORT void tower_close(Bridge* bridge) {
     delete bridge;
 }
 
-static Bridge* open_session(int slot, unsigned short port, const char* endpoint, uint64_t peer_id,
+static Bridge* open_session(int slot, unsigned short port, const char* endpoint, const uint64_t* roster, int players,
                             uint32_t snapshot_capacity, unsigned char delay,
                             unsigned char prediction, int recording) {
     auto* bridge = new (std::nothrow) Bridge();
@@ -86,7 +93,9 @@ static Bridge* open_session(int slot, unsigned short port, const char* endpoint,
     try {
         if (!gekko_create(&bridge->sdk, GekkoGameSession)) throw 0;
         GekkoConfig config{};
-        config.num_players = 2;
+        if (players < 2 || players > 4 || slot < 0 || slot >= players) throw 0;
+        bridge->players = players;
+        config.num_players = players;
         config.input_size = 2;
         config.state_size = snapshot_capacity;
         config.max_input_prediction_window = prediction;
@@ -100,16 +109,17 @@ static Bridge* open_session(int slot, unsigned short port, const char* endpoint,
             gekko_net_adapter_set(bridge->sdk, adapter);
             peer = {const_cast<char*>(endpoint), static_cast<uint32_t>(std::strlen(endpoint))};
         } else {
-            bridge->peer_id = peer_id;
+            std::copy_n(roster, players, bridge->roster.begin());
             gekko_net_adapter_set(bridge->sdk, &relay_adapter);
-            peer = {&bridge->peer_id, sizeof(bridge->peer_id)};
         }
         bridge->online = true;
         bridge->local = slot;
-        bridge->remote = 1 - slot;
-        for (int i = 0; i < 2; i++)
+        bridge->remote = slot == 0 ? 1 : 0;
+        for (int i = 0; i < players; i++) {
+            if (!endpoint) peer = {&bridge->roster[i], sizeof(uint64_t)};
             if (gekko_add_actor(bridge->sdk, i == slot ? GekkoLocalPlayer : GekkoRemotePlayer,
                                 i == slot ? nullptr : &peer) != i) throw 0;
+        }
         gekko_set_local_delay(bridge->sdk, slot, delay);
         gekko_set_disconnect_timeout(bridge->sdk, 8000);
         if (recording && (!gekko_start_recording(bridge->sdk, false, true) ||
@@ -123,28 +133,48 @@ static Bridge* open_session(int slot, unsigned short port, const char* endpoint,
 
 EXPORT Bridge* tower_open(int slot, unsigned short port, const char* endpoint, uint32_t snapshot_capacity,
                          unsigned char delay, unsigned char prediction, int recording) {
-    return open_session(slot, port, endpoint, 0, snapshot_capacity, delay, prediction, recording);
+    return open_session(slot, port, endpoint, nullptr, 2, snapshot_capacity, delay, prediction, recording);
 }
 
 EXPORT Bridge* tower_open_transport(int slot, uint64_t peer_id, uint32_t snapshot_capacity,
                                    unsigned char delay, unsigned char prediction, int recording) {
-    return open_session(slot, 0, nullptr, peer_id, snapshot_capacity, delay, prediction, recording);
+    if (slot < 0 || slot > 1) return nullptr;
+    uint64_t roster[2]{};
+    roster[1 - slot] = peer_id;
+    return open_session(slot, 0, nullptr, roster, 2, snapshot_capacity, delay, prediction, recording);
 }
 
-EXPORT int tower_push_packet(Bridge* bridge, const uint8_t* packet, int size) {
-    if (size <= 0 || size > max_packet || bridge->incoming.size() >= queue_limit) return 0;
-    bridge->incoming.emplace_back(packet, packet + size);
+EXPORT Bridge* tower_open_roster(int slot, const uint64_t* roster, int players, uint32_t snapshot_capacity,
+                                unsigned char delay, unsigned char prediction, int recording) {
+    return open_session(slot, 0, nullptr, roster, players, snapshot_capacity, delay, prediction, recording);
+}
+
+EXPORT int tower_push_peer_packet(Bridge* bridge, uint64_t peer, const uint8_t* packet, int size) {
+    if (!peer || peer == bridge->roster[bridge->local] ||
+        std::find(bridge->roster.begin(), bridge->roster.end(), peer) == bridge->roster.end() ||
+        size <= 0 || size > max_packet || bridge->incoming.size() >= queue_limit) return 0;
+    bridge->incoming.push_back({peer, {packet, packet + size}});
     return 1;
 }
 
-EXPORT int tower_pop_packet(Bridge* bridge, uint8_t* packet, int capacity) {
+EXPORT int tower_push_packet(Bridge* bridge, const uint8_t* packet, int size) {
+    return tower_push_peer_packet(bridge, bridge->roster[bridge->remote], packet, size);
+}
+
+EXPORT int tower_pop_peer_packet(Bridge* bridge, uint64_t* peer, uint8_t* packet, int capacity) {
     if (bridge->outgoing.empty()) return 0;
     const auto& next = bridge->outgoing.front();
-    if (next.size() > static_cast<size_t>(capacity)) return -1;
-    const int size = static_cast<int>(next.size());
-    std::memcpy(packet, next.data(), size);
+    if (next.data.size() > static_cast<size_t>(capacity)) return -1;
+    const int size = static_cast<int>(next.data.size());
+    *peer = next.peer;
+    std::memcpy(packet, next.data.data(), size);
     bridge->outgoing.pop_front();
     return size;
+}
+
+EXPORT int tower_pop_packet(Bridge* bridge, uint8_t* packet, int capacity) {
+    uint64_t peer;
+    return tower_pop_peer_packet(bridge, &peer, packet, capacity);
 }
 
 EXPORT Bridge* tower_replay(const unsigned char* replay, uint32_t length) {
@@ -223,7 +253,12 @@ EXPORT void tower_status(Bridge* bridge, Status* output) {
     if (!bridge->online) return;
     GekkoNetworkStats network{};
     GekkoRollbackStats rollback{};
-    gekko_network_stats(bridge->sdk, bridge->remote, &network);
+    for (int i = 0; i < bridge->players; i++) {
+        if (i == bridge->local) continue;
+        GekkoNetworkStats peer{};
+        gekko_network_stats(bridge->sdk, i, &peer);
+        if (peer.avg_ping >= network.avg_ping) network = peer;
+    }
     gekko_rollback_stats(bridge->sdk, &rollback);
     output->last_ping = network.last_ping;
     output->average_ping = network.avg_ping;

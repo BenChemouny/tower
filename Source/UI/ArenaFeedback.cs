@@ -101,7 +101,7 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
                 case ImpactKind.Defeat:
                     if (impact.Source >= 0 && impact.Source != impact.Target)
                         Hold(impact.Source, impact.SourcePose, tuning.CatchHoldFrames, flash: false, live);
-                    if (impact.Target < CoopWorld.GroundEnemy)
+                    if (impact.Target < CoopWorld.PlayerCapacity)
                         Hold(impact.Target, impact.TargetPose, tuning.DefeatHoldFrames, flash: true, live);
                     else
                         BeginEnemyDefeat(impact, direction);
@@ -125,7 +125,7 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
                     jumpPads[impact.JumpPad - 1] = tick;
                 bool wallJump = impact.Kind == ImpactKind.WallJump;
                 var direction = wallJump ? new Vector2(Math.Sign(impact.Vx), 0) : -Vector2.UnitY;
-                Burst(impact, direction, ArenaView.ActorColor(impact.Target),
+                Burst(impact, direction, ArenaView.ActorColor(impact.Target, impact.TargetPose.Kind),
                     wallJump ? tuning.WallJumpDustCount : tuning.JumpDustCount, dust: true);
             }
             else if (impact.Kind == ImpactKind.Land)
@@ -245,14 +245,14 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
     private void BeginEnemyDefeat(WorldImpact impact, Vector2 direction)
     {
         int id = impact.Target;
-        var (duration, distance) = id switch
+        var (duration, distance) = impact.TargetPose.Kind switch
         {
-            CoopWorld.GroundEnemy => (gameplay.ArcherDefeatTicks, gameplay.ArcherDefeatTravelPixels),
-            CoopWorld.Flying5 => (gameplay.Flying5DefeatTicks, gameplay.Flying5DefeatTravelPixels),
+            ArenaPieceKind.Archer => (gameplay.ArcherDefeatTicks, gameplay.ArcherDefeatTravelPixels),
+            ArenaPieceKind.Flying5 => (gameplay.Flying5DefeatTicks, gameplay.Flying5DefeatTravelPixels),
             _ => (gameplay.FlyerDefeatTicks, gameplay.FlyerDefeatTravelPixels)
         };
         var travel = direction * distance;
-        if (id == CoopWorld.GroundEnemy)
+        if (impact.TargetPose.Kind == ArenaPieceKind.Archer)
             travel.Y = 0;
         enemyDefeats[id] = (impact.TargetPose, travel, tick, duration);
         actors[id].FlashUntil = tick + tuning.FlashFrames;
@@ -267,8 +267,8 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
             return false;
         float progress = age / (float)effect.Duration;
         var offset = effect.Travel * (1 - (1 - progress) * (1 - progress));
-        if (CoopWorld.IsFlyer(id))
-            offset.Y += (id == CoopWorld.Flying5 ? gameplay.Flying5DefeatFallPixels : gameplay.FlyerDefeatFallPixels) * progress * progress;
+        if (CoopWorld.IsFlyer(pose.Kind))
+            offset.Y += (pose.Kind == ArenaPieceKind.Flying5 ? gameplay.Flying5DefeatFallPixels : gameplay.FlyerDefeatFallPixels) * progress * progress;
         pose.X += (int)(offset.X * CoopWorld.Scale);
         pose.Y += (int)(offset.Y * CoopWorld.Scale);
         pose.Aiming = pose.Dash = pose.Shield = pose.Health = pose.Ammo = 0;

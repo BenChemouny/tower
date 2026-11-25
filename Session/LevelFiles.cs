@@ -18,8 +18,11 @@ internal sealed record LevelFile(string World, string Name, ArenaDefinition Aren
 
 internal static class LevelFiles
 {
-    private sealed record Layout(bool PvP, Piece[] Pieces);
-    private sealed record Piece(ArenaPieceKind Kind, int X, int Y, int Width, int Height, int Travel = 0);
+    private sealed record Layout(bool PvP, Piece[] Pieces,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? WavesEnabled = null);
+    private sealed record Piece(ArenaPieceKind Kind, int X, int Y, int Width, int Height, int Travel = 0,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Wave = 0,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Flipped = false);
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -38,9 +41,11 @@ internal static class LevelFiles
         {
             var piece = arena.Pieces[i];
             var bounds = piece.Bounds;
-            data[i] = new Piece(piece.Kind, bounds.X, bounds.Y, bounds.Width, bounds.Height, piece.Travel);
+            data[i] = new Piece(piece.Kind, bounds.X, bounds.Y, bounds.Width, bounds.Height, piece.Travel, piece.Wave, piece.Flipped);
         }
-        return arena.PvP ? JsonSerializer.Serialize(new Layout(true, data), Json) : JsonSerializer.Serialize(data, Json);
+        return arena.PvP || !arena.WavesEnabled
+            ? JsonSerializer.Serialize(new Layout(arena.PvP, data, arena.WavesEnabled == !arena.PvP ? null : arena.WavesEnabled), Json)
+            : JsonSerializer.Serialize(data, Json);
     }
 
     public static ArenaDefinition Decode(string text, bool? pvp = null)
@@ -51,7 +56,8 @@ internal static class LevelFiles
         var pieces = layout?.Pieces;
         if (pieces == null || pieces.Any(p => p == null))
             throw new InvalidDataException("The level needs a list of pieces.");
-        return new ArenaDefinition(pieces.Select(p => new ArenaPiece(p.Kind, p.X, p.Y, p.Width, p.Height, p.Travel)), pvp ?? layout.PvP);
+        return new ArenaDefinition(pieces.Select(p => new ArenaPiece(p.Kind, p.X, p.Y, p.Width, p.Height, p.Travel, p.Wave, p.Flipped)),
+            pvp ?? layout.PvP, layout.WavesEnabled);
     }
 
     public static byte[] Fingerprint(ArenaDefinition arena) =>

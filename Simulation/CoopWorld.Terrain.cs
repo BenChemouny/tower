@@ -21,7 +21,7 @@ public sealed partial class CoopWorld
 
     private void ResetTile(int index)
     {
-        var home = Arena.Dynamic[index].Bounds;
+        var home = Arena.Dynamic[index].StartBounds;
         Tiles[index] = new Tile { X = home.X * Scale, Y = home.Y * Scale };
     }
 
@@ -32,8 +32,13 @@ public sealed partial class CoopWorld
             var definition = Arena.Dynamic[i];
             bool horizontal = definition.Kind == ArenaPieceKind.MovingX;
             if (horizontal || definition.Kind == ArenaPieceKind.MovingY)
-                MovePlatform(i, ((horizontal ? definition.Bounds.X : definition.Bounds.Y) +
-                    PingPong(Tick, definition.Travel)) * Scale, horizontal);
+            {
+                int offset = PingPong(ActionTick, definition.Travel);
+                if (definition.Flipped)
+                    offset = definition.Travel - offset;
+                int origin = horizontal ? definition.Bounds.X : definition.Bounds.Y;
+                MovePlatform(i, (origin + offset) * Scale, horizontal);
+            }
         }
 
         for (int i = 0; i < Arena.Dynamic.Length; i++)
@@ -114,7 +119,7 @@ public sealed partial class CoopWorld
             for (int id = 0; id < Actors.Length; id++)
             {
                 ref var actor = ref Actors[id];
-                if (actor.Respawn != 0)
+                if (!IsTangible(id))
                     continue;
                 int height = BodyHeight(id, actor), width = BodyWidth(id);
                 int halfWidth = width * Scale / 2;

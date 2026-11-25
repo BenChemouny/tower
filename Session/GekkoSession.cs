@@ -1,5 +1,7 @@
 using System;
 using System.Net;
+using System.Collections.Generic;
+using System.Linq;
 using System.IO;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -30,6 +32,7 @@ internal sealed class GekkoSession : IDisposable
     internal const int MaxPacket = 16384;
     private readonly byte[] outgoing;
     private readonly IRollbackTransport transport;
+    private readonly IReadOnlyDictionary<ulong, IRollbackTransport> mesh;
     private IntPtr handle;
     public CoopWorld World { get; }
     public NetworkStatus Stats { get; private set; }
@@ -74,6 +77,20 @@ internal sealed class GekkoSession : IDisposable
         }
     }
 
+    public static GekkoSession ConnectRoster(int slot, ulong[] roster,
+        IReadOnlyDictionary<ulong, IRollbackTransport> peers, bool recording, byte delay, byte prediction,
+        ArenaDefinition arena)
+    {
+        ValidateSettings(delay, prediction);
+        if (roster.Length is < 2 or > CoopWorld.PlayerCapacity || slot < 0 || slot >= roster.Length ||
+            roster.Contains(0UL) || roster.Distinct().Count() != roster.Length || peers.Count != roster.Length - 1 ||
+            roster.Where((_, i) => i != slot).Any(id => !peers.ContainsKey(id)))
+            throw new ArgumentException("Invalid rollback roster.");
+        return new GekkoSession(tower_open_roster(slot, roster, roster.Length, (uint)CoopWorld.StateSize,
+            delay, prediction, recording ? 1 : 0), slot: slot, delay: delay, prediction: prediction,
+            arena: arena, playerCount: roster.Length, mesh: peers);
+    }
+
     public static bool SupportsSettings(byte delay, byte prediction) =>
         delay <= 6 && prediction is >= 6 and <= 18 && prediction % 2 == 0;
 
@@ -83,36 +100,53 @@ internal sealed class GekkoSession : IDisposable
             throw new ArgumentException("Input delay must be 0–6 ticks and rollback window must be an even value from 6–18 ticks.");
     }
 
-    private static ReadOnlySpan<byte> RecordingMagic => "TOWERCOOP1"u8;
+    private static ReadOnlySpan<byte> RecordingMagic => "TOWERCOOP2"u8;
 
     public static GekkoSession Replay(byte[] recording)
     {
         ArenaDefinition arena = null;
+        int playerCount = 2;
+        if (recording.AsSpan().StartsWith("TOWERCOOP1"u8))
+            throw new InvalidDataException("This replay requires the previous build.");
         if (recording.AsSpan().StartsWith(RecordingMagic))
         {
             using var reader = new BinaryReader(new MemoryStream(recording));
             reader.BaseStream.Position = RecordingMagic.Length;
             if (reader.ReadString() != GameplayConfiguration.Fingerprint)
                 throw new InvalidDataException("This replay requires matching gameplay.json.");
+            playerCount = reader.ReadByte();
+            if (playerCount is < 2 or > CoopWorld.PlayerCapacity)
+                throw new InvalidDataException("Invalid replay roster size.");
             arena = LevelFiles.Decode(reader.ReadString());
             recording = reader.ReadBytes(checked((int)(reader.BaseStream.Length - reader.BaseStream.Position)));
         }
-        return new GekkoSession(tower_replay(recording, checked((uint)recording.Length)), arena: arena);
+        return new GekkoSession(tower_replay(recording, checked((uint)recording.Length)), arena: arena, playerCount: playerCount);
     }
 
     private readonly int remoteSlot;
 
     private GekkoSession(IntPtr handle, IRollbackTransport transport = null, int slot = 0,
-        byte delay = DefaultLocalDelay, byte prediction = DefaultPrediction, ArenaDefinition arena = null)
+        byte delay = DefaultLocalDelay, byte prediction = DefaultPrediction, ArenaDefinition arena = null,
+        int playerCount = 2, IReadOnlyDictionary<ulong, IRollbackTransport> mesh = null)
     {
-        this.handle = handle != IntPtr.Zero ? handle :
+        if (handle == IntPtr.Zero)
             throw new InvalidOperationException("GekkoNet could not start the session.");
-        World = new CoopWorld(GameplayConfiguration.Current, arena: arena);
+        try
+        {
+            World = new CoopWorld(GameplayConfiguration.Current, arena: arena, playerCount: playerCount);
+        }
+        catch
+        {
+            tower_close(handle);
+            throw;
+        }
+        this.handle = handle;
         this.transport = transport;
-        remoteSlot = 1 - slot;
+        this.mesh = mesh;
+        remoteSlot = slot == 0 ? 1 : 0;
         InputDelay = delay;
         Prediction = prediction;
-        if (transport != null)
+        if (transport != null || mesh != null)
             outgoing = new byte[MaxPacket];
     }
 
@@ -125,6 +159,9 @@ internal sealed class GekkoSession : IDisposable
         int previousTick = World.Tick;
         var previousRemote = World.Actors[remoteSlot];
         transport?.Receive((data, size) => tower_push_packet(handle, data, size));
+        if (mesh != null)
+            foreach (var (peer, wire) in mesh)
+                wire.Receive((data, size) => tower_push_peer_packet(handle, peer, data, size));
         int count = tower_tick(handle, (ushort)input);
         if (count < 0)
             throw new InvalidOperationException("GekkoNet could not process packets.");
@@ -136,6 +173,15 @@ internal sealed class GekkoSession : IDisposable
             if (length < 0)
                 throw new InvalidOperationException("GekkoNet packet exceeds the transport buffer.");
         }
+        if (mesh != null)
+        {
+            int length;
+            while ((length = tower_pop_peer_packet(handle, out ulong peer, outgoing, outgoing.Length)) > 0)
+                mesh[peer].Send(outgoing, length);
+            if (length < 0)
+                throw new InvalidOperationException("GekkoNet packet exceeds the transport buffer.");
+        }
+        Span<CoopInput> inputs = stackalloc CoopInput[World.PlayerCount];
         LastResimulated = 0;
         for (int i = 0; i < count; i++)
         {
@@ -143,14 +189,16 @@ internal sealed class GekkoSession : IDisposable
             switch (e.Type)
             {
                 case 0:
-                    if (e.Size != 4 || World.Tick != e.Frame)
+                    if (e.Size != World.PlayerCount * 2 || World.Tick != e.Frame)
                         throw new InvalidOperationException($"Invalid advance {e.Frame} at world tick {World.Tick}.");
-                    World.Step(ReadInput(e.Data, 0), ReadInput(e.Data, 2));
+                    for (int slot = 0; slot < inputs.Length; slot++)
+                        inputs[slot] = ReadInput(e.Data, slot * 2);
+                    World.Step(inputs);
                     if (onStep != null)
                         onStep(FeedbackFrame.Capture(World));
                     LastResimulated += e.Rollback;
                     // Compare the same tick before and after resimulation, excluding ordinary movement.
-                    if (e.Rollback != 0 && World.Tick == previousTick)
+                    if (World.PlayerCount == 2 && e.Rollback != 0 && World.Tick == previousTick)
                         RemoteCorrection = (previousRemote, World.Actors[remoteSlot]);
                     break;
                 case 1:
@@ -168,7 +216,7 @@ internal sealed class GekkoSession : IDisposable
                 case 2:
                     // Before the first advance the initial state is reconstructible.
                     if (e.Frame == -1 && e.Size != snapshot.Length)
-                        World.Load(new CoopWorld(World.Tuning, arena: World.Arena).InitialSnapshot());
+                        World.Load(new CoopWorld(World.Tuning, arena: World.Arena, playerCount: World.PlayerCount).InitialSnapshot());
                     else
                     {
                         if (e.Size != snapshot.Length)
@@ -190,7 +238,7 @@ internal sealed class GekkoSession : IDisposable
             Failure = $"DESYNC AT FRAME {status.DesyncFrame}";
         else if ((status.Flags & 2) != 0)
             Failure = "PEER DISCONNECTED";
-        else if (transport?.Failure is { } failure)
+        else if ((transport?.Failure ?? mesh?.Values.Select(wire => wire.Failure).FirstOrDefault(f => f != null)) is { } failure)
             Failure = failure;
     }
 
@@ -208,6 +256,7 @@ internal sealed class GekkoSession : IDisposable
         using var writer = new BinaryWriter(result);
         writer.Write(RecordingMagic);
         writer.Write(GameplayConfiguration.Fingerprint);
+        writer.Write((byte)World.PlayerCount);
         writer.Write(LevelFiles.Encode(World.Arena));
         writer.Write(recording);
         return result.ToArray();
@@ -220,8 +269,18 @@ internal sealed class GekkoSession : IDisposable
         tower_close(handle);
         handle = IntPtr.Zero;
         transport?.Dispose();
+        if (mesh != null)
+            foreach (var wire in mesh.Values)
+                wire.Dispose();
     }
 
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr tower_open_roster(int slot, [In] ulong[] roster, int players, uint snapshotCapacity,
+        byte delay, byte prediction, int recording);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int tower_push_peer_packet(IntPtr session, ulong peer, IntPtr data, int length);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int tower_pop_peer_packet(IntPtr session, out ulong peer, byte[] data, int capacity);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr tower_open_transport(int slot, ulong peer, uint snapshotCapacity,
         byte delay, byte prediction, int recording);

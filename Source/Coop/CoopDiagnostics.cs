@@ -29,7 +29,8 @@ internal static class CoopDiagnostics
                 Peer(int.Parse(args[1]), ushort.Parse(args[2]), args[3], int.Parse(args[4]), args[5], Array.IndexOf(args, "--managed-adapter") >= 0, ReadOption(args, "--outbound-delay-ms", 0),
                     checked((byte)ReadOption(args, "--input-delay", GekkoSession.DefaultLocalDelay)),
                     checked((byte)ReadOption(args, "--rollback-window", GekkoSession.DefaultPrediction)),
-                    Array.IndexOf(args, "--ready-check") >= 0, ReadLevel(args));
+                    Array.IndexOf(args, "--ready-check") >= 0, ReadLevel(args),
+                    ReadOption(args, "--players", 2), Array.IndexOf(args, "--wave-fixture") >= 0);
             return 0;
         }
         catch (Exception e)
@@ -112,13 +113,16 @@ internal static class CoopDiagnostics
 
     private static void CheckSimulation()
     {
-        var start = new SteamStart(new Guid("14ff1b9b-628a-4731-9c3b-29d2f9570e2b"), 10, 20);
-        if (!SteamStart.TryParse(start.ToString(), out var parsed) || parsed != start ||
-            !parsed.Matches(10, 20) || parsed.Matches(20, 10) ||
+        var start = new SteamStart(new Guid("14ff1b9b-628a-4731-9c3b-29d2f9570e2b"), new ulong[] { 10, 20, 30, 40 });
+        if (!SteamStart.TryParse(start.ToString(), out var parsed) || parsed.Token != start.Token ||
+            !parsed.Matches(start.Roster) || parsed.Matches(new ulong[] { 20, 10, 30, 40 }) ||
             SteamStart.TryParse($"{start.Token:N}:10:10", out _) || SteamStart.TryParse("invalid", out _))
             throw new InvalidOperationException("Steam start record did not validate slots.");
         CheckMatchToken(start.Token);
         CheckLevelLayouts();
+        CheckSpawnFacing();
+        CheckEnemyWaves();
+        CheckFeatherPickup();
         CheckHostInput();
         CheckSoundTimeline();
         CheckArenaFeedback();
@@ -259,7 +263,7 @@ internal static class CoopDiagnostics
             {
                 patrol.Step(0, 0);
                 foreach (var arrow in patrol.Arrows)
-                    if (arrow.Mode != 0 && CoopWorld.IsFlyer(arrow.Owner))
+                    if (arrow.Mode != 0 && CoopWorld.IsFlyer(patrol.Actors[arrow.Owner].Kind))
                         throw new InvalidOperationException("A flyer fired an arrow.");
             }
             if (patrol.Stats.EnemyShots != 1 ||
@@ -327,8 +331,11 @@ internal static class CoopDiagnostics
             var enemyFeedback = new ArenaFeedback(feel, gameplay);
             int duration = id == CoopWorld.GroundEnemy ? gameplay.ArcherDefeatTicks :
                 id == CoopWorld.Flying5 ? gameplay.Flying5DefeatTicks : gameplay.FlyerDefeatTicks;
+            var enemyPose = pose;
+            enemyPose.Kind = id == CoopWorld.GroundEnemy ? ArenaPieceKind.Archer :
+                id == CoopWorld.Flying5 ? ArenaPieceKind.Flying5 : ArenaPieceKind.Flyer;
             enemyFeedback.Apply(new FeedbackFrame(1, WorldSound.Hit,
-                new[] { new WorldImpact(ImpactKind.Defeat, pose.X, pose.Y, scale, 0, id, pose) }), world);
+                new[] { new WorldImpact(ImpactKind.Defeat, pose.X, pose.Y, scale, 0, id, enemyPose) }), world);
             Require(enemyFeedback.TryGetEnemyDefeatPose(id, out _) == (duration > 0),
                 "confirmed enemy defeat remains visible briefly");
             for (int i = 0; i < duration; i++)
@@ -607,6 +614,7 @@ internal static class CoopDiagnostics
             if (i != CoopWorld.GroundEnemy)
                 world.Actors[i].Respawn = int.MaxValue;
         ref var enemy = ref world.Actors[CoopWorld.GroundEnemy];
+        enemy.SpawnUntil = 0;
         enemy.X = 46 * scale;
         enemy.Y = 99 * scale + 1;
         enemy.Vy = scale;
@@ -677,6 +685,7 @@ internal static class CoopDiagnostics
         world = new CoopWorld(tuning, solo: true);
         world.Step(CoopInput.SpawnArcher, 0);
         ref var enemy = ref world.Actors[CoopWorld.GroundEnemy];
+        enemy.SpawnUntil = 0;
         enemy.X = 46 * scale;
         enemy.Y = 180 * scale;
         // Start after the horizontal platform has moved clear of the drop lane.
@@ -852,9 +861,204 @@ internal static class CoopDiagnostics
         public void Dispose() {}
     }
 
-    private static void Peer(int slot, ushort port, string remote, int ticks, string output, bool managed, int delayMs, byte inputDelay, byte prediction, bool negotiate, ArenaDefinition arena)
+    private static void CheckFeatherPickup()
     {
+        var pieces = new[]
+        {
+            new ArenaPiece(ArenaPieceKind.Player1, 40, 100, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2, 60, 100, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Wings, 38, 86, 24, 14),
+            new ArenaPiece(ArenaPieceKind.Flyer, 130, 44, 1, 1)
+        };
+        var disabled = new ArenaDefinition(pieces, pvp: true);
+        var enabled = new ArenaDefinition(pieces, pvp: true, wavesEnabled: true);
+        if (LevelFiles.Decode(LevelFiles.Encode(disabled)).WavesEnabled ||
+            !LevelFiles.Decode(LevelFiles.Encode(enabled)).WavesEnabled ||
+            LevelFiles.Fingerprint(disabled).AsSpan().SequenceEqual(LevelFiles.Fingerprint(enabled)) ||
+            new CoopWorld(GameplayConfiguration.Current, arena: disabled).Stats.Spawned != 0 ||
+            new CoopWorld(GameplayConfiguration.Current, arena: enabled).Stats.Spawned != 1)
+            throw new InvalidOperationException("PvP wave toggle did not round trip or control spawning.");
+        foreach (bool solo in new[] { false, true })
+        {
+            var world = new CoopWorld(GameplayConfiguration.Current, solo, disabled);
+            var saved = world.InitialSnapshot();
+            world.Step(0, 0);
+            if (world.HasFeather(0) || world.Actors[0].Wings != 1 || world.Actors[1].Wings != 0)
+                throw new InvalidOperationException("The feather did not go to exactly one actor.");
+            var consumed = world.InitialSnapshot();
+            world.Load(saved);
+            if (!world.HasFeather(0))
+                throw new InvalidOperationException("Rollback did not restore the feather.");
+            world.Step(0, 0);
+            if (!world.InitialSnapshot().AsSpan().SequenceEqual(consumed))
+                throw new InvalidOperationException("Replaying a feather pickup diverged.");
+        }
+        Console.WriteLine("PvP wave toggle and single-use feather pickup passed in solo and co-op.");
+    }
+
+    private static ArenaDefinition WaveFixture() => new(new[]
+    {
+        new ArenaPiece(ArenaPieceKind.Player1, 40, 100, 1, 1, flipped: true),
+        new ArenaPiece(ArenaPieceKind.Player2, 240, 100, 1, 1, flipped: true),
+        new ArenaPiece(ArenaPieceKind.Solid, 0, 100, 320, 10),
+        new ArenaPiece(ArenaPieceKind.Flyer, 68, 99, 1, 1, flipped: true),
+        new ArenaPiece(ArenaPieceKind.Flyer, 75, 98, 1, 1, wave: 1, flipped: true),
+        new ArenaPiece(ArenaPieceKind.Wings, 120, 86, 15, 14),
+        new ArenaPiece(ArenaPieceKind.Wings, 130, 86, 15, 14, wave: 1),
+        new ArenaPiece(ArenaPieceKind.JumpPad, 190, 97, 20, 3),
+        new ArenaPiece(ArenaPieceKind.JumpPad, 210, 97, 20, 3, wave: 1),
+        new ArenaPiece(ArenaPieceKind.MovingX, 270, 200, 10, 10, 20, flipped: true),
+        new ArenaPiece(ArenaPieceKind.MovingY, 290, 160, 10, 10, 20, flipped: true)
+    });
+
+    private static void CheckSpawnFacing()
+    {
+        var pieces = WaveFixture().Pieces.ToArray().Concat(new[]
+        {
+            new ArenaPiece(ArenaPieceKind.Player3, 200, 180, 1, 1, flipped: true),
+            new ArenaPiece(ArenaPieceKind.Player4, 100, 180, 1, 1, flipped: true),
+            new ArenaPiece(ArenaPieceKind.Archer, 110, 85, 1, 1, flipped: true),
+            new ArenaPiece(ArenaPieceKind.Flying5, 150, 80, 1, 1, flipped: true)
+        });
+        var arena = LevelFiles.Decode(LevelFiles.Encode(new ArenaDefinition(pieces)));
+        foreach (bool solo in new[] { true, false })
+        {
+            var world = new CoopWorld(GameplayConfiguration.Current, solo, arena, playerCount: 4);
+            for (int slot = 0; slot < world.PlayerCount; slot++)
+                if (world.Actors[slot].Facing != ((slot & 1) == 0 ? -1 : 1))
+                    throw new InvalidOperationException("A player ignored the authored spawn facing.");
+            if (world.Actors[CoopWorld.GroundEnemy].Facing != -1 ||
+                world.Actors[CoopWorld.FirstFlyer].Facing != -1 ||
+                world.Actors[CoopWorld.Flying5].Facing != -1)
+                throw new InvalidOperationException("An enemy ignored the authored spawn facing.");
+
+            world.Actors[0].Facing = 1;
+            world.Actors[0].Respawn = 1;
+            var snapshot = world.InitialSnapshot();
+            var inputs = new CoopInput[world.PlayerCount];
+            for (int i = 0; i < 4; i++)
+                world.Step(inputs);
+            if (world.Actors[0].Facing != -1 || world.Actors[0].Respawn != 0)
+                throw new InvalidOperationException("A respawning player lost the authored spawn facing.");
+            var respawned = world.InitialSnapshot();
+            world.Load(snapshot);
+            for (int i = 0; i < 4; i++)
+                world.Step(inputs);
+            if (!world.InitialSnapshot().AsSpan().SequenceEqual(respawned))
+                throw new InvalidOperationException("Player spawn facing diverged after rollback.");
+        }
+        if (ArenaDefinition.Default.SpawnFacing(0) != 1 || ArenaDefinition.Default.SpawnFacing(1) != -1 ||
+            ArenaDefinition.Default.SpawnFacing(2) != 1 || ArenaDefinition.Default.SpawnFacing(3) != -1)
+            throw new InvalidOperationException("A level without authored facing lost its default directions.");
+        Console.WriteLine("Player and enemy spawn facing survived level serialization, respawn, and rollback in solo and co-op.");
+    }
+
+    private static void CheckEnemyWaves()
+    {
+        var tuning = GameplayConfiguration.Current;
+        var pieces = WaveFixture().Pieces.ToArray().Where(p => !ArenaDefinition.IsEnemySpawn(p.Kind)).ToList();
+        for (int i = 0; i < CoopWorld.EnemyCapacity; i++)
+            pieces.Add(new ArenaPiece(ArenaPieceKind.Archer, 18 + i * 24, 60, 1, 1));
+        pieces.Add(new ArenaPiece(ArenaPieceKind.Flying5, 160, 80, 1, 1, wave: 1));
+        var arena = LevelFiles.Decode(LevelFiles.Encode(new ArenaDefinition(pieces)));
+        var world = new CoopWorld(tuning, arena: arena, playerCount: 4);
+        if (world.WaveEnemiesRemaining != CoopWorld.EnemyCapacity || world.HasSpawnSlot(CoopInput.SpawnFlyer) ||
+            world.Actors.Take(4).Any(a => a.Respawn != 0 || a.Ammo != tuning.StartingArrows) ||
+            world.Actors.Skip(4).Any(a => a.Kind != ArenaPieceKind.Archer))
+            throw new InvalidOperationException("Wave did not fill the shared enemy pool with four active players.");
+
+        if (world.WaveIntroRemaining != CoopWorld.WaveIntroTicks || world.IsTangible(CoopWorld.GroundEnemy))
+            throw new InvalidOperationException("Wave one did not start with an intangible introduction.");
+        if (!world.HasFeather(0) || world.HasFeather(1) || !world.HasJumpPad(0) || world.HasJumpPad(1) ||
+            world.TileRect(0).X != 290 || world.TileRect(1).Y != 180)
+            throw new InvalidOperationException("Level round-trip lost wave items or platform direction.");
+        world.Arrows[1] = new CoopWorld.Arrow
+        {
+            Mode = 3, Owner = 0, PendingTarget = CoopWorld.GroundEnemy, PendingUntil = 1
+        };
+        for (int tick = 0; tick < CoopWorld.WaveIntroTicks; tick++)
+            world.Step(new CoopInput[4]);
+        if (world.ActionTick != 60 || world.Stats.Hits != 0 || !world.IsTangible(CoopWorld.GroundEnemy))
+            throw new InvalidOperationException("The two-second intro did not advance at half speed or let arrows through fading enemies.");
+        if (world.TileRect(0).X != 280 || world.TileRect(1).Y != 170)
+            throw new InvalidOperationException("Flipped moving platforms did not traverse their paths in reverse.");
+
+        var blockedSpawn = new CoopWorld(tuning, arena: arena, playerCount: 2);
+        blockedSpawn.Stats.Tick = CoopWorld.WaveIntroTicks - 1;
+        blockedSpawn.Stats.SlowTicks = CoopWorld.WaveIntroTicks / 2;
+        blockedSpawn.Actors[0].X = blockedSpawn.Actors[CoopWorld.GroundEnemy].X;
+        blockedSpawn.Actors[0].Y = blockedSpawn.Actors[CoopWorld.GroundEnemy].Y;
+        blockedSpawn.Step(0, 0);
+        if (blockedSpawn.IsTangible(CoopWorld.GroundEnemy))
+            throw new InvalidOperationException("An enemy materialized inside a player.");
+        blockedSpawn.Actors[0].Y += 30 * CoopWorld.Scale;
+        blockedSpawn.Step(0, 0);
+        if (!blockedSpawn.IsTangible(CoopWorld.GroundEnemy))
+            throw new InvalidOperationException("An enemy did not materialize after the player cleared its spawn.");
+
+        for (int slot = CoopWorld.PlayerCapacity; slot < world.Actors.Length; slot++)
+            world.Actors[slot].Respawn = int.MaxValue;
+        const int reused = CoopWorld.Flying5;
+        world.Arrows[0] = new CoopWorld.Arrow { Mode = 3, Owner = 0, PendingTarget = reused,
+            PendingUntil = 20, SeekTarget = reused + 1, HitMask = 1 << reused, X = 200 * CoopWorld.Scale };
+        world.Tiles[0].HitMask = 1 << reused;
+        var restored = new CoopWorld(tuning, arena: arena, playerCount: 4);
+        restored.Load(world.InitialSnapshot());
+        var inputs = new CoopInput[] { 0, 0, CoopInput.Right, CoopInput.Left };
+        world.Step(inputs);
+        restored.Step(inputs);
+        var boss = world.Actors[reused];
+        if (world.Stats.Wave != 2 || world.WaveEnemiesRemaining != 1 ||
+            boss.Kind != ArenaPieceKind.Flying5 || boss.Health != tuning.Flying5Health || boss.Generation != 2 ||
+            world.Arrows[0].Mode == 3 || world.Arrows[0].SeekTarget > 0 ||
+            (world.Arrows[0].HitMask & (1 << reused)) != 0 || (world.Tiles[0].HitMask & (1 << reused)) != 0 ||
+            !world.InitialSnapshot().AsSpan().SequenceEqual(restored.InitialSnapshot()))
+            throw new InvalidOperationException("Reused enemy slot retained stale state or diverged after restore.");
+        if (world.WaveIntroRemaining != CoopWorld.WaveIntroTicks || world.IsTangible(reused))
+            throw new InvalidOperationException("Later waves must use the same introduction.");
+        if (world.HasFeather(0) || !world.HasFeather(1) || world.HasJumpPad(0) || !world.HasJumpPad(1))
+            throw new InvalidOperationException("The second wave did not replace first-wave items.");
+        for (int tick = 0; tick < CoopWorld.WaveIntroTicks; tick++)
+        {
+            world.Step(inputs);
+            restored.Step(inputs);
+        }
+        if (!world.IsTangible(reused) || !world.InitialSnapshot().AsSpan().SequenceEqual(restored.InitialSnapshot()))
+            throw new InvalidOperationException("Wave fade or slow motion diverged after restore.");
+        world.Actors[reused].Respawn = int.MaxValue;
+        world.Step(inputs);
+        if (!world.WavesCleared)
+            throw new InvalidOperationException("Clearing the final wave did not complete the encounter.");
+        Console.WriteLine("Four player starts, 12 shared enemy slots, wave completion, and slot reuse after restore passed.");
+    }
+
+    private static void Peer(int slot, ushort port, string remote, int ticks, string output, bool managed, int delayMs, byte inputDelay, byte prediction, bool negotiate, ArenaDefinition arena, int players, bool waveFixture)
+    {
+        if (waveFixture)
+            arena = LevelFiles.Decode(LevelFiles.Encode(WaveFixture()));
         ReadyCheck check = null;
+        GekkoSession OpenMesh()
+        {
+            if (players is < 2 or > CoopWorld.PlayerCapacity || slot < 0 || slot >= players)
+                throw new ArgumentException("Invalid local mesh roster.");
+            var roster = Enumerable.Range(1, players).Select(i => (ulong)i).ToArray();
+            var peers = new Dictionary<ulong, IRollbackTransport>();
+            try
+            {
+                for (int peer = 0; peer < players; peer++)
+                    if (peer != slot)
+                        peers.Add(roster[peer], new LocalUdpDatagrams(checked((ushort)(port + slot * 4 + peer)),
+                            $"127.0.0.1:{port + peer * 4 + slot}", delayMs));
+                return GekkoSession.ConnectRoster(slot, roster, peers, true, inputDelay, prediction, arena);
+            }
+            catch
+            {
+                foreach (var wire in peers.Values)
+                    wire.Dispose();
+                throw;
+            }
+        }
+
         GekkoSession OpenAfterReady()
         {
             ulong peer = (ulong)(2 - slot);
@@ -888,7 +1092,7 @@ internal static class CoopDiagnostics
                 true, check.Profile.Delay, check.Profile.Window, arena);
         }
 
-        using var session = negotiate ? OpenAfterReady() : managed
+        using var session = players > 2 ? OpenMesh() : negotiate ? OpenAfterReady() : managed
             ? GekkoSession.ConnectTransport(slot, (ulong)(2 - slot),
                 new MatchDatagrams(new LocalUdpDatagrams(port, remote, delayMs),
                     new Guid("14ff1b9b-628a-4731-9c3b-29d2f9570e2b")), true, inputDelay, prediction, arena)
@@ -910,7 +1114,11 @@ internal static class CoopDiagnostics
                 continue;
             }
             int before = session.World.Tick;
-            session.Update(Script(slot, before));
+            CoopInput input = waveFixture ? session.World.WaveIntroRemaining > 0 ? 0 : slot == 0
+                ? CoopInput.Right | (before % 18 < 6 ? CoopInput.Shoot : 0)
+                : (before + slot) % 29 == 0 ? CoopInput.Jump : 0
+                : Script(slot, before);
+            session.Update(input);
             double now = clock.Elapsed.TotalMilliseconds;
             if (session.Connected && session.World.Tick == before)
             {
@@ -933,6 +1141,7 @@ internal static class CoopDiagnostics
         {
             slot, session.InputDelay, session.Prediction, ReadyProfile = check?.ProfileIndex,
             ReadyRtt = check?.Rtt, ReadyLossPercent = check?.Lost / 2.0, tick = session.World.Tick, s.LastPing, s.AveragePing, s.Jitter,
+            session.World.Stats.Wave, WavesCleared = session.World.WavesCleared,
             s.Rollbacks, s.MaxRollback, s.Stalls, LongestStallMs = Math.Round(longestStall, 1)
         }));
     }
@@ -983,7 +1192,7 @@ internal static class CoopDiagnostics
             int[] y = { 155, 42, 42, 50 };
             for (int i = 0; i < x.Length; i++)
             {
-                var enemy = arena.Actors[CoopWorld.GroundEnemy + i];
+                var enemy = arena.Actors[CoopWorld.PlayerCapacity + i];
                 if (enemy.Respawn != 0 || enemy.X != x[i] * scale || enemy.Y != y[i] * scale)
                     throw new InvalidOperationException("An enemy did not load at its authored position.");
             }
@@ -1016,6 +1225,7 @@ internal static class CoopDiagnostics
 
             for (int hit = 1; hit <= tuning.Flying5Health; hit++)
             {
+                boss.SpawnUntil = 0;
                 boss.X = boss.PatrolX = 160 * s;
                 boss.Y = boss.PatrolY = 42 * s;
                 world.Arrows[hit - 1] = new CoopWorld.Arrow
@@ -1155,6 +1365,7 @@ internal static class CoopDiagnostics
         falling.Actors[0].Respawn = int.MaxValue;
         falling.Step(CoopInput.SpawnFlyer, 0);
         ref var flyer = ref falling.Actors[CoopWorld.FirstFlyer];
+        flyer.SpawnUntil = 0;
         flyer.X = flyer.PatrolX = 150 * s;
         flyer.Y = flyer.PatrolY = 202 * s;
         var spent = world.Arrows[0];
@@ -1175,6 +1386,7 @@ internal static class CoopDiagnostics
         for (int id = CoopWorld.FirstFlyer; id < CoopWorld.Flying5; id++)
         {
             ref var light = ref world.Actors[id];
+            light.SpawnUntil = 0;
             light.X = light.PatrolX = (143 + (id - CoopWorld.FirstFlyer) * 20) * s;
             light.Y = light.PatrolY = 37 * s;
         }
@@ -1238,7 +1450,7 @@ internal static class CoopDiagnostics
                 pieces.Add(piece);
             var world = new CoopWorld(tuning, solo: true, arena: new ArenaDefinition(pieces)) { Seeking = seeking };
             world.Actors[flyer] = new CoopWorld.Actor
-                { X = targetX * scale, Y = targetY * scale, PatrolX = targetX * scale, PatrolY = targetY * scale };
+                { Kind = ArenaPieceKind.Flyer, X = targetX * scale, Y = targetY * scale, PatrolX = targetX * scale, PatrolY = targetY * scale };
             return world;
         }
 
@@ -1384,7 +1596,7 @@ internal static class CoopDiagnostics
         int expectedFrame = 0;
         int platformArrowDrops = 0, slideFrames = 0;
         var previousSupports = new int[CoopWorld.ArrowCapacity];
-        var confirmedWorld = new CoopWorld(GameplayConfiguration.Current, arena: replay.World.Arena);
+        var confirmedWorld = new CoopWorld(GameplayConfiguration.Current, arena: replay.World.Arena, playerCount: replay.World.PlayerCount);
         while (!replay.Finished)
         {
             replay.Update(0, (frame, state) =>
@@ -1413,7 +1625,7 @@ internal static class CoopDiagnostics
         }
         var s = confirmedWorld.Stats;
         Console.WriteLine(JsonSerializer.Serialize(new {
-            verified = expectedFrame, platformArrowDrops, slideFrames, s.Hits, s.Shots, s.EnemyShots, s.BrokenTiles, s.FallenTiles, s.Wraps,
+            verified = expectedFrame, platformArrowDrops, slideFrames, s.Wave, confirmedWorld.WavesCleared, s.Hits, s.Shots, s.EnemyShots, s.BrokenTiles, s.FallenTiles, s.Wraps,
             s.Respawns, s.Stomps, s.Catches, s.Tinks, s.Pickups, s.Crushed, s.Spawned
         }));
         if (expectedFrame == 0 || expectedFrame != confirmedWorld.Tick)

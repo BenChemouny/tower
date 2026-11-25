@@ -12,13 +12,31 @@ public sealed partial class CoopWorld
         new(128, 201), new(230, 211)
     };
 
-    public bool HasSpawnSlot(CoopInput command) => command switch
+    public bool HasSpawnSlot(CoopInput command) => command is CoopInput.SpawnArcher or CoopInput.SpawnFlyer or CoopInput.SpawnFlying5
+        && FindEnemySlot(SpawnKind(command)) >= 0;
+
+    private static ArenaPieceKind SpawnKind(CoopInput command) => command switch
     {
-        CoopInput.SpawnArcher => Actors[GroundEnemy].Respawn == int.MaxValue,
-        CoopInput.SpawnFlyer => Actors[FirstFlyer].Respawn == int.MaxValue || Actors[FirstFlyer + 1].Respawn == int.MaxValue,
-        CoopInput.SpawnFlying5 => Actors[Flying5].Respawn == int.MaxValue,
-        _ => false
+        CoopInput.SpawnArcher => ArenaPieceKind.Archer,
+        CoopInput.SpawnFlyer => ArenaPieceKind.Flyer,
+        _ => ArenaPieceKind.Flying5
     };
+
+    private int FindEnemySlot(ArenaPieceKind kind)
+    {
+        int preferred = kind switch
+        {
+            ArenaPieceKind.Archer => GroundEnemy,
+            ArenaPieceKind.Flyer => Actors[FirstFlyer].Respawn != int.MaxValue ? FirstFlyer + 1 : FirstFlyer,
+            _ => Flying5
+        };
+        if (Actors[preferred].Respawn == int.MaxValue)
+            return preferred;
+        for (int id = PlayerCapacity; id < Actors.Length; id++)
+            if (Actors[id].Respawn == int.MaxValue)
+                return id;
+        return -1;
+    }
 
     private void ApplySpawnInput(int player, CoopInput input)
     {
@@ -26,63 +44,109 @@ public sealed partial class CoopWorld
         var pressed = commands & ~(CoopInput)previousSpawnInputs[player];
         previousSpawnInputs[player] = (int)commands;
         if ((pressed & CoopInput.SpawnArcher) != 0)
-            SpawnEnemy(GroundEnemy, player);
+            SpawnEnemy(ArenaPieceKind.Archer, player);
         if ((pressed & CoopInput.SpawnFlyer) != 0)
-            SpawnEnemy(Actors[FirstFlyer].Respawn == int.MaxValue ? FirstFlyer : FirstFlyer + 1, player);
+            SpawnEnemy(ArenaPieceKind.Flyer, player);
         if ((pressed & CoopInput.SpawnFlying5) != 0)
-            SpawnEnemy(Flying5, player);
+            SpawnEnemy(ArenaPieceKind.Flying5, player);
     }
 
-    private void SpawnEnemy(int id, int player)
+    private void SpawnEnemy(ArenaPieceKind kind, int player)
     {
-        if (Actors[id].Respawn != int.MaxValue)
+        int id = FindEnemySlot(kind);
+        if (id < 0)
             return;
 
-        int start = Noise(1, (uint)(id + player * ActorCount), 0xB13C65D1) % SpawnLocations.Length;
-        int height = BodyHeight(id, default);
-        int width = BodyWidth(id);
+        int start = Noise(1, (uint)(id - PlayerCapacity + 2 + player * 6), 0xB13C65D1) % SpawnLocations.Length;
+        var (width, height) = kind == ArenaPieceKind.Archer
+            ? (ActorWidth, ActorHeight) : ArenaDefinition.EnemySpawnSize(kind);
         for (int offset = 0; offset < SpawnLocations.Length; offset++)
         {
             var location = SpawnLocations[(start + offset) % SpawnLocations.Length];
             int x = location.X * Scale, y = location.Y * Scale;
             if (BlocksActor(y, x, y, false, height, width) || SpawnOccupied(x, y, width, height))
                 continue;
-            PlaceEnemy(id, location);
+            PlaceEnemy(id, kind, location, 0);
             return;
         }
     }
 
-    private void SpawnLevelEnemies()
+    public bool WavesCleared => Arena.WavesEnabled && Arena.WaveCount > 0 && Stats.Wave > Arena.WaveCount;
+    public int WaveEnemiesRemaining
     {
-        int flyer = FirstFlyer;
-        foreach (var spawn in Arena.Enemies)
+        get
         {
-            int id = spawn.Kind switch
-            {
-                ArenaPieceKind.Archer => GroundEnemy,
-                ArenaPieceKind.Flyer => flyer++,
-                _ => Flying5
-            };
-            PlaceEnemy(id, new ArenaPoint(spawn.Bounds.X, spawn.Bounds.Y));
+            int alive = 0;
+            for (int id = PlayerCapacity; id < Actors.Length; id++)
+                if (Actors[id].Respawn == 0 && Actors[id].SpawnWave != 0)
+                    alive++;
+            return alive;
         }
     }
 
-    private void PlaceEnemy(int id, ArenaPoint location)
+    private void AdvanceWave()
+    {
+        if (!Arena.WavesEnabled || WaveIntroRemaining != 0 || Arena.WaveCount == 0 || WavesCleared || WaveEnemiesRemaining != 0)
+            return;
+        if (Stats.Wave == Arena.WaveCount)
+        {
+            Stats.Wave++;
+            return;
+        }
+
+        int needed = 0, free = 0;
+        foreach (var spawn in Arena.Enemies)
+            if (spawn.Wave == Stats.Wave)
+                needed++;
+        for (int id = PlayerCapacity; id < Actors.Length; id++)
+            if (Actors[id].Respawn == int.MaxValue)
+                free++;
+        if (free < needed)
+            return;
+
+        Stats.Wave++;
+        Stats.WaveIntroUntil = Tick + WaveIntroTicks;
+        foreach (var spawn in Arena.Enemies)
+            if (spawn.Wave == Stats.Wave - 1)
+                PlaceEnemy(FindEnemySlot(spawn.Kind), spawn.Kind,
+                    new ArenaPoint(spawn.Bounds.X, spawn.Bounds.Y), Stats.Wave, spawn.SpawnFacing);
+    }
+
+    private void PlaceEnemy(int id, ArenaPieceKind kind, ArenaPoint location, int wave, int facing = 1)
     {
         int x = location.X * Scale, y = location.Y * Scale;
-        Actors[id] = new Actor { X = x, Y = y, Facing = 1, PatrolX = x, PatrolY = y,
-            Ammo = id == GroundEnemy ? Tuning.StartingArrows : 0, Health = id == Flying5 ? Tuning.Flying5Health : 1 };
+        Actors[id] = new Actor { X = x, Y = y, Facing = facing, PatrolX = x, PatrolY = y, Kind = kind,
+            Generation = Actors[id].Generation + 1, SpawnWave = wave, SpawnStart = Tick,
+            SpawnUntil = wave == 0 ? Tick + DebugSpawnFadeTicks : Stats.WaveIntroUntil,
+            Ammo = kind == ArenaPieceKind.Archer ? Tuning.StartingArrows : 0,
+            Health = kind == ArenaPieceKind.Flying5 ? Tuning.Flying5Health : 1 };
         ClearArrowHitHistory(id);
+        foreach (ref var tile in Tiles.AsSpan())
+            tile.HitMask &= ~(1 << id);
         Stats.Spawned++;
     }
 
-    private bool SpawnOccupied(int x, int y, int width, int height)
+    private void KeepOverlappingSpawnsIntangible()
+    {
+        for (int id = PlayerCapacity; id < Actors.Length; id++)
+        {
+            ref var actor = ref Actors[id];
+            if (actor.Respawn != 0 || actor.SpawnUntil != Tick)
+                continue;
+            int width = BodyWidth(id), height = BodyHeight(id, actor);
+            if (SpawnOccupied(actor.X, actor.Y, width, height, except: id, tangibleOnly: true) ||
+                BlocksActor(actor.Y, actor.X, actor.Y, false, height, width))
+                actor.SpawnUntil++;
+        }
+    }
+
+    private bool SpawnOccupied(int x, int y, int width, int height, int except = -1, bool tangibleOnly = false)
     {
         for (int i = 0; i < Actors.Length; i++)
         {
             var other = Actors[i];
             int dy = Difference(y, other.Y, Height);
-            if (other.Respawn == 0 && Math.Abs(Difference(x, other.X, Width)) < (width + BodyWidth(i)) * Scale / 2 &&
+            if (i != except && other.Respawn == 0 && (!tangibleOnly || IsTangible(i)) && Math.Abs(Difference(x, other.X, Width)) < (width + BodyWidth(i)) * Scale / 2 &&
                 dy > -height * Scale && dy < BodyHeight(i, other) * Scale)
                 return true;
         }

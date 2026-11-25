@@ -20,8 +20,8 @@ public sealed partial class CoopWorld
     {
         for (int i = 0; i < Arena.JumpPads.Length; i++)
         {
-            var pad = Arena.JumpPads[i];
-            if (a.Y >= pad.Top * Scale && a.Y <= pad.Bottom * Scale &&
+            var pad = Arena.JumpPads[i].Bounds;
+            if (HasJumpPad(i) && a.Y >= pad.Top * Scale && a.Y <= pad.Bottom * Scale &&
                 a.X >= pad.Left * Scale && a.X < pad.Right * Scale)
                 return i + 1;
         }
@@ -53,9 +53,14 @@ public sealed partial class CoopWorld
             a.LastPad = FindJumpPad(a);
             a.WingUsed = 0;
         }
-        foreach (var pickup in Arena.Wings)
-            if (InRect(a.X, a.Y - 5 * Scale, pickup))
-                a.Wings = 1;
+        if (a.Wings == 0)
+            for (int i = 0; i < Arena.Wings.Length; i++)
+                if (HasFeather(i) && BodyOverlaps(a.X, a.Y, Arena.Wings[i].Bounds, height, BodyWidth(id) * Scale / 2))
+                {
+                    collectedWings[i / 32] |= 1 << (i % 32);
+                    a.Wings = 1;
+                    break;
+                }
 
         a.Cooldown = Math.Max(0, a.Cooldown - 1);
         if ((pressed & CoopInput.Jump) != 0)
@@ -72,7 +77,7 @@ public sealed partial class CoopWorld
                 return;
             }
             a.CatchStop = 0;
-            a.MiracleTick = Tick;
+            a.MiracleTick = ActionTick;
             Sounds |= WorldSound.Miracle;
             a.Vx = a.CatchVx * Tuning.MiracleBoostPercent / 100;
             a.Vy = a.CatchVy * Tuning.MiracleBoostPercent / 100;
@@ -85,7 +90,7 @@ public sealed partial class CoopWorld
             a.Facing = dx;
         bool canceled = miracle;
         bool jumpedDuringDodge = false;
-        if (a.Dash > 0 && Tick != a.DashStarted)
+        if (a.Dash > 0 && ActionTick != a.DashStarted)
         {
             if (dodgeEdge)
             {
@@ -117,7 +122,7 @@ public sealed partial class CoopWorld
         {
             a.Aiming = 0;
             a.Dash = Tuning.DodgeTicks;
-            a.DashStarted = Tick;
+            a.DashStarted = ActionTick;
             a.JumpHold = 0;
             a.Ledge = 0;
             bool slide = ground && dy > 0;
@@ -138,7 +143,7 @@ public sealed partial class CoopWorld
                 a.Coyote = Tuning.DodgeCoyoteTicks;
             CatchPending(id);
         }
-        else if (id < 2 && a.Dash == 0 && (!canceled || miracle))
+        else if (id < PlayerCapacity && a.Dash == 0 && (!canceled || miracle))
             UpdateShot(id, ref a, input, before, dx, dy);
 
         if (a.CatchStop > 0)
@@ -148,10 +153,10 @@ public sealed partial class CoopWorld
         }
 
         if (a.Dash > 0 && !canceled && !jumpedDuringDodge &&
-            Tick - a.DashStarted >= Tuning.DodgeTicks)
+            ActionTick - a.DashStarted >= Tuning.DodgeTicks)
         {
             if ((input & DodgeButtons) == 0 ||
-                Tick - a.DashStarted >= Tuning.DodgeTicks + Tuning.DodgeHoldTicks)
+                ActionTick - a.DashStarted >= Tuning.DodgeTicks + Tuning.DodgeHoldTicks)
                 EndDodge(ref a, false);
             else
                 a.Vx = a.Vy = 0;
@@ -165,7 +170,7 @@ public sealed partial class CoopWorld
                 !BlocksActor(a.Y, a.X + wall * Scale, a.Y - 6 * Scale, false) ? wall : 0;
             a.Ledge = ledge;
             bool heldLedge = ledge != 0 && dx == ledge && a.JumpBuffer == 0;
-            int run = id < 2 ? 384 : 265;
+            int run = id < PlayerCapacity ? 384 : 265;
             int target = a.Aiming != 0 || a.Duck != 0 ? 0 : dx * run;
             if (a.WallForce == 0)
             {
@@ -252,6 +257,8 @@ public sealed partial class CoopWorld
     private void Jump(int id, ref Actor a, int dx, int wall, bool wing)
     {
         int jumpPad = !wing && a.Coyote > 0 && wall == 0 ? a.LastPad : 0;
+        if (jumpPad > 0 && !HasJumpPad(jumpPad - 1))
+            jumpPad = 0;
         a.JumpSpeed = wing ? Tuning.WingJumpSpeed : jumpPad != 0 ? Tuning.PadJumpSpeed : Tuning.JumpSpeed;
         a.JumpHold = wing ? Tuning.WingJumpHoldTicks : Tuning.JumpHoldTicks;
         a.Vy = -a.JumpSpeed;
@@ -334,14 +341,14 @@ public sealed partial class CoopWorld
     private bool BodyAt(int id, int x, int y)
     {
         // Allies can pass each other so they cannot block a co-op route.
-        int first = id < GroundEnemy ? GroundEnemy : 0;
-        int end = id < GroundEnemy ? Actors.Length : GroundEnemy;
+        int first = id < PlayerCapacity ? PlayerCapacity : 0;
+        int end = id < PlayerCapacity ? Actors.Length : PlayerCount;
         for (int i = first; i < end; i++)
         {
             Actor body = Actors[i];
             int width = (BodyWidth(id) + BodyWidth(i)) * Scale / 2;
             int dy = Difference(y, body.Y, Height);
-            if (body.Respawn == 0 && Math.Abs(Difference(x, body.X, Width)) < width &&
+            if (IsTangible(i) && Math.Abs(Difference(x, body.X, Width)) < width &&
                 dy > -BodyHeight(id, Actors[id]) * Scale && dy < BodyHeight(i, body) * Scale)
                 return true;
         }
@@ -350,12 +357,12 @@ public sealed partial class CoopWorld
 
     private bool Stomp(int id, int x, int y)
     {
-        int first = id < GroundEnemy ? GroundEnemy : 0;
-        int end = id < GroundEnemy ? Actors.Length : GroundEnemy;
+        int first = id < PlayerCapacity ? PlayerCapacity : 0;
+        int end = id < PlayerCapacity ? Actors.Length : PlayerCount;
         for (int enemy = first; enemy < end; enemy++)
         {
             ref Actor target = ref Actors[enemy];
-            if (target.Respawn != 0 || Math.Abs(Difference(x, target.X, Width)) >= (BodyWidth(id) + BodyWidth(enemy)) * Scale / 2)
+            if (!IsTangible(enemy) || Math.Abs(Difference(x, target.X, Width)) >= (BodyWidth(id) + BodyWidth(enemy)) * Scale / 2)
                 continue;
             int bottomToTop = Difference(Actors[id].Y, target.Y - BodyHeight(enemy, target) * Scale, Height);
             if (bottomToTop >= 0 && y - Actors[id].Y > bottomToTop)

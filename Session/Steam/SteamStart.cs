@@ -1,22 +1,29 @@
 using System;
+using System.Globalization;
+using System.Linq;
 
 namespace Tower;
 
-internal readonly record struct SteamStart(Guid Token, ulong Host, ulong Guest)
+internal readonly record struct SteamStart(Guid Token, ulong[] Roster)
 {
-    public override string ToString() => FormattableString.Invariant($"{Token:N}:{Host}:{Guest}");
+    public override string ToString() => Token.ToString("N") + ":" +
+        string.Join(":", Roster.Select(id => id.ToString(CultureInfo.InvariantCulture)));
 
     public static bool TryParse(string text, out SteamStart result)
     {
         result = default;
         var parts = text.Split(':');
-        if (parts.Length != 3 || !Guid.TryParseExact(parts[0], "N", out var token) || token == Guid.Empty ||
-            !ulong.TryParse(parts[1], out ulong host) || !ulong.TryParse(parts[2], out ulong guest) ||
-            host == 0 || guest == 0 || host == guest)
+        if (parts.Length is < 3 or > CoopWorld.PlayerCapacity + 1 ||
+            !Guid.TryParseExact(parts[0], "N", out var token) || token == Guid.Empty)
             return false;
-        result = new(token, host, guest);
+        var roster = new ulong[parts.Length - 1];
+        for (int i = 0; i < roster.Length; i++)
+            if (!ulong.TryParse(parts[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out roster[i]) ||
+                roster[i] == 0 || Array.IndexOf(roster, roster[i], 0, i) >= 0)
+                return false;
+        result = new(token, roster);
         return true;
     }
 
-    public bool Matches(ulong host, ulong guest) => Host == host && Guest == guest;
+    public bool Matches(ReadOnlySpan<ulong> roster) => Roster.AsSpan().SequenceEqual(roster);
 }

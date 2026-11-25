@@ -53,7 +53,7 @@ internal sealed class CoopLobby : IDisposable
     {
         UdpCorrectionSmoothing = !UdpCorrectionSmoothing;
         remoteView.Reset();
-        if (Session.Playing)
+        if (Session.Playing && Session.World.PlayerCount == 2)
             remoteView.Update(Session.World.Actors[1 - Match.Slot]);
     }
 
@@ -222,7 +222,7 @@ internal sealed class CoopLobby : IDisposable
                 CoopInput input = keys.IsActive && (!steamMode || !Match.SteamOverlayActive)
                     ? Encode(ArcherInput.Read(keys)) : 0;
                 Session.Update(input);
-                if (Session.Playing && SmoothRemoteCorrections)
+                if (Session.Playing && Session.World.PlayerCount == 2 && SmoothRemoteCorrections)
                     remoteView.Update(Session.World.Actors[1 - Match.Slot], Match.RemoteCorrection);
             }
             return;
@@ -363,7 +363,7 @@ internal sealed class CoopLobby : IDisposable
         {
             var forecast = Session.InPlayground && Display != ArenaDisplay.Sprites ? Session.Forecast() : null;
             arenaView.Render(Session.World, Session.InPractice ? 0 : Match.Slot, Session.InPractice && practiceDark,
-                Session.Playing && SmoothRemoteCorrections ? remoteView.Position : null, transform,
+                Session.Playing && Session.World.PlayerCount == 2 && SmoothRemoteCorrections ? remoteView.Position : null, transform,
                 Session.InPlayground || Session.InReplay ? Display : ArenaDisplay.Sprites, forecast, feedback);
         }
     }

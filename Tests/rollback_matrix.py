@@ -56,7 +56,7 @@ def compare(a, b, minimum):
     return common
 
 
-def run(dll, out, name, ticks, managed, ready_check=False):
+def run(dll, out, name, ticks, managed, ready_check=False, wave_fixture=False):
     rtt, jitter, loss, outage = PROFILES[name]
     rng = random.Random(66031)
     output = out / name
@@ -78,6 +78,8 @@ def run(dll, out, name, ticks, managed, ready_check=False):
                 remote_port = proxies[i].getsockname()[1]
                 args = ["dotnet", str(dll), "--test-peer", str(i), str(destinations[i][1]),
                         f"127.0.0.1:{remote_port}", str(ticks), str(output / f"peer{i}.replay")]
+                if wave_fixture:
+                    args.append("--wave-fixture")
                 if managed:
                     args.append("--managed-adapter")
                 if ready_check:
@@ -121,12 +123,17 @@ def run(dll, out, name, ticks, managed, ready_check=False):
 
     coverage = []
     for i in range(2):
-        result = subprocess.run(["dotnet", str(dll), "--verify-replay", str(output / f"peer{i}.replay"),
-                                 str(output / f"peer{i}.frames"), "--require-coverage"], capture_output=True, text=True, timeout=20)
+        args = ["dotnet", str(dll), "--verify-replay", str(output / f"peer{i}.replay"),
+                str(output / f"peer{i}.frames")]
+        if not wave_fixture:
+            args.append("--require-coverage")
+        result = subprocess.run(args, capture_output=True, text=True, timeout=20)
         (output / f"replay{i}.log").write_text(result.stdout + result.stderr)
         if result.returncode:
             raise RuntimeError(f"{name} replay {i} failed: {result.stdout}{result.stderr}")
         coverage.append(read_result(result.stdout))
+        if wave_fixture and not coverage[-1]["WavesCleared"]:
+            raise RuntimeError(f"{name} peer {i} did not clear both confirmed waves.")
 
     common = compare(output / "peer0.frames", output / "peer1.frames", ticks - 35)
     if ready_check:
@@ -172,6 +179,8 @@ def main():
                         help="test Steam's GekkoNet adapter and framing over a local UDP test wire")
     parser.add_argument("--ready-check", action="store_true",
                         help="negotiate a profile before starting rollback on each peer")
+    parser.add_argument("--wave-fixture", action="store_true",
+                        help="test two authored waves that reuse the same enemy slot")
     args = parser.parse_args()
     if args.ticks < 300:
         parser.error("--ticks must be at least 300")
@@ -179,7 +188,7 @@ def main():
     subprocess.run(["dotnet", str(args.dll.resolve()), "--check-simulation"], check=True, timeout=20)
     results = []
     for name in args.profiles:
-        result = run(args.dll.resolve(), args.out.resolve(), name, args.ticks, args.managed_adapter, args.ready_check)
+        result = run(args.dll.resolve(), args.out.resolve(), name, args.ticks, args.managed_adapter, args.ready_check, args.wave_fixture)
         print(json.dumps(result), flush=True)
         results.append(result)
         (args.out / "summary.json").write_text(json.dumps(results, indent=2) + "\n")
