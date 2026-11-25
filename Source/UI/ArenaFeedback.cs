@@ -4,7 +4,7 @@ using Microsoft.Xna.Framework;
 
 namespace Tower;
 
-internal sealed class ArenaFeedback(GameFeelTuning tuning)
+internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gameplay)
 {
     internal readonly record struct Particle(Vector2 Origin, Vector2 Velocity, Color Color, int Born, int Life, int Size, bool Dust);
     private struct ActorEffect
@@ -14,6 +14,8 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning)
         public Vector2 Stretch;
     }
 
+    private readonly (CoopWorld.Actor Pose, Vector2 Travel, int Start, int Duration)[] enemyDefeats =
+        new (CoopWorld.Actor, Vector2, int, int)[CoopWorld.ActorCount];
     private readonly ActorEffect[] actors = new ActorEffect[CoopWorld.ActorCount];
     private readonly (CoopWorld.Arrow Pose, int Until)[] heldArrows = new (CoopWorld.Arrow, int)[CoopWorld.ArrowCapacity];
     private readonly List<Particle> particles = new();
@@ -92,10 +94,17 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning)
                     Burst(impact, -direction, Color.LightSkyBlue, tuning.ShieldSparkCount);
                     StartShake(direction, tuning.LightShakePixels, tuning.LightShakeFrames);
                     break;
+                case ImpactKind.EnemyHurt:
+                    actors[impact.Target].FlashUntil = tick + tuning.FlashFrames;
+                    Burst(impact, -direction, new Color(247, 138, 124), tuning.ShieldSparkCount);
+                    break;
                 case ImpactKind.Defeat:
                     if (impact.Source >= 0 && impact.Source != impact.Target)
                         Hold(impact.Source, impact.SourcePose, tuning.CatchHoldFrames, flash: false, live);
-                    Hold(impact.Target, impact.TargetPose, tuning.DefeatHoldFrames, flash: true, live);
+                    if (impact.Target < CoopWorld.GroundEnemy)
+                        Hold(impact.Target, impact.TargetPose, tuning.DefeatHoldFrames, flash: true, live);
+                    else
+                        BeginEnemyDefeat(impact, direction);
                     Burst(impact, direction, new Color(255, 178, 122), tuning.DefeatSparkCount);
                     StartShake(direction, tuning.DefeatShakePixels, tuning.DefeatShakeFrames);
                     if (impact.Source >= 0)
@@ -233,6 +242,39 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning)
         return actors[id].HoldUntil > tick;
     }
 
+    private void BeginEnemyDefeat(WorldImpact impact, Vector2 direction)
+    {
+        int id = impact.Target;
+        var (duration, distance) = id switch
+        {
+            CoopWorld.GroundEnemy => (gameplay.ArcherDefeatTicks, gameplay.ArcherDefeatTravelPixels),
+            CoopWorld.Flying5 => (gameplay.Flying5DefeatTicks, gameplay.Flying5DefeatTravelPixels),
+            _ => (gameplay.FlyerDefeatTicks, gameplay.FlyerDefeatTravelPixels)
+        };
+        var travel = direction * distance;
+        if (id == CoopWorld.GroundEnemy)
+            travel.Y = 0;
+        enemyDefeats[id] = (impact.TargetPose, travel, tick, duration);
+        actors[id].FlashUntil = tick + tuning.FlashFrames;
+    }
+
+    public bool TryGetEnemyDefeatPose(int id, out CoopWorld.Actor pose)
+    {
+        var effect = enemyDefeats[id];
+        pose = effect.Pose;
+        int age = tick - effect.Start;
+        if (age >= effect.Duration)
+            return false;
+        float progress = age / (float)effect.Duration;
+        var offset = effect.Travel * (1 - (1 - progress) * (1 - progress));
+        if (CoopWorld.IsFlyer(id))
+            offset.Y += (id == CoopWorld.Flying5 ? gameplay.Flying5DefeatFallPixels : gameplay.FlyerDefeatFallPixels) * progress * progress;
+        pose.X += (int)(offset.X * CoopWorld.Scale);
+        pose.Y += (int)(offset.Y * CoopWorld.Scale);
+        pose.Aiming = pose.Dash = pose.Shield = pose.Health = pose.Ammo = 0;
+        return true;
+    }
+
     public bool IsFlashing(int id) => actors[id].FlashUntil > tick;
 
     public Vector2 GetScale(int id)
@@ -253,6 +295,7 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning)
     public void Reset()
     {
         Array.Clear(actors);
+        Array.Clear(enemyDefeats);
         Array.Clear(heldArrows);
         particles.Clear();
         jumpPads.Clear();

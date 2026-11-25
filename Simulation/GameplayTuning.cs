@@ -21,15 +21,33 @@ public sealed class GameplayTuning
     public int StartingArrows { get; init; } = 3;
     public int ArrowInventoryCapacity { get; init; } = 12;
     public bool ArrowSelfDamage { get; init; } = true;
-    public int ArrowSeekTurn { get; init; } = 10;
+    public int ArrowLaunchAssistRange { get; init; } = 28;
+    // Turn caps are tangents scaled by 1024.
+    public int ArrowLaunchAssistTurn { get; init; } = 128;
+    public int ArrowSeekTurn { get; init; } = 32;
     public int ArrowTinkRadiusPixels { get; init; } = 3;
     public int ArrowTinkBounceSpeed { get; init; } = 58;
     public int ArrowShieldBounceSpeed { get; init; } = 42;
+    public int ArrowShieldHopSpeed { get; init; } = 90;
+    public int ArrowTinkHopSpeed { get; init; } = 108;
+    public int ArrowTerrainSkimPercent { get; init; } = 18;
     public int ArrowBounceHorizontalDragPercent { get; init; } = 20;
     public int ArrowDeflectionGraceTicks { get; init; } = 10;
     public int ArrowDeflectionLethalFallSpeed { get; init; } = 60;
     public bool ShieldDeflectionsCanRearm { get; init; } = true;
     public int ShieldProtectionTicks { get; init; } = 12;
+    public int ShieldRecoilPercent { get; init; } = 45;
+    public int ShieldRecoilLiftSpeed { get; init; } = 54;
+    public int ArcherDefeatTicks { get; init; } = 9;
+    public int ArcherDefeatTravelPixels { get; init; } = 5;
+    public int FlyerDefeatFallPixels { get; init; } = 8;
+    public int Flying5DefeatFallPixels { get; init; } = 12;
+    public int FlyerDefeatTicks { get; init; } = 12;
+    public int FlyerDefeatTravelPixels { get; init; } = 8;
+    public int Flying5Health { get; init; } = 5;
+    public int Flying5StaggerTicks { get; init; } = 6;
+    public int Flying5DefeatTicks { get; init; } = 17;
+    public int Flying5DefeatTravelPixels { get; init; } = 5;
     public int CatchStopTicks { get; init; }
 
     public int JumpBufferTicks { get; init; }
@@ -41,6 +59,15 @@ public sealed class GameplayTuning
     public int HitGraceTicks { get; init; }
     public int JumpHoldTicks { get; init; }
     public int WingJumpHoldTicks { get; init; }
+    public int GroundRunAcceleration { get; init; } = 72;
+    public int AirRunAcceleration { get; init; } = 46;
+    public int GroundRunBraking { get; init; } = 72;
+    public int AirRunBraking { get; init; } = 46;
+    public int JumpGravity { get; init; } = 64;
+    public int HeldJumpGravity { get; init; } = 0;
+    public int FallSpeed { get; init; } = 680;
+    public int FastFallSpeed { get; init; } = 1024;
+    public int DodgeSpeedRetentionPercent { get; init; } = 100;
     public int JumpSpeed { get; init; }
     public int PadJumpSpeed { get; init; }
     public int WingJumpSpeed { get; init; }

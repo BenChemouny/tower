@@ -18,7 +18,7 @@ internal sealed class CoopLobby : IDisposable
     private readonly RemoteArcherView remoteView = new();
     private bool practiceDark;
     private readonly GameAudio audio;
-    private readonly ArenaFeedback feedback = new(GameFeelTuning.Current);
+    private readonly ArenaFeedback feedback = new(GameFeelTuning.Current, GameplayConfiguration.Current);
     public bool PlaygroundEffects { get; private set; } = true;
 
     public void TogglePlaygroundEffects()

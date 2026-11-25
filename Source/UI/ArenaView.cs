@@ -102,6 +102,12 @@ internal sealed class ArenaView : IDisposable
             var actor = world.Actors[i];
             CoopWorld.Actor pose = default;
             bool held = display != ArenaDisplay.Hitboxes && feedback != null && feedback.TryGetHeldPose(i, out pose);
+            if (actor.Respawn != 0 && i >= CoopWorld.GroundEnemy && display != ArenaDisplay.Hitboxes &&
+                feedback != null && feedback.TryGetEnemyDefeatPose(i, out var defeated))
+            {
+                pose = defeated;
+                held = true;
+            }
             if (actor.Respawn == 0 || held)
                 WrappedActor(world, i, localSlot, held ? null : remotePosition, display, predicted,
                     held ? pose : actor, feedback);
@@ -175,7 +181,7 @@ internal sealed class ArenaView : IDisposable
         Color color = ActorColor(id);
         if (flash || a.Dash != 0)
             color = Color.White;
-        int spriteScale = id == CoopWorld.Flying3 ? 3 : 1;
+        int spriteScale = id == CoopWorld.Flying5 ? 3 : 1;
         if (CoopWorld.IsFlyer(id))
             Box(x - 6 * spriteScale, y - 7 * spriteScale, 12 * spriteScale, 3 * spriteScale, flash ? Color.White : color * .65f);
         int height = (int)MathF.Round(world.BodyHeight(id, a) * scale.Y);
@@ -183,7 +189,7 @@ internal sealed class ArenaView : IDisposable
         Box(x - width / 2, y - height, width, height, color);
         if (!flash)
             Box(x + (a.Facing - 1) * spriteScale, y - height + 2 * spriteScale, 2 * spriteScale, 2 * spriteScale, new Color(35, 24, 49));
-        if (a.Shield != 0 && id != CoopWorld.Flying3)
+        if (a.Shield != 0)
         {
             Box(x - width / 2 - 1, y - height, 1, height, Color.LightSkyBlue);
             Box(x - width / 2 + width, y - height, 1, height, Color.LightSkyBlue);
@@ -198,9 +204,9 @@ internal sealed class ArenaView : IDisposable
             DrawAmmo(x, y - height - (id == localSlot ? 13 : 9), a.Ammo, ActorColor(id));
         if (id == localSlot)
             Box(x - 2, y - height - 4, 4, 2, color);
-        if (id == CoopWorld.Flying3)
-            for (int i = 0; i <= a.Shield; i++)
-                Box(x - (a.Shield * 5 + 3) / 2 + i * 5, y - height - 6, 3, 3, Color.Red);
+        if (id == CoopWorld.Flying5)
+            for (int i = 0; i < a.Health; i++)
+                Box(x - ((a.Health - 1) * 5 + 3) / 2 + i * 5, y - height - 6, 3, 3, Color.Red);
     }
 
     private void DrawParticles(ArenaFeedback feedback)

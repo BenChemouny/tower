@@ -95,7 +95,7 @@ public sealed partial class CoopWorld
                 EndDodge(ref a, true);
                 canceled = true;
             }
-            else if (jumpCancel)
+            else if (jumpCancel && (a.Slide == 0 || !BlocksActor(a.Y, a.X, a.Y, false, ActorHeight)))
             {
                 if (wall != 0)
                 {
@@ -172,14 +172,20 @@ public sealed partial class CoopWorld
                 if (a.Boost > 0 && Math.Abs(a.Vx) > run)
                     a.Vx = Approach(a.Vx, target, ground ? Tuning.GroundBoostDrag : Tuning.AirBoostDrag);
                 else if (a.Aiming == 0 || ground)
-                    a.Vx = Approach(a.Vx, target, ground ? 72 : 46);
+                {
+                    bool braking = target == 0 || a.Vx != 0 && Math.Sign(a.Vx) != Math.Sign(target);
+                    int rate = ground
+                        ? (braking ? Tuning.GroundRunBraking : Tuning.GroundRunAcceleration)
+                        : (braking ? Tuning.AirRunBraking : Tuning.AirRunAcceleration);
+                    a.Vx = Approach(a.Vx, braking ? 0 : target, rate);
+                }
             }
-            if (a.Aiming != 0 && ground || heldLedge)
+            if (heldLedge)
                 a.Vx = 0;
 
             if (!jumpHeld)
                 a.JumpHold = 0;
-            if (a.Aiming == 0 && a.JumpBuffer > 0 && !dropping)
+            if (a.Aiming == 0 && a.Duck == 0 && a.JumpBuffer > 0 && !dropping)
             {
                 bool wing = a.Wings != 0 && a.WingUsed == 0 && a.Coyote == 0 && wall == 0;
                 if (a.Coyote > 0 || wall != 0 || wing)
@@ -191,28 +197,34 @@ public sealed partial class CoopWorld
             }
             if (heldLedge)
                 a.Vy = 0;
-            else if (a.JumpHold > 0)
-            {
-                a.JumpHold--;
-                a.Vy = Math.Min(a.Vy, -a.JumpSpeed);
-            }
             else
             {
-                int fallLimit = dy > 0 && a.Aiming == 0 ? 1024 : 680;
+                int gravity = Tuning.JumpGravity;
+                if (a.JumpHold > 0)
+                {
+                    a.JumpHold--;
+                    gravity = Tuning.HeldJumpGravity;
+                }
+                int fallLimit = dy > 0 && a.Aiming == 0 ? Tuning.FastFallSpeed : Tuning.FallSpeed;
                 if (dx == wall && wall != 0 && dy <= 0)
                     fallLimit = 170;
                 a.Vy = a.Boost > 0 && a.Vy > fallLimit
-                    ? Approach(a.Vy, fallLimit, 64)
-                    : Math.Min(fallLimit, a.Vy + 64);
+                    ? Approach(a.Vy, fallLimit, gravity)
+                    : Math.Min(fallLimit, a.Vy + gravity);
             }
         }
 
         MoveBody(id, a.Vx, true, false);
         int fall = a.Vy;
         MoveBody(id, fall, false, dropping);
+        if (a.Dash > 0)
+        {
+            a.Vx = a.Vx * Tuning.DodgeSpeedRetentionPercent / 100;
+            a.Vy = a.Vy * Tuning.DodgeSpeedRetentionPercent / 100;
+        }
         if (fall >= Scale && a.Vy == 0)
             ReportImpact(ImpactKind.Land, id, a.X, a.Y, a.Vx, fall);
-        if (fall > 0 && a.Vy == 0 && a.Aiming == 0 && a.Dash == 0 && a.JumpBuffer > 0)
+        if (fall > 0 && a.Vy == 0 && a.Aiming == 0 && a.Dash == 0 && a.Duck == 0 && a.JumpBuffer > 0)
         {
             a.Coyote = Tuning.CoyoteTicks;
             a.LastPad = FindJumpPad(a);

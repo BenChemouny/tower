@@ -2,10 +2,10 @@
   "Profiles": [
     {"Name": "60 ms or less", "MaxRttMs": 60, "MaxLossPercent": 0, "InputDelayTicks": 0, "RollbackWindowTicks": 6},
     {"Name": "61–120 ms", "MaxRttMs": 120, "MaxLossPercent": 0, "InputDelayTicks": 1, "RollbackWindowTicks": 8},
-    {"Name": "121–149 ms", "MaxRttMs": 149, "MaxLossPercent": 0.5, "InputDelayTicks": 2, "RollbackWindowTicks": 10},
-    {"Name": "150–199 ms", "MaxRttMs": 199, "MaxLossPercent": 1, "InputDelayTicks": 3, "RollbackWindowTicks": 12},
-    {"Name": "200–249 ms", "MaxRttMs": 249, "MaxLossPercent": 1.5, "InputDelayTicks": 4, "RollbackWindowTicks": 14},
-    {"Name": "250–300 ms", "MaxRttMs": 300, "MaxLossPercent": 2, "InputDelayTicks": 5, "RollbackWindowTicks": 16},
-    {"Name": "Over 300 ms", "MaxRttMs": null, "MaxLossPercent": 3, "InputDelayTicks": 6, "RollbackWindowTicks": 18}
+    {"Name": "121–149 ms", "MaxRttMs": 149, "MaxLossPercent": 0.5, "InputDelayTicks": 1, "RollbackWindowTicks": 10},
+    {"Name": "150–199 ms", "MaxRttMs": 199, "MaxLossPercent": 1, "InputDelayTicks": 2, "RollbackWindowTicks": 12},
+    {"Name": "200–249 ms", "MaxRttMs": 249, "MaxLossPercent": 1.5, "InputDelayTicks": 3, "RollbackWindowTicks": 14},
+    {"Name": "250–300 ms", "MaxRttMs": 300, "MaxLossPercent": 2, "InputDelayTicks": 4, "RollbackWindowTicks": 16},
+    {"Name": "Over 300 ms", "MaxRttMs": null, "MaxLossPercent": 3, "InputDelayTicks": 5, "RollbackWindowTicks": 18}
   ]
 }

@@ -13,9 +13,6 @@ namespace Tower;
 
 internal sealed partial class TowerUi
 {
-    private const int GridWidth = 400, GridHeight = 300;
-    private const int GridX = (CanvasWidth - GridWidth) / 2, GridY = 117;
-    private const int RightColumn = CanvasWidth - 180;
     private ContainerRuntime levelPicker, levelEditorPage;
     private Rectangle editorArena;
     private readonly List<FrameworkElement> levelControls = new(), editorControls = new();
@@ -24,9 +21,10 @@ internal sealed partial class TowerUi
     private LevelFile[] worldLevels = Array.Empty<LevelFile>();
     private string[] levelWorlds = Array.Empty<string>();
     private int levelWorldIndex, worldLevelIndex;
+    private bool pickerPvP;
     private Button steamLevel, udpLevel;
-    private TextRuntime pickerWorld, pickerLevel, pickerStatus, editorName, editorStatus, travelLabel, editorHelp;
-    private Button pickerSelect, worldBack, worldNext, levelBack, levelNext, undoLevel, travelBack, travelNext;
+    private TextRuntime pickerWorld, pickerLevel, pickerStatus, pickerContents, editorName, editorStatus, travelLabel, editorHelp;
+    private Button pickerMode, pickerSelect, worldBack, worldNext, levelBack, levelNext, undoLevel, travelBack, travelNext;
     private Button[] brushes;
     private Texture2D pickerTexture, editorTexture;
     private readonly Color[] previewPixels = new Color[CoopWorld.Width * CoopWorld.Height];
@@ -39,7 +37,7 @@ internal sealed partial class TowerUi
     private const string EditorHint = "Drag to size.\nRight-click\nto erase.";
     private static readonly string[] BrushNames =
     {
-        "SOLID", "ONE-WAY", "FALLING", "BREAKABLE", "MOVE X", "MOVE Y", "JUMP PAD", "WINGS", "P1 SPAWN", "P2 SPAWN"
+        "SOLID", "ONE-WAY", "FALLING", "BREAKABLE", "MOVE X", "MOVE Y", "JUMP PAD", "WINGS", "P1 SPAWN", "P2 SPAWN", "ARCHER", "FLYER", "FLYING5"
     };
 
     public bool LevelScreenActive => levelChosen != null || editor != null;
@@ -48,27 +46,47 @@ internal sealed partial class TowerUi
 
     private void CreateLevelScreens(Game1 game, CoopLobby flow)
     {
-        levelPicker = Page(CanvasWidth);
+        levelPicker = Layer();
+        levelPicker.Width = CanvasWidth;
         levelEditorPage = Layer();
         levelEditorPage.Width = CanvasWidth;
         pickerTexture = new Texture2D(game.GraphicsDevice, CoopWorld.Width, CoopWorld.Height);
         editorTexture = new Texture2D(game.GraphicsDevice, CoopWorld.Width, CoopWorld.Height);
 
-        Header(levelPicker, "SELECT LEVEL", "Choose a world and arena");
-        AddGrid(levelPicker, pickerTexture);
-        pickerWorld = Label(levelPicker, "", 36, 132, Mint);
-        pickerLevel = Label(levelPicker, "", RightColumn, 132, Mint);
-        worldBack = Action(levelPicker, "< WORLD", 36, 158, 144, () => MoveWorld(-1), height: 34);
-        worldNext = Action(levelPicker, "WORLD >", 36, 203, 144, () => MoveWorld(1), height: 34);
-        levelBack = Action(levelPicker, "< LEVEL", RightColumn, 158, 144, () => MoveLevel(-1), height: 34);
-        levelNext = Action(levelPicker, "LEVEL >", RightColumn, 203, 144, () => MoveLevel(1), height: 34);
-        pickerStatus = LevelStatus(levelPicker, 426);
-        pickerSelect = Action(levelPicker, "SELECT", RightColumn, 314, 144, ConfirmLevel);
-        Action(levelPicker, "BACK", 36, 422, 144, CancelLevelPicker);
+        levelPicker.Children.Add(new SpriteRuntime
+        {
+            X = SideWidth, Y = 0,
+            Width = CanvasWidth - 2 * SideWidth, Height = Height, Texture = pickerTexture,
+            WidthUnits = DimensionUnitType.Absolute, HeightUnits = DimensionUnitType.Absolute
+        });
+
+        const int inset = 8, buttonWidth = SideWidth - inset * 2;
+        const int arrowWidth = 40, rightArrow = SideWidth - inset - arrowWidth;
+        OverlayFrame(levelPicker, 0, 0, SideWidth, Height);
+        pickerMode = Action(levelPicker, "PvE", inset, 16, buttonWidth,
+            () => SetPickerMode(!pickerPvP), height: 30);
+        pickerWorld = SidePanelText(levelPicker, "", inset, 69, Mint);
+        pickerWorld.FontScale = .95f;
+        worldBack = Action(levelPicker, "<", inset, 92, arrowWidth, () => MoveWorld(-1), height: 26);
+        worldNext = Action(levelPicker, ">", rightArrow, 92, arrowWidth, () => MoveWorld(1), height: 26);
+        pickerLevel = SidePanelText(levelPicker, "", inset, 140, Mint);
+        pickerLevel.FontScale = .95f;
+        levelBack = Action(levelPicker, "<", inset, 163, arrowWidth, () => MoveLevel(-1), height: 26);
+        levelNext = Action(levelPicker, ">", rightArrow, 163, arrowWidth, () => MoveLevel(1), height: 26);
+        pickerSelect = Action(levelPicker, "SELECT", inset, 213, buttonWidth, ConfirmLevel, height: 30);
+        pickerStatus = SidePanelText(levelPicker, "", inset, 255, Amber);
+        pickerStatus.MaxNumberOfLines = 7;
+        pickerStatus.IsTruncatingWithEllipsisOnLastLine = true;
+        Action(levelPicker, "BACK", inset, 438, buttonWidth, CancelLevelPicker, height: 30);
+
+        OverlayFrame(levelPicker, RightPanel, 0, SideWidth, Height);
+        var contentsTitle = SidePanelText(levelPicker, "LEVEL INFO", RightPanel + inset, 20, Mint);
+        contentsTitle.FontScale = .85f;
+        pickerContents = SidePanelText(levelPicker, "", RightPanel + inset, 54, Ink);
+        pickerContents.FontScale = .8f;
 
         OverlayFrame(levelEditorPage, 0, 0, SideWidth, Height);
         OverlayFrame(levelEditorPage, RightPanel, 0, SideWidth, Height);
-        const int inset = 8, buttonWidth = SideWidth - inset * 2;
         const int fileX = RightPanel + inset;
         Label(levelEditorPage, "TERRAIN", inset, 12, Mint);
         Label(levelEditorPage, "LEVEL FILE", fileX, 12, Mint);
@@ -82,8 +100,10 @@ internal sealed partial class TowerUi
         for (int i = 0; i < brushes.Length; i++)
         {
             var kind = (ArenaPieceKind)i;
-            brushes[i] = Action(levelEditorPage, BrushNames[i], inset, 42 + i * 30, buttonWidth,
-                () => SelectBrush(kind), height: 27);
+            bool enemy = ArenaDefinition.IsEnemySpawn(kind);
+            int y = enemy ? 354 + (i - (int)ArenaPieceKind.Archer) * 27 : 42 + i * 30;
+            brushes[i] = Action(levelEditorPage, BrushNames[i], enemy ? fileX : inset, y, buttonWidth,
+                () => SelectBrush(kind), height: enemy ? 24 : 27);
         }
         travelBack = Action(levelEditorPage, "-", inset, 351, 22, () => SetTravel(-10), height: 25);
         travelLabel = Label(levelEditorPage, "", 33, 353, Muted);
@@ -101,27 +121,11 @@ internal sealed partial class TowerUi
         editorStatus = Label(levelEditorPage, "", fileX, 309, Amber);
         editorStatus.Width = buttonWidth;
         editorStatus.WidthUnits = DimensionUnitType.Absolute;
-        editorStatus.MaxNumberOfLines = 6;
+        editorStatus.FontScale = .7f;
+        editorStatus.MaxNumberOfLines = 3;
         editorStatus.IsTruncatingWithEllipsisOnLastLine = true;
         Action(levelEditorPage, "BACK", fileX, 438, buttonWidth,
             () => LeaveEditor(() => flow.OpenSubmenu(MainSubmenu.Tools)), height: 30);
-    }
-
-    private TextRuntime LevelStatus(ContainerRuntime page, int y)
-    {
-        var status = ConnectionLabel(page, y);
-        status.X = GridX;
-        status.Width = GridWidth;
-        return status;
-    }
-
-    private static SpriteRuntime AddGrid(ContainerRuntime page, Texture2D texture)
-    {
-        var grid = new SpriteRuntime { X = GridX, Y = GridY, Width = GridWidth,
-            Height = GridHeight, Texture = texture, WidthUnits = DimensionUnitType.Absolute,
-            HeightUnits = DimensionUnitType.Absolute };
-        page.Children.Add(grid);
-        return grid;
     }
 
     private static void PlaceButton(Button button, int x, int y, int width)
@@ -138,20 +142,40 @@ internal sealed partial class TowerUi
         try
         {
             availableLevels = LevelFiles.List();
-            levelWorlds = availableLevels.Select(f => f.World).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            levelWorldIndex = 0;
-            MoveWorld(0);
+            pickerMode.IsEnabled = true;
+            SetPickerMode(false);
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
             worldLevels = availableLevels = Array.Empty<LevelFile>();
             levelWorlds = Array.Empty<string>();
-            pickerWorld.Text = pickerLevel.Text = "";
+            pickerWorld.Text = pickerLevel.Text = pickerContents.Text = "";
             pickerSelect.IsEnabled = worldBack.IsEnabled = worldNext.IsEnabled = levelBack.IsEnabled = levelNext.IsEnabled = false;
             pickerStatus.Text = "Could not read level folders.";
+            pickerMode.IsEnabled = false;
             PaintPreview(pickerTexture, Array.Empty<ArenaPiece>(), false);
             Console.Error.WriteLine(failure.Message);
         }
+    }
+
+    private void SetPickerMode(bool pvp)
+    {
+        pickerPvP = pvp;
+        pickerMode.Text = pvp ? "PvP" : "PvE";
+        levelWorlds = availableLevels.Where(f => f.PvP == pvp).Select(f => f.World)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        levelWorldIndex = 0;
+        if (levelWorlds.Length != 0)
+        {
+            MoveWorld(0);
+            return;
+        }
+
+        worldLevels = Array.Empty<LevelFile>();
+        pickerWorld.Text = pickerLevel.Text = pickerContents.Text = "";
+        pickerStatus.Text = "No levels";
+        PaintPreview(pickerTexture, Array.Empty<ArenaPiece>(), false);
+        pickerSelect.IsEnabled = worldBack.IsEnabled = worldNext.IsEnabled = levelBack.IsEnabled = levelNext.IsEnabled = false;
     }
 
     public void CancelLevelPicker() => levelChosen = null;
@@ -165,7 +189,7 @@ internal sealed partial class TowerUi
         pickerWorld.Text = world;
         worldBack.IsEnabled = levelWorldIndex > 0;
         worldNext.IsEnabled = levelWorldIndex + 1 < levelWorlds.Length;
-        worldLevels = availableLevels.Where(f => f.World == world).ToArray();
+        worldLevels = availableLevels.Where(f => f.PvP == pickerPvP && f.World == world).ToArray();
         worldLevelIndex = 0;
         MoveLevel(0);
     }
@@ -181,7 +205,12 @@ internal sealed partial class TowerUi
         levelNext.IsEnabled = worldLevelIndex + 1 < worldLevels.Length;
         pickerSelect.IsEnabled = level.Arena != null;
         pickerStatus.Text = level.Problem ?? "";
-        PaintPreview(pickerTexture, level.Arena == null ? Array.Empty<ArenaPiece>() : level.Arena.Pieces.ToArray(), false);
+        var pieces = level.Arena == null ? Array.Empty<ArenaPiece>() : level.Arena.Pieces.ToArray();
+        pickerContents.Text = string.Join("\n", pieces.GroupBy(piece => piece.Kind).OrderBy(group => group.Key)
+            .Select(group => ArenaDefinition.IsEnemySpawn(group.Key)
+                ? $"{BrushNames[(int)group.Key]} x{group.Count()}"
+                : BrushNames[(int)group.Key]));
+        PaintPreview(pickerTexture, pieces, false);
     }
 
     private void ConfirmLevel()
@@ -202,7 +231,9 @@ internal sealed partial class TowerUi
         strokeStart = strokeEnd = null;
         discardArmed = false;
         editorStatus.Text = "";
-        SelectBrush(brush);
+        for (int i = (int)ArenaPieceKind.Archer; i < brushes.Length; i++)
+            brushes[i].IsVisible = !file.PvP;
+        SelectBrush(file.PvP && ArenaDefinition.IsEnemySpawn(brush) ? ArenaPieceKind.Solid : brush);
         RefreshEditor();
     }
 
@@ -238,18 +269,18 @@ internal sealed partial class TowerUi
             if (newWorld)
             {
                 int nextWorld = 1;
-                while (levels.Any(f => f.World == $"world{nextWorld}"))
+                while (levels.Any(f => f.PvP == editor.File.PvP && f.World == $"world{nextWorld}"))
                     nextWorld++;
                 world = $"world{nextWorld}";
             }
             int next = 1;
-            while (levels.Any(f => f.World == world && f.Name == $"{world}-{next}"))
+            while (levels.Any(f => f.PvP == editor.File.PvP && f.World == world && f.Name == $"{world}-{next}"))
                 next++;
             var arena = new ArenaDefinition(new ArenaPiece[]
             {
                 new(ArenaPieceKind.Player1, 55, 100, 1, 1),
                 new(ArenaPieceKind.Player2, 265, 100, 1, 1)
-            });
+            }, editor.File.PvP);
             EditLevel(new LevelFile(world, $"{world}-{next}", arena));
             editorStatus.Text = "New arena. Save to add it.";
         }
@@ -295,7 +326,7 @@ internal sealed partial class TowerUi
         for (int i = 0; i < brushes.Length; i++)
             ButtonTint(brushes[i], i == (int)brush ? PixelUiTheme.Primary : PixelUiTheme.Button);
         editorHelp.Text = kind == ArenaPieceKind.JumpPad ? "Click a platform top." :
-            kind is ArenaPieceKind.Player1 or ArenaPieceKind.Player2 ? "Click for feet position." :
+            kind is ArenaPieceKind.Player1 or ArenaPieceKind.Player2 || ArenaDefinition.IsEnemySpawn(kind) ? "Click for feet position." :
             EditorHint;
         SetTravel(0);
     }
@@ -312,7 +343,7 @@ internal sealed partial class TowerUi
 
     private void RefreshEditor()
     {
-        editorName.Text = $"{editor.File.World}\n{editor.File.Name}{(editor.Dirty ? " *" : "")}";
+        editorName.Text = $"{editor.File.Group}\n{editor.File.Name}{(editor.Dirty ? " *" : "")}";
         undoLevel.IsEnabled = editor.CanUndo;
         PaintPreview(editorTexture, editor.Pieces, true);
     }
@@ -377,9 +408,18 @@ internal sealed partial class TowerUi
                 ArenaPieceKind.JumpPad => new Color(114, 210, 122),
                 ArenaPieceKind.Wings => Color.PaleGoldenrod,
                 ArenaPieceKind.Player1 => Mint,
+                ArenaPieceKind.Archer => ArenaView.ActorColor(CoopWorld.GroundEnemy),
+                ArenaPieceKind.Flyer => ArenaView.ActorColor(CoopWorld.FirstFlyer),
+                ArenaPieceKind.Flying5 => ArenaView.ActorColor(CoopWorld.Flying5),
                 _ => Amber
             };
             bool marker = piece.Kind is ArenaPieceKind.Player1 or ArenaPieceKind.Player2;
+            if (ArenaDefinition.IsEnemySpawn(piece.Kind))
+            {
+                var (width, height) = ArenaDefinition.EnemySpawnSize(piece.Kind);
+                Fill(r.X - width / 2, r.Y - height, width, height, color);
+                continue;
+            }
             if (piece.Travel != 0)
                 Fill(r.X, r.Y, r.Width + (piece.Kind == ArenaPieceKind.MovingX ? piece.Travel : 0),
                     r.Height + (piece.Kind == ArenaPieceKind.MovingY ? piece.Travel : 0), color * .45f);

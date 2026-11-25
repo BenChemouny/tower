@@ -25,15 +25,119 @@ internal static class MovementChecks
             throw new InvalidOperationException($"Movement check failed: {label}.");
     }
 
+    private static void CheckMovementCurves()
+    {
+        var floor = new ArenaPiece(ArenaPieceKind.Solid, 0, 180, 320, 10);
+        CoopWorld Lane(bool lowCeiling = false)
+        {
+            var pieces = new[]
+            {
+                new ArenaPiece(ArenaPieceKind.Player1, 50, 180, 1, 1),
+                new ArenaPiece(ArenaPieceKind.Player2, 250, 180, 1, 1),
+                floor
+            };
+            var arena = new ArenaDefinition(lowCeiling
+                ? pieces.Append(new ArenaPiece(ArenaPieceKind.Solid, 57, 164, 50, 4))
+                : pieces);
+            return At(50, 180, arena);
+        }
+
+        var run = Lane();
+        const int topSpeed = 384;
+        int accelerationTicks = (topSpeed + T.GroundRunAcceleration - 1) / T.GroundRunAcceleration;
+        for (int tick = 1; tick <= accelerationTicks; tick++)
+        {
+            run.Step(Right, 0);
+            Require(run.Actors[0].Vx == Math.Min(topSpeed, tick * T.GroundRunAcceleration), "ground acceleration");
+        }
+        int beforeBrake = run.Actors[0].X;
+        int brakingTicks = (topSpeed + T.GroundRunBraking - 1) / T.GroundRunBraking;
+        for (int tick = 1; tick <= brakingTicks; tick++)
+        {
+            run.Step(0, 0);
+            Require(run.Actors[0].Vx == Math.Max(0, topSpeed - tick * T.GroundRunBraking), "ground braking");
+        }
+        Console.WriteLine($"Movement run: cap in {accelerationTicks} ticks, stops in {brakingTicks} ticks over {(run.Actors[0].X - beforeBrake) / (double)S:0.00} px.");
+
+        (int Apex, int AirTicks) JumpTrace(bool hold)
+        {
+            var world = Lane();
+            int start = world.Actors[0].Y;
+            int lowest = start;
+            for (int tick = 1; tick <= 100; tick++)
+            {
+                world.Step(tick == 1 || hold ? Jump : 0, 0);
+                lowest = Math.Min(lowest, world.Actors[0].Y);
+                if (tick > 1 && world.Actors[0].Vy == 0 && world.Actors[0].Y >= start - S)
+                    return (start - lowest, tick);
+            }
+            throw new InvalidOperationException("Jump trace did not land.");
+        }
+
+        var tap = JumpTrace(false);
+        var held = JumpTrace(true);
+        Require(held.Apex >= tap.Apex && held.AirTicks >= tap.AirTicks, "held jump extends tap jump");
+        Console.WriteLine($"Movement jump: tap {tap.Apex / (double)S:0.00} px / {tap.AirTicks} ticks, hold {held.Apex / (double)S:0.00} px / {held.AirTicks} ticks.");
+
+        foreach (bool sliding in new[] { false, true })
+        {
+            var world = Lane();
+            int start = world.Actors[0].X;
+            int velocity = sliding ? T.SlideSpeed : T.DodgeSpeed;
+            int distance = 0;
+            for (int tick = 0; tick < T.DodgeTicks; tick++)
+            {
+                var input = tick == 0 ? Right | Dodge | (sliding ? Down : 0) : 0;
+                world.Step(input, 0);
+                distance += velocity;
+                velocity = velocity * T.DodgeSpeedRetentionPercent / 100;
+                Require(world.Actors[0].Vx == velocity && world.Actors[0].X ==
+                    (start + distance) % (CoopWorld.Width * S), "dash or slide decay and distance");
+            }
+            world.Step(0, 0);
+            Require(world.Actors[0].Dash == 0, "dash or slide ends at configured tick");
+            Console.WriteLine($"Movement {(sliding ? "slide" : "dash")}: {distance / (double)S:0.00} px in {T.DodgeTicks} moving ticks.");
+        }
+
+        var priority = Lane();
+        priority.Step(Right | Shoot, 0);
+        priority.Step(Right | Dodge | Jump, 0);
+        Require(priority.Stats.Shots == 0 && priority.Actors[0].Dash > 0 && priority.Actors[0].Vy == 0,
+            "dash wins over jump and shot release on the same tick");
+
+        if (T.ActorWidthPixels == 9 && T.ActorHeightPixels == 18)
+        {
+            var ledge = At(275, 64);
+            ledge.Actors[0].Vy = S;
+            ledge.Step(Right, 0);
+            Require(ledge.Actors[0].Ledge == 1 && ledge.Actors[0].Y == 64 * S, "held ledge stops a fall");
+            ledge.Step(Right | Jump, 0);
+            Require(ledge.Actors[0].Vy < 0 && ledge.Actors[0].Y < 64 * S, "jump leaves the ledge");
+        }
+
+        if (T.SlideSpeed >= 4 * S && T.ActorCrouchHeightPixels <= 12 && T.ActorHeightPixels > 12 &&
+            T.ActorWidthPixels >= 8)
+        {
+            var tunnel = Lane(lowCeiling: true);
+            tunnel.Step(Right | Down | Dodge, 0);
+            tunnel.Step(Right | Jump, 0);
+            Require(tunnel.Actors[0].Slide != 0 && tunnel.Actors[0].Duck != 0 && tunnel.Actors[0].Vy == 0,
+                "slide jump waits for headroom");
+        }
+    }
+
     public static void Run()
     {
-        if (T.JumpBufferTicks == 6)
+        CheckMovementCurves();
+        if (T.JumpBufferTicks == 6 && T.FallSpeed >= 8 * T.JumpGravity)
         {
-            var valid = At(214, 94);
+            var valid = At();
+            valid.Actors[0].Y -= 28 * T.JumpGravity - 1;
             valid.Step(Jump, 0);
             for (int i = 0; i < 6; i++) valid.Step(0, 0);
             Require(valid.Actors[0].Vy < 0, "jump buffers six ticks before contact");
-            var early = At(214, 93);
+            var early = At();
+            early.Actors[0].Y -= 36 * T.JumpGravity - 1;
             early.Step(Jump, 0);
             for (int i = 0; i < 7; i++) early.Step(0, 0);
             Require(early.Actors[0].Vy >= 0, "jump one tick too early expires");
@@ -117,7 +221,7 @@ internal static class MovementChecks
         world = At(132, 210);
         world.Step(Down | Dodge, 0);
         world.Step(Down | DodgeAlt, 0);
-        Require(world.Actors[0].Vy > 1024, "downward tap cancel briefly beats fast fall");
+        Require(world.Actors[0].Vy > T.FastFallSpeed, "downward tap cancel briefly beats fast fall");
 
         world = At(264, 100);
         world.Step(Up | Dodge, 0);

@@ -4,7 +4,7 @@ namespace Tower;
 
 public sealed partial class CoopWorld
 {
-    private const CoopInput SpawnCommands = CoopInput.SpawnArcher | CoopInput.SpawnFlyer | CoopInput.SpawnFlying3;
+    private const CoopInput SpawnCommands = CoopInput.SpawnArcher | CoopInput.SpawnFlyer | CoopInput.SpawnFlying5;
     private static readonly ArenaPoint[] SpawnLocations =
     {
         new(46, 75), new(72, 88), new(123, 80), new(165, 105),
@@ -16,7 +16,7 @@ public sealed partial class CoopWorld
     {
         CoopInput.SpawnArcher => Actors[GroundEnemy].Respawn == int.MaxValue,
         CoopInput.SpawnFlyer => Actors[FirstFlyer].Respawn == int.MaxValue || Actors[FirstFlyer + 1].Respawn == int.MaxValue,
-        CoopInput.SpawnFlying3 => Actors[Flying3].Respawn == int.MaxValue,
+        CoopInput.SpawnFlying5 => Actors[Flying5].Respawn == int.MaxValue,
         _ => false
     };
 
@@ -29,8 +29,8 @@ public sealed partial class CoopWorld
             SpawnEnemy(GroundEnemy, player);
         if ((pressed & CoopInput.SpawnFlyer) != 0)
             SpawnEnemy(Actors[FirstFlyer].Respawn == int.MaxValue ? FirstFlyer : FirstFlyer + 1, player);
-        if ((pressed & CoopInput.SpawnFlying3) != 0)
-            SpawnEnemy(Flying3, player);
+        if ((pressed & CoopInput.SpawnFlying5) != 0)
+            SpawnEnemy(Flying5, player);
     }
 
     private void SpawnEnemy(int id, int player)
@@ -47,12 +47,33 @@ public sealed partial class CoopWorld
             int x = location.X * Scale, y = location.Y * Scale;
             if (BlocksActor(y, x, y, false, height, width) || SpawnOccupied(x, y, width, height))
                 continue;
-            Actors[id] = new Actor { X = x, Y = y, Facing = 1, PatrolX = x, PatrolY = y,
-                Ammo = id == GroundEnemy ? Tuning.StartingArrows : 0, Shield = id == Flying3 ? 2 : 0 };
-            ClearArrowHitHistory(id);
-            Stats.Spawned++;
+            PlaceEnemy(id, location);
             return;
         }
+    }
+
+    private void SpawnLevelEnemies()
+    {
+        int flyer = FirstFlyer;
+        foreach (var spawn in Arena.Enemies)
+        {
+            int id = spawn.Kind switch
+            {
+                ArenaPieceKind.Archer => GroundEnemy,
+                ArenaPieceKind.Flyer => flyer++,
+                _ => Flying5
+            };
+            PlaceEnemy(id, new ArenaPoint(spawn.Bounds.X, spawn.Bounds.Y));
+        }
+    }
+
+    private void PlaceEnemy(int id, ArenaPoint location)
+    {
+        int x = location.X * Scale, y = location.Y * Scale;
+        Actors[id] = new Actor { X = x, Y = y, Facing = 1, PatrolX = x, PatrolY = y,
+            Ammo = id == GroundEnemy ? Tuning.StartingArrows : 0, Health = id == Flying5 ? Tuning.Flying5Health : 1 };
+        ClearArrowHitHistory(id);
+        Stats.Spawned++;
     }
 
     private bool SpawnOccupied(int x, int y, int width, int height)

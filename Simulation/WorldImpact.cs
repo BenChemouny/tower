@@ -1,6 +1,6 @@
 namespace Tower;
 
-public enum ImpactKind { Jump, Land, Catch, Tink, Shield, Defeat, WallJump, BreakableShatter }
+public enum ImpactKind { Jump, Land, Catch, Tink, Shield, Defeat, WallJump, BreakableShatter, EnemyHurt }
 
 // Fixed-point contact coordinates and optional actor poses for presentation.
 // This report is regenerated every tick and is deliberately excluded from snapshots.

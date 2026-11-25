@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Tower;
 
-public enum ArenaPieceKind { Solid, OneWay, Falling, Breakable, MovingX, MovingY, JumpPad, Wings, Player1, Player2 }
+public enum ArenaPieceKind { Solid, OneWay, Falling, Breakable, MovingX, MovingY, JumpPad, Wings, Player1, Player2, Archer, Flyer, Flying5 }
 
 public readonly struct ArenaPiece
 {
@@ -17,10 +17,22 @@ public readonly struct ArenaPiece
 
 public sealed class ArenaDefinition
 {
+    public bool PvP { get; }
     public const int DynamicCapacity = 16;
     private readonly ArenaPiece[] pieces, dynamic;
     private readonly ArenaRect[] solids, oneWays, jumpPads, wings;
     private readonly ArenaPoint[] spawns;
+    private readonly ArenaPiece[] enemies;
+    public ReadOnlySpan<ArenaPiece> Enemies => enemies;
+    public static bool IsEnemySpawn(ArenaPieceKind kind) =>
+        kind is ArenaPieceKind.Archer or ArenaPieceKind.Flyer or ArenaPieceKind.Flying5;
+    public static (int Width, int Height) EnemySpawnSize(ArenaPieceKind kind) => kind switch
+    {
+        ArenaPieceKind.Archer => (9, 18),
+        ArenaPieceKind.Flyer => (12, 10),
+        _ => (36, 30)
+    };
+
 
     public ReadOnlySpan<ArenaPiece> Pieces => pieces;
     public ReadOnlySpan<ArenaPiece> Dynamic => dynamic;
@@ -30,8 +42,9 @@ public sealed class ArenaDefinition
     public ReadOnlySpan<ArenaRect> Wings => wings;
     public ArenaPoint Spawn(int player) => spawns[player];
 
-    public ArenaDefinition(IEnumerable<ArenaPiece> source)
+    public ArenaDefinition(IEnumerable<ArenaPiece> source, bool pvp = false)
     {
+        PvP = pvp;
         var all = new List<ArenaPiece>(source);
         if (all.Count > 1024)
             throw new ArgumentException("An arena can contain at most 1024 pieces.");
@@ -40,6 +53,8 @@ public sealed class ArenaDefinition
         var pads = new List<ArenaRect>();
         var pickups = new List<ArenaRect>();
         var moving = new List<ArenaPiece>();
+        var enemySpawns = new List<ArenaPiece>();
+        var enemyCounts = new int[3];
         spawns = new ArenaPoint[2];
         var assigned = new bool[2];
         foreach (var piece in all)
@@ -69,6 +84,16 @@ public sealed class ArenaDefinition
                     assigned[slot] = true;
                     spawns[slot] = new ArenaPoint(r.X, r.Y);
                     break;
+                case ArenaPieceKind.Archer:
+                case ArenaPieceKind.Flyer:
+                case ArenaPieceKind.Flying5:
+                    if (PvP || r.Width != 1 || r.Height != 1)
+                        throw new ArgumentException("Enemy spawn markers are single points in PvE levels.");
+                    int count = ++enemyCounts[(int)piece.Kind - (int)ArenaPieceKind.Archer];
+                    if (count > (piece.Kind == ArenaPieceKind.Flyer ? 2 : 1))
+                        throw new ArgumentException("Use at most one Archer, two Flyers, and one Flying5.");
+                    enemySpawns.Add(piece);
+                    break;
                 default: moving.Add(piece); break;
             }
         }
@@ -87,6 +112,16 @@ public sealed class ArenaDefinition
             foreach (var piece in moving)
                 CheckSpawn(point, piece.Bounds);
         }
+        foreach (var enemy in enemySpawns)
+        {
+            var point = new ArenaPoint(enemy.Bounds.X, enemy.Bounds.Y);
+            var (width, height) = EnemySpawnSize(enemy.Kind);
+            foreach (var r in solid)
+                CheckSpawn(point, r, width, height);
+            foreach (var piece in moving)
+                CheckSpawn(point, piece.Bounds, width, height);
+        }
+        enemies = enemySpawns.ToArray();
         pieces = all.ToArray();
         solids = solid.ToArray();
         oneWays = oneWay.ToArray();
@@ -95,11 +130,12 @@ public sealed class ArenaDefinition
         dynamic = moving.ToArray();
     }
 
-    private static void CheckSpawn(ArenaPoint p, ArenaRect r)
+    private static void CheckSpawn(ArenaPoint p, ArenaRect r, int width = 8, int height = 18)
     {
         for (int wrap = -CoopWorld.Width; wrap <= CoopWorld.Width; wrap += CoopWorld.Width)
-            if (p.X + wrap + 4 > r.Left && p.X + wrap - 4 < r.Right && p.Y > r.Top && p.Y - 18 < r.Bottom)
-                throw new ArgumentException("Player spawn markers must have room above their feet.");
+            if (2 * (p.X + wrap - r.Left) + width > 0 && 2 * (p.X + wrap - r.Right) - width < 0 &&
+                p.Y > r.Top && p.Y - height < r.Bottom)
+                throw new ArgumentException("Spawn markers must have room above their feet.");
     }
 
     public static ArenaDefinition Default { get; } = new ArenaDefinition(new ArenaPiece[]

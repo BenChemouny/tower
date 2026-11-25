@@ -56,7 +56,7 @@ internal sealed partial class TowerUi
     private string[] replays = Array.Empty<string>();
     private int replayIndex;
     private string replayListError, replayOpenError;
-    private readonly Button spawnToggle, spawnArcher, spawnFlyer, spawnFlying3;
+    private readonly Button spawnToggle, spawnArcher, spawnFlyer, spawnFlying5;
     private bool showDiagnostics, showSpawn;
     private bool showPractice = true;
     private CoopWorld lastPracticeWorld;
@@ -267,7 +267,7 @@ internal sealed partial class TowerUi
         OverlayTitle(Label(spawn, "SPAWN", 410, 74, Mint));
         spawnArcher = Action(spawn, "ARCHER", 410, 99, 202, () => flow.Session.RequestSpawn(CoopInput.SpawnArcher), height: 29);
         spawnFlyer = Action(spawn, "FLYER", 410, 134, 202, () => flow.Session.RequestSpawn(CoopInput.SpawnFlyer), height: 29);
-        spawnFlying3 = Action(spawn, "FLYING3", 410, 169, 202, () => flow.Session.RequestSpawn(CoopInput.SpawnFlying3), height: 29);
+        spawnFlying5 = Action(spawn, "FLYING5", 410, 169, 202, () => flow.Session.RequestSpawn(CoopInput.SpawnFlying5), height: 29);
         spawnToggle = Action(canvas, "s", 542, 10, 38, ToggleSpawn, height: 32);
         diagnosticsToggle = Action(canvas, "i", 586, 10, 38, ToggleDiagnostics, height: 32);
         Refresh(flow);
@@ -359,7 +359,7 @@ internal sealed partial class TowerUi
         {
             spawnArcher.IsEnabled = flow.Session.CanSpawn(CoopInput.SpawnArcher);
             spawnFlyer.IsEnabled = flow.Session.CanSpawn(CoopInput.SpawnFlyer);
-            spawnFlying3.IsEnabled = flow.Session.CanSpawn(CoopInput.SpawnFlying3);
+            spawnFlying5.IsEnabled = flow.Session.CanSpawn(CoopInput.SpawnFlying5);
         }
         diagnostics.Visible = normal && showDiagnostics;
         practice.Visible = normal && flow.Session.InPlayground && showPractice && !showDiagnostics;
@@ -521,7 +521,7 @@ internal sealed partial class TowerUi
             .Replace(", ", "\n")
             .Replace("SpawnArcher", "+Archer")
             .Replace("SpawnFlyer", "+Flyer")
-            .Replace("SpawnFlying3", "+Flying3");
+            .Replace("SpawnFlying5", "+Flying5");
     }
 
     private static string DisplayLabel(ArenaDisplay display) => display switch

@@ -8,13 +8,17 @@ using System.Text.Json.Serialization;
 
 namespace Tower;
 
-internal sealed record LevelFile(string World, string Name, ArenaDefinition Arena, string Problem = null)
+internal sealed record LevelFile(string World, string Name, ArenaDefinition Arena, string Problem = null, bool InvalidPvP = false)
 {
-    public string Label => $"{World} / {Name}";
+    public bool PvP => Arena?.PvP ?? InvalidPvP;
+    public string Mode => PvP ? "pvp" : "pve";
+    public string Group => $"{Mode.ToUpperInvariant()} / {World}";
+    public string Label => $"{Group} / {Name}";
 }
 
 internal static class LevelFiles
 {
+    private sealed record Layout(bool PvP, Piece[] Pieces);
     private sealed record Piece(ArenaPieceKind Kind, int X, int Y, int Width, int Height, int Travel = 0);
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -36,15 +40,18 @@ internal static class LevelFiles
             var bounds = piece.Bounds;
             data[i] = new Piece(piece.Kind, bounds.X, bounds.Y, bounds.Width, bounds.Height, piece.Travel);
         }
-        return JsonSerializer.Serialize(data, Json);
+        return arena.PvP ? JsonSerializer.Serialize(new Layout(true, data), Json) : JsonSerializer.Serialize(data, Json);
     }
 
-    public static ArenaDefinition Decode(string text)
+    public static ArenaDefinition Decode(string text, bool? pvp = null)
     {
-        var pieces = JsonSerializer.Deserialize<Piece[]>(text, Json);
+        var layout = text.AsSpan().TrimStart().StartsWith("{", StringComparison.Ordinal)
+            ? JsonSerializer.Deserialize<Layout>(text, Json)
+            : new Layout(false, JsonSerializer.Deserialize<Piece[]>(text, Json));
+        var pieces = layout?.Pieces;
         if (pieces == null || pieces.Any(p => p == null))
             throw new InvalidDataException("The level needs a list of pieces.");
-        return new ArenaDefinition(pieces.Select(p => new ArenaPiece(p.Kind, p.X, p.Y, p.Width, p.Height, p.Travel)));
+        return new ArenaDefinition(pieces.Select(p => new ArenaPiece(p.Kind, p.X, p.Y, p.Width, p.Height, p.Travel)), pvp ?? layout.PvP);
     }
 
     public static byte[] Fingerprint(ArenaDefinition arena) =>
@@ -57,11 +64,18 @@ internal static class LevelFiles
         ReadRoot(userRoot ?? UserRoot, files);
         if (files.Count == 0)
             files.Add("world1/world1-1", new LevelFile("world1", "world1-1", ArenaDefinition.Default));
-        return files.Values.OrderBy(f => int.Parse(f.World.AsSpan(5)))
+        return files.Values.OrderBy(f => f.PvP).ThenBy(f => int.Parse(f.World.AsSpan(5)))
             .ThenBy(f => int.Parse(f.Name.AsSpan(f.World.Length + 1))).ToArray();
     }
 
     private static void ReadRoot(string root, Dictionary<string, LevelFile> files)
+    {
+        ReadMode(root, files, pvp: false);
+        ReadMode(Path.Combine(root, "pve"), files, pvp: false);
+        ReadMode(Path.Combine(root, "pvp"), files, pvp: true);
+    }
+
+    private static void ReadMode(string root, Dictionary<string, LevelFile> files, bool pvp)
     {
         if (!Directory.Exists(root))
             return;
@@ -75,14 +89,15 @@ internal static class LevelFiles
                 string name = Path.GetFileNameWithoutExtension(path);
                 if (!IsLevelName(world, name))
                     continue;
+                string key = $"{(pvp ? "pvp" : "pve")}/{world}/{name}";
                 try
                 {
-                    files[$"{world}/{name}"] = new LevelFile(world, name, Decode(File.ReadAllText(path)));
+                    files[key] = new LevelFile(world, name, Decode(File.ReadAllText(path), pvp));
                 }
                 catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or
                                                 JsonException or ArgumentException or InvalidDataException)
                 {
-                    files[$"{world}/{name}"] = new LevelFile(world, name, null, failure.Message);
+                    files[key] = new LevelFile(world, name, null, failure.Message, pvp);
                 }
             }
         }
@@ -92,7 +107,7 @@ internal static class LevelFiles
     {
         if (!IsWorldName(file.World) || !IsLevelName(file.World, file.Name))
             throw new ArgumentException("Use worldN/worldN-N for level names.");
-        string folder = Path.Combine(userRoot ?? UserRoot, file.World);
+        string folder = Path.Combine(userRoot ?? UserRoot, file.Mode, file.World);
         Directory.CreateDirectory(folder);
         string path = Path.Combine(folder, file.Name + ".json");
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

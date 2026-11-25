@@ -17,13 +17,23 @@ internal sealed class LevelEditor(LevelFile file)
         int x = Math.Min(start.X, end.X), y = Math.Min(start.Y, end.Y);
         int width = Math.Abs(start.X - end.X) + CoopWorld.TileSize;
         int height = Math.Abs(start.Y - end.Y) + CoopWorld.TileSize;
+        if (ArenaDefinition.IsEnemySpawn(kind))
+        {
+            if (File.PvP)
+                return;
+            x = start.X;
+            y = start.Y;
+        }
         switch (kind)
         {
             case ArenaPieceKind.OneWay: height = CoopWorld.TileSize; break;
             case ArenaPieceKind.JumpPad: width = 20; height = 3; y -= height; break;
             case ArenaPieceKind.Wings: width = 15; height = 14; break;
             case ArenaPieceKind.Player1:
-            case ArenaPieceKind.Player2: x += 5; width = height = 1; break;
+            case ArenaPieceKind.Player2:
+            case ArenaPieceKind.Archer:
+            case ArenaPieceKind.Flyer:
+            case ArenaPieceKind.Flying5: x += 5; width = height = 1; break;
         }
 
         bool horizontal = kind == ArenaPieceKind.MovingX;
@@ -45,8 +55,10 @@ internal sealed class LevelEditor(LevelFile file)
         {
             var p = pieces[i];
             var r = p.Bounds;
-            bool marker = p.Kind is ArenaPieceKind.Player1 or ArenaPieceKind.Player2;
-            if (marker ? Math.Abs(point.X - r.X) > 5 || point.Y < r.Y - 18 || point.Y > r.Y + 3
+            bool enemy = ArenaDefinition.IsEnemySpawn(p.Kind);
+            bool marker = p.Kind is ArenaPieceKind.Player1 or ArenaPieceKind.Player2 || enemy;
+            var (width, height) = enemy ? ArenaDefinition.EnemySpawnSize(p.Kind) : (10, 18);
+            if (marker ? Math.Abs(point.X - r.X) > width / 2 || point.Y < r.Y - height || point.Y > r.Y + 3
                 : point.X < r.Left || point.X >= r.Right || point.Y < r.Top || point.Y >= r.Bottom)
                 continue;
             Remember();
@@ -66,7 +78,7 @@ internal sealed class LevelEditor(LevelFile file)
         Dirty = true;
     }
 
-    public ArenaDefinition Validate() => new(pieces);
+    public ArenaDefinition Validate() => new(pieces, File.PvP);
 
     public string Save()
     {

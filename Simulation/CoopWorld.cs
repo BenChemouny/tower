@@ -6,7 +6,7 @@ namespace Tower;
 [Flags]
 public enum CoopInput : ushort
 {
-    Left = 1, Right = 2, Up = 4, Down = 8, Jump = 16, Shoot = 32, Dodge = 64, ShootAlt = 128, DodgeAlt = 256, SpawnArcher = 512, SpawnFlyer = 1024, SpawnFlying3 = 2048
+    Left = 1, Right = 2, Up = 4, Down = 8, Jump = 16, Shoot = 32, Dodge = 64, ShootAlt = 128, DodgeAlt = 256, SpawnArcher = 512, SpawnFlyer = 1024, SpawnFlying5 = 2048
 }
 
 // Gameplay state is integer-only. Fields in the snapshot structs are 32-bit words.
@@ -23,15 +23,15 @@ public sealed partial class CoopWorld
     private int CrouchHeight => Tuning.ActorCrouchHeightPixels;
     // Keep the half pixel when the configured body width is odd.
     private int HalfActor => ActorWidth * Scale / 2;
-    public const int GroundEnemy = 2, FirstFlyer = 3, Flying3 = 5, ActorCount = 6;
+    public const int GroundEnemy = 2, FirstFlyer = 3, Flying5 = 5, ActorCount = 6;
     private const int FlyerWidth = 12;
     private const int DynamicTileCount = ArenaDefinition.DynamicCapacity;
     public ArenaDefinition Arena { get; }
     private readonly int[] previousSpawnInputs = new int[2];
     public static bool IsFlyer(int id) => id >= FirstFlyer;
     public int BodyHeight(int id, Actor actor) =>
-        id == Flying3 ? 30 : IsFlyer(id) ? 10 : actor.Duck != 0 ? CrouchHeight : ActorHeight;
-    public int BodyWidth(int id) => id == Flying3 ? 3 * FlyerWidth : IsFlyer(id) ? FlyerWidth : ActorWidth;
+        id == Flying5 ? 30 : IsFlyer(id) ? 10 : actor.Duck != 0 ? CrouchHeight : ActorHeight;
+    public int BodyWidth(int id) => id == Flying5 ? 3 * FlyerWidth : IsFlyer(id) ? FlyerWidth : ActorWidth;
     public int ArrowOriginHeight(int id, Actor actor) => BodyHeight(id, actor) / 2;
     public const int ArrowCapacity = 80;
     public struct Actor
@@ -39,6 +39,7 @@ public sealed partial class CoopWorld
         public int X, Y, Vx, Vy, Previous, Facing, AimX, AimY, Aiming;
         public int Ammo, Shield, Dash, Cooldown, JumpHold, Coyote, JumpBuffer, Respawn, CatchStop;
         public int DashStarted, Slide, Boost, JumpSpeed, LastPad, Wings, WingUsed;
+        public int Health, StaggerUntil;
         public int CatchVx, CatchVy, MiracleTick, Ledge, Duck, Pressed, WallForce, PatrolX, PatrolY, ProtectedUntil;
     }
     public struct Arrow
@@ -102,6 +103,7 @@ public sealed partial class CoopWorld
             else
                 ResetTile(index);
         }
+        SpawnLevelEnemies();
     }
 
     private void Spawn(int id)
@@ -161,6 +163,8 @@ public sealed partial class CoopWorld
         if (!Ready(id))
             return;
         ref Actor a = ref Actors[id];
+        if (Tick < a.StaggerUntil)
+            return;
         int x = a.PatrolX + (42 * Noise(102, (uint)(id + 1), seed) / IntegerValueNoise.Scale - 21) * Scale;
         int y = a.PatrolY + (10 * Noise(73, (uint)(id + 1), seed ^ 0x431CB983) / IntegerValueNoise.Scale - 5) * Scale;
         // The patrol lies in an open corridor above the platforms.
