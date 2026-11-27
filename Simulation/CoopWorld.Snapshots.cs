@@ -7,8 +7,9 @@ namespace Tower;
 public sealed partial class CoopWorld
 {
     public static readonly int StateSize = 4 + Marshal.SizeOf<Counters>() + Marshal.SizeOf<Actor>() * ActorCount
-        + Marshal.SizeOf<Arrow>() * ArrowCapacity + Marshal.SizeOf<Tile>() * DynamicTileCount + sizeof(int) * (2 * PlayerCapacity + FeatherWords);
-    private const int StateVersion = 21;
+        + Marshal.SizeOf<Arrow>() * ArrowCapacity + Marshal.SizeOf<Bullet>() * BulletCapacity
+        + Marshal.SizeOf<Tile>() * DynamicTileCount + sizeof(int) * (2 * PlayerCapacity + FeatherWords);
+    private const int StateVersion = 25;
 
     public byte[] InitialSnapshot()
     {
@@ -24,6 +25,7 @@ public sealed partial class CoopWorld
         Write(counters, ref destination);
         Write(Actors, ref destination);
         Write(Arrows, ref destination);
+        Write(Bullets, ref destination);
         Write(Tiles, ref destination);
         Write(previousSpawnInputs, ref destination);
         Write(introInputs, ref destination);
@@ -38,6 +40,7 @@ public sealed partial class CoopWorld
         Read(counters, ref source);
         Read(Actors, ref source);
         Read(Arrows, ref source);
+        Read(Bullets, ref source);
         Read(Tiles, ref source);
         Read(previousSpawnInputs, ref source);
         Read(introInputs, ref source);

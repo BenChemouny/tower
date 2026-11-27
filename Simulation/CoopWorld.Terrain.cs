@@ -4,6 +4,8 @@ namespace Tower;
 
 public sealed partial class CoopWorld
 {
+    public enum CrusherPhase { Idle, Warning, Slamming, Holding, Returning, Resetting }
+
     private void TouchFallingPlatform(int id, Actor actor, int nextY)
     {
         for (int i = 0; i < Arena.Dynamic.Length; i++)
@@ -30,21 +32,19 @@ public sealed partial class CoopWorld
         for (int i = 0; i < Arena.Dynamic.Length; i++)
         {
             var definition = Arena.Dynamic[i];
-            bool horizontal = definition.Kind == ArenaPieceKind.MovingX;
-            if (horizontal || definition.Kind == ArenaPieceKind.MovingY)
-            {
-                int offset = PingPong(ActionTick, definition.Travel);
-                if (definition.Flipped)
-                    offset = definition.Travel - offset;
-                int origin = horizontal ? definition.Bounds.X : definition.Bounds.Y;
-                MovePlatform(i, (origin + offset) * Scale, horizontal);
-            }
+            if (ArenaDefinition.IsMoving(definition.Kind))
+                MovePlatform(i, MovingPlatformDestination(definition), definition.Kind == ArenaPieceKind.MovingX);
         }
 
         for (int i = 0; i < Arena.Dynamic.Length; i++)
         {
             var definition = Arena.Dynamic[i];
             ref Tile tile = ref Tiles[i];
+            if (definition.Kind == ArenaPieceKind.Crusher)
+            {
+                StepCrusher(i, definition);
+                continue;
+            }
             if (definition.Kind != ArenaPieceKind.Falling)
                 continue;
             if (tile.Mode == 1 && --tile.Timer == 0)
@@ -55,7 +55,7 @@ public sealed partial class CoopWorld
             if (tile.Mode != 2)
                 continue;
             tile.Vy = Math.Min(900, tile.Vy + 38);
-            var (travel, hitTile) = FallingTravel(i, tile);
+            var (travel, hitTile) = PlatformTravel(i, tile.Vy, down: true);
             MovePlatform(i, tile.Y + travel, false, falling: true);
             if (hitTile || tile.Y >= Height * Scale)
             {
@@ -70,25 +70,53 @@ public sealed partial class CoopWorld
         }
     }
 
+    (int X, int Y)? IMovementWorld.GroundVelocity(int x, int y, int width)
+    {
+        int halfWidth = width * Scale / 2;
+        for (int i = 0; i < Arena.Dynamic.Length; i++)
+        {
+            var definition = Arena.Dynamic[i];
+            var tile = Tiles[i];
+            if (!ArenaDefinition.IsMoving(definition.Kind) ||
+                !OnPlatformTop(x, y, halfWidth, tile, TileWidth(i) * Scale))
+                continue;
+
+            int destination = MovingPlatformDestination(definition);
+            return definition.Kind == ArenaPieceKind.MovingX
+                ? (destination - tile.X, 0)
+                : (0, destination - tile.Y);
+        }
+        return default;
+    }
+
+    private int MovingPlatformDestination(ArenaPiece definition)
+    {
+        int offset = PingPong(ActionTick, definition.Travel);
+        if (definition.Flipped)
+            offset = definition.Travel - offset;
+        int origin = definition.Kind == ArenaPieceKind.MovingX ? definition.Bounds.X : definition.Bounds.Y;
+        return (origin + offset) * Scale;
+    }
+
     private static int PingPong(int tick, int range)
     {
         int step = tick % (range * 4);
         return Math.Min(step, range * 4 - step) / 2;
     }
 
-    private (int Travel, bool HitTile) FallingTravel(int index, Tile tile)
+    private (int Travel, bool HitTile) PlatformTravel(int index, int travel, bool down)
     {
+        var tile = Tiles[index];
         int left = tile.X;
         int right = left + TileWidth(index) * Scale;
         int bottom = tile.Y + TileHeight(index) * Scale;
-        int travel = tile.Vy;
         bool hitTile = false;
 
         void CheckSurface(int x, int y, int width, int height)
         {
-            if (left >= x + width || right <= x || tile.Y >= y + height)
+            if (left >= x + width || right <= x || (down ? tile.Y >= y + height : bottom <= y))
                 return;
-            int distance = Math.Max(0, y - bottom);
+            int distance = Math.Max(0, down ? y - bottom : tile.Y - y - height);
             if (distance <= travel)
             {
                 travel = distance;
@@ -98,12 +126,113 @@ public sealed partial class CoopWorld
 
         foreach (var surface in Arena.Solids)
             CheckSurface(surface.X * Scale, surface.Y * Scale, surface.Width * Scale, surface.Height * Scale);
-        foreach (var surface in Arena.OneWays)
+        foreach (var surface in Arena.MoonGlass)
             CheckSurface(surface.X * Scale, surface.Y * Scale, surface.Width * Scale, surface.Height * Scale);
+        if (down)
+            foreach (var surface in Arena.OneWays)
+                CheckSurface(surface.X * Scale, surface.Y * Scale, surface.Width * Scale, surface.Height * Scale);
         for (int i = 0; i < Arena.Dynamic.Length; i++)
             if (i != index && Tiles[i].Mode <= 2)
                 CheckSurface(Tiles[i].X, Tiles[i].Y, TileWidth(i) * Scale, TileHeight(i) * Scale);
         return (travel, hitTile);
+    }
+
+    private void StepCrusher(int index, ArenaPiece definition)
+    {
+        ref var tile = ref Tiles[index];
+        int home = definition.Bounds.Y * Scale;
+        var tuning = Tuning.Tiles.Crusher;
+        switch (tile.Crusher)
+        {
+            case CrusherPhase.Idle:
+                if (definition.Trigger != CrusherTrigger.Arrows && CrusherBodyInLane(index))
+                    StartCrusherWarning(index);
+                break;
+            case CrusherPhase.Warning:
+                if (--tile.Timer != 0)
+                    break;
+                tile.Crusher = CrusherPhase.Slamming;
+                goto case CrusherPhase.Slamming;
+            case CrusherPhase.Slamming:
+                int limit = home + definition.Travel * Scale;
+                var (fall, hit) = PlatformTravel(index, Math.Min(SpeedPerTick(tuning.SlamSpeedPixelsPerSecond), limit - tile.Y), down: true);
+                MovePlatform(index, tile.Y + fall, horizontal: false, falling: true);
+                if (hit || tile.Y == limit)
+                {
+                    tile.Crusher = CrusherPhase.Holding;
+                    tile.Timer = tuning.HoldTicks;
+                    Sounds |= hit ? WorldSound.CrusherImpact : WorldSound.CrusherTravelStop;
+                    impacts.Add(new WorldImpact(hit ? ImpactKind.CrusherImpact : ImpactKind.CrusherTravelStop,
+                        tile.X + definition.Bounds.Width * Scale / 2, tile.Y + definition.Bounds.Height * Scale,
+                        0, fall, widthPixels: definition.Bounds.Width));
+                }
+                break;
+            case CrusherPhase.Holding:
+                if (--tile.Timer == 0)
+                    tile.Crusher = CrusherPhase.Returning;
+                break;
+            case CrusherPhase.Returning:
+                var (rise, _) = PlatformTravel(index, Math.Min(SpeedPerTick(tuning.ReturnSpeedPixelsPerSecond), tile.Y - home), down: false);
+                MovePlatform(index, tile.Y - rise, horizontal: false);
+                if (tile.Y == home)
+                {
+                    tile.Crusher = CrusherPhase.Resetting;
+                    tile.Timer = tuning.ResetTicks;
+                }
+                break;
+            case CrusherPhase.Resetting:
+                if (--tile.Timer == 0)
+                    tile.Crusher = CrusherPhase.Idle;
+                break;
+        }
+    }
+
+    public ArenaRect CrusherLane(int index)
+    {
+        var definition = Arena.Dynamic[index];
+        int bottom = TileHeight(index) * Scale + Tiles[index].Y;
+        var (travel, _) = PlatformTravel(index, definition.Travel * Scale, down: true);
+        return new ArenaRect(definition.Bounds.X, bottom / Scale, definition.Bounds.Width, travel / Scale);
+    }
+
+    private bool CrusherBodyInLane(int index)
+    {
+        var lane = CrusherLane(index);
+        if (lane.Height == 0)
+            return false;
+        for (int id = 0; id < Actors.Length; id++)
+        {
+            var actor = Actors[id];
+            if (IsTangible(id) && actor.Y > lane.Top * Scale &&
+                actor.Y - BodyHeight(id, actor) * Scale < lane.Bottom * Scale &&
+                OverlapsTileWidth(actor.X, Tiles[index].X, BodyWidth(id) * Scale / 2, TileWidth(index) * Scale))
+                return true;
+        }
+        return false;
+    }
+
+    private void TriggerCrushersFromArrow(int x, int y)
+    {
+        foreach (int i in Arena.Crushers)
+        {
+            var definition = Arena.Dynamic[i];
+            var bounds = definition.Bounds;
+            if (definition.Trigger != CrusherTrigger.Bodies &&
+                Tiles[i].Crusher == CrusherPhase.Idle && x >= bounds.Left * Scale && x < bounds.Right * Scale &&
+                y >= bounds.Bottom * Scale && y < (bounds.Bottom + definition.Travel) * Scale &&
+                InRect(x, y, CrusherLane(i)))
+                StartCrusherWarning(i);
+        }
+    }
+
+    private void StartCrusherWarning(int index)
+    {
+        ref var tile = ref Tiles[index];
+        tile.Timer = Tuning.Tiles.Crusher.WarningTicks;
+        tile.Crusher = tile.Timer == 0 ? CrusherPhase.Slamming : CrusherPhase.Warning;
+        tile.HitMask = 0;
+        if (tile.Crusher == CrusherPhase.Warning)
+            Sounds |= WorldSound.CrusherWarning;
     }
 
     private void MovePlatform(int index, int destination, bool horizontal, bool falling = false)
@@ -126,8 +255,8 @@ public sealed partial class CoopWorld
                 int tileWidth = TileWidth(index) * Scale;
                 int tileHeight = TileHeight(index) * Scale;
                 int oldBottom = previous.Y + tileHeight;
-                bool riding = !falling && actor.Y <= previous.Y && actor.Y >= previous.Y - Scale &&
-                    actor.Vy >= 0 && OverlapsTileWidth(actor.X, previous.X, halfWidth, tileWidth);
+                bool riding = !falling && actor.Vy >= 0 &&
+                    OnPlatformTop(actor.X, actor.Y, halfWidth, previous, tileWidth);
 
                 if (riding)
                     TryPushActor(id, delta, horizontal, index, height, width);
@@ -170,7 +299,7 @@ public sealed partial class CoopWorld
             int step = Math.Clamp(amount, -Scale, Scale);
             int x = horizontal ? actor.X + step : actor.X;
             int y = horizontal ? actor.Y : actor.Y + step;
-            if (BlocksActor(actor.Y, x, y, false, height, width, sourceTile) || BodyAt(id, x, y))
+            if (MovementWorld.BlocksActor(actor.Y, x, y, false, height, width, sourceTile) || BodyAt(id, x, y))
                 return false;
 
             if (x < 0 || x >= Width * Scale || y < 0 || y >= Height * Scale)
@@ -181,6 +310,9 @@ public sealed partial class CoopWorld
         }
         return true;
     }
+
+    private static bool OnPlatformTop(int x, int y, int halfWidth, Tile tile, int tileWidth) =>
+        y <= tile.Y && y >= tile.Y - Scale && OverlapsTileWidth(x, tile.X, halfWidth, tileWidth);
 
     private static bool OverlapsTileWidth(int x, int tileX, int halfWidth, int tileWidth) =>
         Math.Abs(Difference(tileX + tileWidth / 2, x, Width)) < tileWidth / 2 + halfWidth;

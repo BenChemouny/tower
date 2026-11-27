@@ -308,7 +308,7 @@ internal sealed class CoopLobby : IDisposable
         Session.ConnectUdp(udpSlot, port, remote, SimulatedLatency, ManualUdp, UdpInputDelay, UdpPrediction);
 
     public SteamLobbyStatus ReadSteamLobby() => Match.ReadSteamLobby();
-    public void HostSteamLobby() => Match.HostSteamLobby();
+    public void HostSteamLobby() => Match.HostSteamLobby(Session.SelectedLevel);
     public void InviteThroughSteam() => Match.InviteThroughSteam();
     public void SelectSteamFriend(int direction) => Match.SelectSteamFriend(direction);
     public void InviteSelectedSteamFriend() => Match.InviteSelectedSteamFriend();
@@ -317,6 +317,7 @@ internal sealed class CoopLobby : IDisposable
 
     private void UpdateSteam(HostInput keys)
     {
+        Session.SyncSteamLevel();
         if (!Match.SteamOverlayActive)
         {
             if (keys.Pressed(Keys.F1))
