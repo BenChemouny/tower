@@ -10,61 +10,95 @@ internal static class GameplayConfiguration
     public static GameplayTuning Current { get; } = Load();
     public static string Fingerprint { get; } =
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(Current)));
+    internal static readonly byte[] FingerprintBytes = Convert.FromHexString(Fingerprint);
 
     private static GameplayTuning Load()
     {
-        const string name = "gameplay.json";
-        string path = File.Exists(name) ? name : Path.Combine(AppContext.BaseDirectory, name);
-        var settings = JsonSerializer.Deserialize<GameplayTuning>(File.ReadAllText(path),
-            new JsonSerializerOptions { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow });
-        if (settings == null || settings.ActorWidthPixels is < 3 or > 20 ||
-            settings.ActorHeightPixels is < 3 or > 32 || settings.ActorCrouchHeightPixels < 3 ||
-            settings.ActorCrouchHeightPixels > settings.ActorHeightPixels ||
-            settings.ArrowPickupPaddingPixels is < 0 or > 8 || settings.ArrowDamageInsetPixels is < 0 or > 4 ||
-            2 * settings.ArrowDamageInsetPixels >= Math.Min(settings.ActorWidthPixels, settings.ActorCrouchHeightPixels) ||
-            settings.ArrowLaunchSpeed is < 60 or > 420 || settings.ArrowLethalSpeed < 15 ||
-            settings.ArrowLethalSpeed >= settings.ArrowLaunchSpeed ||
-            settings.ArrowLengthPixels is < 1 or > 24 || settings.ArrowThicknessPixels is < 1 or > 12 ||
-            settings.ArrowBurstTicks is < 1 or > 60 || settings.ArrowGravity is < 60 or > 900 ||
-            settings.ArrowTerminalSpeed is < 60 or > 420 || settings.ShooterGraceTicks is < 1 or > 60 ||
-            settings.ArrowSeekingRange is < 1 or > 120 || settings.DeflectedFallDistance is < 1 or > 120 ||
-            settings.ArrowInventoryCapacity is < 1 or > 12 || settings.StartingArrows < 0 ||
-            settings.StartingArrows > settings.ArrowInventoryCapacity ||
-            settings.ArrowLaunchAssistRange is < 0 or > 60 || settings.ArrowLaunchAssistTurn is < 0 or > 256 ||
-            settings.ArrowSeekTurn is < 0 or > 64 || settings.ArrowTinkRadiusPixels is < 1 or > 8 ||
-            settings.ArrowTinkBounceSpeed is < 15 or > 240 || settings.ArrowShieldBounceSpeed is < 15 or > 240 ||
-            settings.ArrowShieldHopSpeed is < 1 or > 240 || settings.ArrowTinkHopSpeed is < 1 or > 240 ||
-            settings.ArrowTerrainSkimPercent is < 0 or > 50 ||
-            settings.ArrowBounceHorizontalDragPercent is < 0 or > 100 ||
-            settings.ArrowDeflectionGraceTicks is < 1 or > 60 ||
-            settings.ArrowDeflectionLethalFallSpeed < 1 || settings.ArrowDeflectionLethalFallSpeed > settings.ArrowTerminalSpeed ||
-            settings.ShieldProtectionTicks is < 0 or > 60 ||
-            settings.ShieldRecoilPercent is < 0 or > 100 || settings.ShieldRecoilLiftSpeed is < 0 or > 240 ||
-            settings.ArcherDefeatTicks is < 0 or > 60 || settings.ArcherDefeatTravelPixels is < 0 or > 32 ||
-            settings.FlyerDefeatFallPixels is < 0 or > 32 || settings.Flying5DefeatFallPixels is < 0 or > 32 ||
-            settings.FlyerDefeatTicks is < 0 or > 60 || settings.FlyerDefeatTravelPixels is < 0 or > 32 ||
-            settings.Flying5Health is < 1 or > 9 || settings.Flying5StaggerTicks is < 0 or > 60 ||
-            settings.Flying5DefeatTicks is < 0 or > 60 || settings.Flying5DefeatTravelPixels is < 0 or > 32 ||
-            settings.CatchStopTicks is < 1 or > 30 ||
-            settings.JumpBufferTicks is < 1 or > 60 || settings.CoyoteTicks is < 1 or > 60 ||
-            settings.DodgeCoyoteTicks < settings.CoyoteTicks || settings.DodgeCoyoteTicks > 60 ||
-            settings.DodgeTicks is < 2 or > 60 || settings.DodgeHoldTicks is < 0 or > 30 ||
-            settings.DodgeCooldownTicks is < 1 or > 120 || settings.HitGraceTicks is < 1 or > 12 ||
-            settings.JumpHoldTicks is < 1 or > 60 || settings.WingJumpHoldTicks is < 1 or > 60 ||
-            settings.GroundRunAcceleration is < 1 or > 256 || settings.AirRunAcceleration is < 1 or > 256 ||
-            settings.GroundRunBraking is < 1 or > 256 || settings.AirRunBraking is < 1 or > 256 ||
-            settings.JumpGravity is < 1 or > 256 || settings.HeldJumpGravity < 0 ||
-            settings.HeldJumpGravity > settings.JumpGravity || settings.FallSpeed is < 1 or > 2048 ||
-            settings.FastFallSpeed < settings.FallSpeed || settings.FastFallSpeed > 2048 ||
-            settings.DodgeSpeedRetentionPercent is < 70 or > 100 ||
-            settings.JumpSpeed is < 1 or > 2048 || settings.PadJumpSpeed is < 1 or > 2048 ||
-            settings.WingJumpSpeed is < 1 or > 2048 || settings.WallJumpSpeed is < 1 or > 2048 ||
-            settings.DodgeSpeed is < 1 or > 2048 || settings.SlideSpeed is < 1 or > 2048 ||
-            settings.BoostTicks is < 1 or > 120 || settings.GroundBoostDrag is < 1 or > 256 ||
-            settings.AirBoostDrag is < 1 or > 256 || settings.MiracleBoostPercent is < 0 or > 100 ||
-            settings.WallForceTicks is < 1 or > 60 || settings.TapBoostPercent is < 100 or > 150 ||
-            settings.SlideTapBoostPercent < settings.TapBoostPercent || settings.SlideTapBoostPercent > 160)
-            throw new InvalidDataException("Missing or out-of-range value in gameplay.json.");
-        return settings;
+        var player = ConfigFile.Read<PlayerTuning>("player.json");
+        var arrows = ConfigFile.Read<ArrowTuning>("arrows.json");
+
+        if (player.ActorWidthPixels is < 3 or > 20 ||
+            player.ActorHeightPixels is < 3 or > 32 || player.ActorCrouchHeightPixels < 3 ||
+            player.ActorCrouchHeightPixels > player.ActorHeightPixels ||
+            player.ArrowInventoryCapacity is < 1 or > 12 || player.StartingArrows < 0 ||
+            player.StartingArrows > player.ArrowInventoryCapacity ||
+            player.ShieldProtectionTicks is < 0 or > 60 ||
+            player.ShieldRecoilPercent is < 0 or > 100 || player.ShieldRecoilLiftSpeed is < 0 or > 240 ||
+            player.CatchStopTicks is < 1 or > 30 ||
+            player.JumpBufferTicks is < 1 or > 60 || player.CoyoteTicks is < 1 or > 60 ||
+            player.DodgeCoyoteTicks < player.CoyoteTicks || player.DodgeCoyoteTicks > 60 ||
+            player.DodgeTicks is < 2 or > 60 || player.DodgeHoldTicks is < 0 or > 30 ||
+            player.DodgeCooldownTicks is < 1 or > 120 || player.HitGraceTicks is < 1 or > 12 ||
+            player.JumpHoldTicks is < 1 or > 60 || player.WingJumpHoldTicks is < 1 or > 60 ||
+            player.GroundRunAcceleration is < 1 or > 256 || player.AirRunAcceleration is < 1 or > 256 ||
+            player.GroundRunBraking is < 1 or > 256 || player.AirRunBraking is < 1 or > 256 ||
+            player.JumpGravity is < 1 or > 256 || player.HeldJumpGravity < 0 ||
+            player.HeldJumpGravity > player.JumpGravity || player.FallSpeed is < 1 or > 2048 ||
+            player.FastFallSpeed < player.FallSpeed || player.FastFallSpeed > 2048 ||
+            player.DodgeSpeedRetentionPercent is < 70 or > 100 ||
+            player.JumpSpeed is < 1 or > 2048 ||
+            player.WingJumpSpeed is < 1 or > 2048 || player.WallJumpSpeed is < 1 or > 2048 ||
+            player.DodgeSpeed is < 1 or > 2048 || player.SlideSpeed is < 1 or > 2048 ||
+            player.BoostTicks is < 1 or > 120 || player.GroundBoostDrag is < 1 or > 256 ||
+            player.AirBoostDrag is < 1 or > 256 || player.MiracleBoostPercent is < 0 or > 100 ||
+            player.WallForceTicks is < 1 or > 60 || player.TapBoostPercent is < 100 or > 150 ||
+            player.SlideTapBoostPercent < player.TapBoostPercent || player.SlideTapBoostPercent > 160)
+            throw new InvalidDataException("Missing or out-of-range value in player.json.");
+        if (arrows.ArrowPickupPaddingPixels is < 0 or > 8 || arrows.ArrowDamageInsetPixels is < 0 or > 4 ||
+            2 * arrows.ArrowDamageInsetPixels >= Math.Min(player.ActorWidthPixels, player.ActorCrouchHeightPixels) ||
+            arrows.ArrowLaunchSpeed is < 60 or > 420 || arrows.ArrowLethalSpeed < 15 ||
+            arrows.ArrowLethalSpeed >= arrows.ArrowLaunchSpeed ||
+            arrows.ArrowLengthPixels is < 1 or > 24 || arrows.ArrowThicknessPixels is < 1 or > 12 ||
+            arrows.ArrowBurstTicks is < 1 or > 60 || arrows.ArrowGravity is < 60 or > 900 ||
+            arrows.ArrowTerminalSpeed is < 60 or > 420 || arrows.ShooterGraceTicks is < 1 or > 60 ||
+            arrows.ArrowSeekingRange is < 1 or > 120 || arrows.DeflectedFallDistance is < 1 or > 120 ||
+            arrows.ArrowLaunchAssistRange is < 0 or > 60 || arrows.ArrowLaunchAssistTurn is < 0 or > 256 ||
+            arrows.ArrowSeekTurn is < 0 or > 64 || arrows.ArrowTinkRadiusPixels is < 1 or > 8 ||
+            arrows.ArrowTinkBounceSpeed is < 15 or > 240 || arrows.ArrowShieldBounceSpeed is < 15 or > 240 ||
+            arrows.ArrowShieldHopSpeed is < 1 or > 240 || arrows.ArrowTinkHopSpeed is < 1 or > 240 ||
+            arrows.ArrowTerrainSkimPercent is < 0 or > 50 ||
+            arrows.ArrowBounceHorizontalDragPercent is < 0 or > 100 ||
+            arrows.ArrowDeflectionGraceTicks is < 1 or > 60 ||
+            arrows.ArrowDeflectionLethalFallSpeed < 1 || arrows.ArrowDeflectionLethalFallSpeed > arrows.ArrowTerminalSpeed)
+            throw new InvalidDataException("Missing or out-of-range value in arrows.json. Check the arrow zones against player.json.");
+
+        return new GameplayTuning { Player = player, Arrows = arrows, Enemies = LoadEnemies(), Tiles = LoadTiles() };
+    }
+
+    private static TileTuning LoadTiles()
+    {
+        var tiles = ConfigFile.Read<TileTuning>("tiles.json");
+        if (tiles.PadJumpSpeed is < 1 or > 2048 || tiles.Crusher is not { } crusher ||
+            crusher.WarningTicks is < 0 or > 600 || crusher.HoldTicks is < 1 or > 600 ||
+            crusher.ResetTicks is < 1 or > 600 || crusher.SlamSpeedPixelsPerSecond is < 1 or > 720 ||
+            crusher.ReturnSpeedPixelsPerSecond is < 1 or > 720)
+            throw new InvalidDataException("Missing or out-of-range value in tiles.json.");
+        return tiles;
+    }
+
+    private static EnemyTuning LoadEnemies()
+    {
+        var enemies = ConfigFile.Read<EnemyTuning>("enemies.json");
+        static bool ValidPatrol(FlightTuning patrol) => patrol != null &&
+            patrol.MovementSpeedPixelsPerSecond is >= 0 and <= 240 &&
+            patrol.HorizontalPatrolPeriodTicks is >= 1 and <= 3600 &&
+            patrol.VerticalPatrolPeriodTicks is >= 1 and <= 3600 &&
+            patrol.DefeatTicks is >= 0 and <= 60 &&
+            patrol.DefeatTravelPixels is >= 0 and <= 32 && patrol.DefeatFallPixels is >= 0 and <= 32;
+
+        if (enemies.Archer is not { } archer || enemies.Flyer is not { } flyer ||
+            archer.MovementSpeedPixelsPerSecond is < 0 or > 240 ||
+            archer.ReactionTicks is < 1 or > 600 || archer.ShotIntervalTicks is < 1 or > 3600 ||
+            archer.DefeatTicks is < 0 or > 60 || archer.DefeatTravelPixels is < 0 or > 32 ||
+            !ValidPatrol(flyer) || enemies.Flying5 is not { } boss || !ValidPatrol(boss) ||
+            boss.Health is < 1 or > 9 || boss.StaggerTicks is < 0 or > 60 ||
+            flyer.BulletSpeedPixelsPerSecond is < 1 or > 480 ||
+            flyer.InitialShotDelayTicks is < 1 or > 3600 || flyer.ReactionTicks is < 1 or > 600 ||
+            flyer.ShootingFrameTicks is < 1 or > 60 ||
+            flyer.ShotIntervalTicks is < 1 or > 3600 || flyer.ShotIntervalVariationTicks is < 0 or > 3600 ||
+            flyer.ShotIntervalTicks - flyer.ShotIntervalVariationTicks <= CoopWorld.FlyerShotFrames * flyer.ShootingFrameTicks ||
+            flyer.ShotIntervalTicks + flyer.ShotIntervalVariationTicks > 3600 || flyer.ShootingRangePixels is < 1 or > 200)
+            throw new InvalidDataException("Out-of-range enemy settings in enemies.json.");
+        return enemies;
     }
 }

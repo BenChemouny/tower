@@ -134,7 +134,13 @@ internal sealed partial class TowerUi
         Action(replayBrowser, "BACK", 36, 418, 100, () => flow.OpenSubmenu(MainSubmenu.Tools));
 
         Header(steamPanel, "STEAM CO-OP", "Friends-only lobby");
-        steamLevel = Action(steamPanel, "SELECT LEVEL", 382, 68, 222, () => OpenLevelPicker(flow.Session.SelectLevel), height: 30);
+        steamLevel = Action(steamPanel, "SELECT LEVEL", 382, 68, 222, () =>
+        {
+            if (flow.ReadSteamLobby() is { InLobby: true, IsHost: false })
+                flow.Session.SyncSteamLevel(reload: true);
+            else
+                OpenLevelPicker(flow.Session.SelectSteamLevel);
+        }, height: 30);
         host = Action(steamPanel, "CREATE LOBBY", 36, 124, 171, flow.HostSteamLobby);
         joinCode = new TextBox { X = 226, Y = 124, Width = 235, Height = 38 };
         joinCode.Placeholder = "Steam lobby ID";
@@ -379,8 +385,12 @@ internal sealed partial class TowerUi
             host.IsEnabled = join.IsEnabled = joinCode.IsEnabled = canJoin;
             invite.IsEnabled = inviteFriend.IsEnabled = friendPrev.IsEnabled = friendNext.IsEnabled =
                 steam.IsHost && !flow.Session.Connecting;
-            steamLevel.Text = flow.Session.SelectedLevel == null ? "SELECT LEVEL" : $"LEVEL {flow.Session.SelectedLevel.Name}";
-            steamLevel.IsEnabled = !steam.LocalReady && !flow.Session.Connecting;
+            bool followsHost = steam.InLobby && !steam.IsHost;
+            steamLevel.Text = flow.Session.SelectedLevel is { } level
+                ? $"{level.Mode.ToUpperInvariant()} / {level.Name}"
+                : followsHost ? "RECHECK HOST LEVEL" : "SELECT LEVEL";
+            steamLevel.IsEnabled = !steam.Busy && !steam.LocalReady && !flow.Session.Connecting &&
+                (!followsHost || flow.Session.SelectedLevel == null);
             ready.IsEnabled = steam.InLobby && !flow.Session.Connecting && (flow.Session.SelectedLevel != null || steam.LocalReady);
             ready.Text = steam.LocalReady ? "UNREADY" : "READY";
             ButtonTint(ready, steam.LocalReady ? PixelUiTheme.Ready : PixelUiTheme.Primary);
@@ -465,7 +475,7 @@ internal sealed partial class TowerUi
                     lastPracticeEdge = (CoopInput)actor.Pressed;
                 int age = actor.Dash != 0 ? world.ActionTick - actor.DashStarted + 1 : 0;
                 string move = actor.CatchStop > 0 ? "CATCH STOP" : actor.Slide != 0 ? "SLIDE" :
-                    age > world.Tuning.DodgeTicks ? "STALL" : actor.Dash != 0 ? "DODGE" :
+                    age > world.Tuning.Player.DodgeTicks ? "STALL" : actor.Dash != 0 ? "DODGE" :
                     actor.Ledge != 0 ? "LEDGE" : actor.Boost > 0 ? "BOOST" : "FREE";
                 practiceText.Text = $"Tick {world.Tick}\n{move}\nDodge {age} / {actor.Cooldown}\n" +
                     $"VX {actor.Vx}\nVY {actor.Vy}\nCoyote {actor.Coyote}\n" +

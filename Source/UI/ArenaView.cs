@@ -10,8 +10,14 @@ internal enum ArenaDisplay { Sprites, Overlay, Hitboxes }
 internal sealed class ArenaView : IDisposable
 {
     private readonly SpriteBatch batch;
-    private readonly Texture2D pixel, ground, tintedGround, feather, dust, jumpPad, oneWay, breakableCracks;
+    private readonly Texture2D pixel, ground, tintedGround, feather, flyer, bullet, dust, jumpPad, oneWay, breakableCracks;
     private readonly Texture2D[] arrowSprites;
+    private const int FeatherFrameCount = 4, FeatherFrameTicks = 10;
+    private const int FlyerCellSize = 32, FlyerFlightFrames = 6;
+    private const int FlyerShootStart = 7;
+    internal static readonly Color BulletColor = new(255, 128, 147);
+    internal static readonly Color MoonGlassColor = new(139, 173, 245);
+    internal static readonly Color CrusherColor = new(178, 78, 95);
     private static readonly Color Accent = new(98, 224, 198);
     private static readonly Color Peer = new(252, 197, 124);
     private static readonly Color ForecastBody = new(220, 174, 255);
@@ -26,6 +32,8 @@ internal sealed class ArenaView : IDisposable
         ground = LoadArt(device, "ground.png");
         tintedGround = LoadArt(device, "ground_grey.png");
         feather = LoadArt(device, "feather.png");
+        flyer = LoadArt(device, "flyer.png");
+        bullet = LoadArt(device, "bullet.png");
         dust = LoadArt(device, "dust.png");
         jumpPad = LoadArt(device, "jump_pad.png");
         oneWay = MakeOneWaySprite(device);
@@ -59,16 +67,21 @@ internal sealed class ArenaView : IDisposable
             Platform(platform, ground, Color.White);
         foreach (var platform in world.Arena.OneWays)
             DrawOneWay(platform);
+        foreach (var glass in world.Arena.MoonGlass)
+            DrawMoonGlass(glass);
         for (int i = 0; i < world.Arena.JumpPads.Length; i++)
             if (world.HasJumpPad(i))
                 DrawJumpPad(world.Arena.JumpPads[i].Bounds, feedback.JumpPadFrame(i));
+        int featherWidth = feather.Width / FeatherFrameCount;
+        int featherFrame = world.Tick / FeatherFrameTicks % FeatherFrameCount;
+        var featherSource = new Rectangle(featherFrame * featherWidth, 0, featherWidth, feather.Height);
         for (int i = 0; i < world.Arena.Wings.Length; i++)
         {
             if (!world.HasFeather(i))
                 continue;
             var wings = world.Arena.Wings[i].Bounds;
-            batch.Draw(feather, new Vector2(wings.Center.X - feather.Width / 2, wings.Center.Y - feather.Height / 2),
-                Color.White);
+            batch.Draw(feather, new Vector2(wings.Center.X - featherWidth / 2, wings.Center.Y - feather.Height / 2),
+                featherSource, Color.White);
         }
         for (int i = 0; i < world.Arena.Dynamic.Length; i++)
         {
@@ -76,11 +89,18 @@ internal sealed class ArenaView : IDisposable
             if (tile.Mode == 3)
                 continue;
             var kind = world.Arena.Dynamic[i].Kind;
+            bool warning = kind == ArenaPieceKind.Crusher && tile.Crusher == CoopWorld.CrusherPhase.Warning;
+            float pulse = warning ? CrusherWarningPulse(tile.Timer, world.Tuning.Tiles.Crusher.WarningTicks) : 0;
+            if (warning)
+                DrawCrusherWarning(world.CrusherLane(i), tile.Timer, pulse);
             Color color = kind switch
             {
                 ArenaPieceKind.Breakable => new Color(163, 105, 195),
                 ArenaPieceKind.Falling when tile.Mode == 1 && (tile.Timer / 3) % 2 == 0 => new Color(249, 178, 112),
                 ArenaPieceKind.Falling => new Color(182, 111, 66),
+                ArenaPieceKind.Crusher when warning => Color.Lerp(CrusherColor, new Color(255, 208, 124), .35f + .65f * pulse),
+                ArenaPieceKind.Crusher when tile.Crusher == CoopWorld.CrusherPhase.Slamming => new Color(250, 126, 102),
+                ArenaPieceKind.Crusher => CrusherColor,
                 _ => new Color(80, 127, 179)
             };
             Platform(world.TileRect(i), tintedGround, color, kind == ArenaPieceKind.Breakable ? tile.BreakHits : 0);
@@ -93,11 +113,52 @@ internal sealed class ArenaView : IDisposable
         {
             DrawActors(forecast, localSlot, null, ArenaDisplay.Hitboxes, predicted: true);
             DrawArrows(forecast, ArenaDisplay.Hitboxes, predicted: true);
+            DrawBullets(forecast, ArenaDisplay.Hitboxes, predicted: true);
         }
         DrawActors(world, localSlot, remotePosition, display, feedback);
         DrawArrows(world, display, feedback);
+        DrawBullets(world, display);
         if (display != ArenaDisplay.Hitboxes)
             DrawParticles(feedback);
+    }
+
+    private void DrawMoonGlass(ArenaRect glass)
+    {
+        Box(glass.X, glass.Y, glass.Width, glass.Height, MoonGlassColor * .22f);
+        var edge = MoonGlassColor * .8f;
+        Box(glass.Left, glass.Top, glass.Width, 1, edge);
+        Box(glass.Left, glass.Bottom - 1, glass.Width, 1, edge);
+        Box(glass.Left, glass.Top, 1, glass.Height, edge);
+        Box(glass.Right - 1, glass.Top, 1, glass.Height, edge);
+        for (int y = glass.Top + 3; y < glass.Bottom - 1; y += CoopWorld.TileSize)
+            for (int x = glass.Left + 3; x + 1 < glass.Right - 1; x += CoopWorld.TileSize)
+            {
+                Box(x + 1, y - 1, 1, 1, edge);
+                Box(x, y, 1, 1, edge);
+            }
+    }
+
+    private static float CrusherWarningPulse(int remaining, int duration)
+    {
+        int elapsed = Math.Max(0, duration - remaining);
+        float progress = elapsed / (float)Math.Max(1, duration);
+        // Increase the pulse rate over the countdown while keeping the phase continuous.
+        float cycles = elapsed * (.055f + .05f * progress);
+        return .5f + .5f * MathF.Cos(MathF.Tau * cycles);
+    }
+
+    private void DrawCrusherWarning(ArenaRect lane, int timer, float pulse)
+    {
+        if (lane.Height <= 0)
+            return;
+        var color = new Color(255, 181, 105);
+        Box(lane.X, lane.Y, lane.Width, lane.Height, color * (.10f + pulse * .07f));
+        var marker = color * (.6f + pulse * .4f);
+        for (int y = lane.Top + timer % 5; y < lane.Bottom; y += 5)
+        {
+            Box(lane.Left, y, 1, 1, marker);
+            Box(lane.Right - 1, y, 1, 1, marker);
+        }
     }
 
     private void DrawActors(CoopWorld world, int localSlot, Vector2? remotePosition, ArenaDisplay display,
@@ -121,6 +182,25 @@ internal sealed class ArenaView : IDisposable
         }
     }
 
+    private void DrawBullets(CoopWorld world, ArenaDisplay display, bool predicted = false)
+    {
+        foreach (var shot in world.Bullets)
+        {
+            if (shot.Expires == 0)
+                continue;
+            var center = new Vector2(shot.X / CoopWorld.Scale, shot.Y / CoopWorld.Scale);
+            for (int dy = -CoopWorld.Height; dy <= CoopWorld.Height; dy += CoopWorld.Height)
+                for (int dx = -CoopWorld.Width; dx <= CoopWorld.Width; dx += CoopWorld.Width)
+                {
+                    var at = center + new Vector2(dx, dy);
+                    if (display != ArenaDisplay.Hitboxes)
+                        batch.Draw(bullet, at - new Vector2(bullet.Width / 2, bullet.Height / 2), BulletColor);
+                    if (display != ArenaDisplay.Sprites)
+                        Cross(at, predicted ? ForecastDamage : BulletColor, 1);
+                }
+        }
+    }
+
     private void DrawArrows(CoopWorld world, ArenaDisplay display, ArenaFeedback feedback = null, bool predicted = false)
     {
         for (int i = 0; i < world.Arrows.Length; i++)
@@ -139,9 +219,9 @@ internal sealed class ArenaView : IDisposable
     {
         var at = new Vector2(arrow.X / (float)CoopWorld.Scale, arrow.Y / (float)CoopWorld.Scale);
         float rotation = MathF.Atan2(arrow.Vy, arrow.Vx);
-        float length = tuning.ArrowLengthPixels;
-        float halfThickness = tuning.ArrowThicknessPixels / 2f;
-        int margin = Math.Max(tuning.ArrowLengthPixels, tuning.ArrowThicknessPixels);
+        float length = tuning.Arrows.ArrowLengthPixels;
+        float halfThickness = tuning.Arrows.ArrowThicknessPixels / 2f;
+        int margin = Math.Max(tuning.Arrows.ArrowLengthPixels, tuning.Arrows.ArrowThicknessPixels);
         for (int y = -CoopWorld.Height; y <= CoopWorld.Height; y += CoopWorld.Height)
             for (int x = -CoopWorld.Width; x <= CoopWorld.Width; x += CoopWorld.Width)
             {
@@ -165,8 +245,7 @@ internal sealed class ArenaView : IDisposable
         ArenaDisplay display, bool predicted, CoopWorld.Actor pose, ArenaFeedback feedback)
     {
         var actor = world.Actors[id];
-        bool fading = actor.Respawn == 0 && !world.IsTangible(id);
-        float alpha = fading ? (world.Tick - actor.SpawnStart) / (float)(actor.SpawnUntil - actor.SpawnStart) : 1f;
+        float alpha = SpawnOpacity(world.Tick, id, actor);
         Vector2 at = id == 1 - localSlot && remotePosition is { } position
             ? position
             : new Vector2(pose.X / (float)CoopWorld.Scale, pose.Y / (float)CoopWorld.Scale);
@@ -174,7 +253,9 @@ internal sealed class ArenaView : IDisposable
             for (int dx = -CoopWorld.Width; dx <= CoopWorld.Width; dx += CoopWorld.Width)
             {
                 Vector2 drawn = new((int)at.X + dx, (int)at.Y + dy);
-                if (display != ArenaDisplay.Hitboxes)
+                if (display != ArenaDisplay.Hitboxes && pose.Kind == ArenaPieceKind.Flyer)
+                    DrawFlyer(world, id, pose, drawn, alpha);
+                else if (display != ArenaDisplay.Hitboxes)
                     DrawActor(world, pose, id, localSlot, (int)drawn.X, (int)drawn.Y,
                         feedback?.GetScale(id) ?? Vector2.One, feedback?.IsFlashing(id) == true, alpha);
                 if (display != ArenaDisplay.Sprites && world.IsTangible(id))
@@ -183,6 +264,41 @@ internal sealed class ArenaView : IDisposable
                     DrawActorZones(world, id, actor, simulated, drawn, predicted);
                 }
             }
+    }
+
+    private static float SpawnOpacity(int tick, int id, CoopWorld.Actor actor)
+    {
+        if (id < CoopWorld.PlayerCapacity || actor.Respawn != 0 || tick >= actor.SpawnUntil)
+            return 1f;
+
+        int duration = actor.SpawnUntil - actor.SpawnStart;
+        int slot = id - CoopWorld.PlayerCapacity;
+        int stagger = (int)((5L * slot + 3L * actor.Generation) % 7);
+        int delay = stagger * Math.Min(18, duration / 4) / 6;
+        return Math.Clamp((tick - actor.SpawnStart - delay) / (float)(duration - delay), 0f, 1f);
+    }
+
+    private void DrawFlyer(CoopWorld world, int id, CoopWorld.Actor pose, Vector2 position, float alpha)
+    {
+        int shotFrame = pose.Health > 0 ? world.FlyerShotFrame(pose) : -1;
+        int frame = shotFrame >= 0 ? FlyerShootStart + shotFrame : FlyerFlightFrame(world.Tick, id, pose);
+        int columns = flyer.Width / FlyerCellSize;
+        var source = new Rectangle(frame % columns * FlyerCellSize, frame / columns * FlyerCellSize,
+            FlyerCellSize, FlyerCellSize);
+        // The sheet faces left. The shared pivot keeps the eye near the center of the collision body.
+        var facing = pose.Facing > 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+        batch.Draw(flyer, position, source, Color.White * alpha, 0, new Vector2(16, 18), 1, facing, 0);
+    }
+
+    private static int FlyerFlightFrame(int tick, int id, CoopWorld.Actor pose)
+    {
+        const int cycle = 2 * (FlyerFlightFrames - 1);
+        int slot = id - CoopWorld.PlayerCapacity;
+        // Stable across rollback and replay. Reusing a slot starts the next Flyer at a different phase.
+        int frameTicks = 4 + (int)((slot + (long)pose.Generation) % 3);
+        long offsetTicks = 19L * slot + 7L * pose.Generation;
+        int phase = (int)((Math.Max(0, tick - pose.SpawnStart) + offsetTicks) / frameTicks % cycle);
+        return Math.Min(phase, cycle - phase);
     }
 
     private void DrawActor(CoopWorld world, CoopWorld.Actor a, int id, int localSlot, int x, int y, Vector2 scale, bool flash, float alpha)
@@ -247,8 +363,8 @@ internal sealed class ArenaView : IDisposable
     {
         float halfWidth = world.BodyWidth(id) / 2f;
         int height = world.BodyHeight(id, actor);
-        int pad = world.Tuning.ArrowPickupPaddingPixels;
-        int inset = CoopWorld.IsFlyer(actor.Kind) ? 0 : world.Tuning.ArrowDamageInsetPixels;
+        int pad = world.Tuning.Arrows.ArrowPickupPaddingPixels;
+        int inset = CoopWorld.IsFlyer(actor.Kind) ? 0 : world.Tuning.Arrows.ArrowDamageInsetPixels;
         Outline(simulated, -halfWidth - pad, -height - pad, (halfWidth + pad) * 2, height + pad * 2,
             predicted ? ForecastPickup : Color.LimeGreen);
         Outline(simulated, -halfWidth, -height, halfWidth * 2, height, predicted ? ForecastBody : Color.Cyan);
@@ -417,6 +533,8 @@ internal sealed class ArenaView : IDisposable
         jumpPad.Dispose();
         dust.Dispose();
         feather.Dispose();
+        flyer.Dispose();
+        bullet.Dispose();
         tintedGround.Dispose();
         ground.Dispose();
         pixel.Dispose();

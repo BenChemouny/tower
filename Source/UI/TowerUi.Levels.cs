@@ -26,7 +26,7 @@ internal sealed partial class TowerUi
     private TextRuntime pickerWorld, pickerLevel, pickerStatus, pickerContents, editorName, editorStatus, travelLabel, editorHelp;
     private Button pickerMode, pickerSelect, worldBack, worldNext, levelBack, levelNext, undoLevel, travelBack, travelNext;
     private Button[] brushes, editorGroups;
-    private Button editorClear, editorFlip, mirrorLeft, mirrorRight;
+    private Button editorClear, editorFlip, mirrorLeft, mirrorRight, crusherTrigger;
     private Button redoLevel, selectTool, pickerNewLevel, pickerNewWorld, waveBack, waveNext, editorWaveToggle, itemWaveBack, itemWaveNext;
     private TextRuntime editorProperties, waveLabel, itemWaveLabel, mirrorLabel;
     private int editorGroup;
@@ -50,7 +50,7 @@ internal sealed partial class TowerUi
     private bool discardArmed;
     private static readonly string[] BrushNames =
     {
-        "SOLID", "ONE-WAY", "FALLING", "BREAKABLE", "MOVE X", "MOVE Y", "JUMP PAD", "WINGS", "P1 SPAWN", "P2 SPAWN", "ARCHER", "FLYER", "FLYING5", "P3 SPAWN", "P4 SPAWN"
+        "SOLID", "ONE-WAY", "FALLING", "BREAKABLE", "MOVE X", "MOVE Y", "JUMP PAD", "WINGS", "P1 SPAWN", "P2 SPAWN", "ARCHER", "FLYER", "FLYING5", "P3 SPAWN", "P4 SPAWN", "MOON GLASS", "CRUSHER"
     };
 
     public bool EditorPlaytest => editorPlaytest;
@@ -127,13 +127,18 @@ internal sealed partial class TowerUi
             brushes[i] = Action(levelEditorPage, BrushNames[i], inset, BrushTop + row[group]++ * 27,
                 buttonWidth, () => SelectBrush(kind), height: 24);
         }
-        editorHelp = SidePanelText(levelEditorPage, "", inset, 379, Muted);
+        editorHelp = SidePanelText(levelEditorPage, "", inset, 438, Muted);
 
         editorName = SidePanelText(levelEditorPage, "", fileX, 12, Mint);
         editorName.FontScale = .55f;
         editorName.MaxNumberOfLines = 2;
         editorName.IsTruncatingWithEllipsisOnLastLine = true;
         editorProperties = SidePanelText(levelEditorPage, "", fileX, 60, Ink);
+        crusherTrigger = Action(levelEditorPage, "TRIGGER", fileX, 126, buttonWidth, () =>
+        {
+            editor.CycleCrusherTrigger();
+            EditorChanged();
+        }, height: 24);
         travelBack = Action(levelEditorPage, "-", fileX, 227, 22, () => SetTravel(-10), height: 23);
         travelLabel = SidePanelText(levelEditorPage, "", fileX + 27, 230, Muted);
         travelLabel.Width = 44;
@@ -438,8 +443,6 @@ internal sealed partial class TowerUi
         RefreshEditor();
     }
 
-    private static bool IsMoving(ArenaPieceKind kind) => ArenaDefinition.IsMoving(kind);
-
     private void SetTravel(int delta)
     {
         if (selecting)
@@ -485,7 +488,13 @@ internal sealed partial class TowerUi
         itemWaveBack.IsVisible = itemWaveNext.IsVisible = itemWaveLabel.Visible = selecting && wavePiece && editor.WavesEnabled;
         itemWaveBack.IsEnabled = waveBack.IsEnabled;
         itemWaveNext.IsEnabled = waveNext.IsEnabled;
-        bool moving = selecting ? selected is { } piece && IsMoving(piece.Kind) : IsMoving(brush);
+        crusherTrigger.IsVisible = selected is { Kind: ArenaPieceKind.Crusher };
+        if (crusherTrigger.IsVisible)
+        {
+            editorProperties.Text += "\nTrigger";
+            crusherTrigger.Text = selected.Value.Trigger.ToString().ToUpperInvariant();
+        }
+        bool moving = selecting ? selected is { } piece && ArenaDefinition.HasTravel(piece.Kind) : ArenaDefinition.HasTravel(brush);
         travelBack.IsVisible = travelNext.IsVisible = travelLabel.Visible = moving;
         travelLabel.Text = $"{(selecting ? selected?.Travel ?? 0 : travel)} px";
         editorHelp.Text = selecting ? "Click to select.\nDrag to move." : "";
@@ -555,6 +564,8 @@ internal sealed partial class TowerUi
                 ArenaPieceKind.Falling => new Color(190, 121, 70),
                 ArenaPieceKind.Breakable => new Color(163, 105, 195),
                 ArenaPieceKind.MovingX or ArenaPieceKind.MovingY => new Color(80, 127, 179),
+                ArenaPieceKind.MoonGlass => ArenaView.MoonGlassColor,
+                ArenaPieceKind.Crusher => ArenaView.CrusherColor,
                 ArenaPieceKind.JumpPad => new Color(114, 210, 122),
                 ArenaPieceKind.Wings => Color.PaleGoldenrod,
                 ArenaPieceKind.Player1 => Mint,
@@ -575,7 +586,7 @@ internal sealed partial class TowerUi
             }
             if (piece.Travel != 0)
                 Fill(r.X, r.Y, r.Width + (piece.Kind == ArenaPieceKind.MovingX ? piece.Travel : 0),
-                    r.Height + (piece.Kind == ArenaPieceKind.MovingY ? piece.Travel : 0), color * .45f);
+                    r.Height + (ArenaDefinition.HasVerticalTravel(piece.Kind) ? piece.Travel : 0), color * .45f);
             r = piece.StartBounds;
             Fill(r.X, r.Y, r.Width, r.Height, color);
         }

@@ -113,7 +113,7 @@ internal sealed class GekkoSession : IDisposable
             using var reader = new BinaryReader(new MemoryStream(recording));
             reader.BaseStream.Position = RecordingMagic.Length;
             if (reader.ReadString() != GameplayConfiguration.Fingerprint)
-                throw new InvalidDataException("This replay requires matching gameplay.json.");
+                throw new InvalidDataException("This replay requires matching simulation settings in Config.");
             playerCount = reader.ReadByte();
             if (playerCount is < 2 or > CoopWorld.PlayerCapacity)
                 throw new InvalidDataException("Invalid replay roster size.");

@@ -9,6 +9,7 @@
     <PublishReadyToRun>false</PublishReadyToRun>
     <TieredCompilation>false</TieredCompilation>
     <MonoGamePlatform>DesktopVK</MonoGamePlatform>
+    <RunWorkingDirectory>../..</RunWorkingDirectory>
     <NativeBridgeArtifacts Condition="'$(NativeBridgeArtifacts)' == ''">../../Native/artifacts</NativeBridgeArtifacts>
     <TowerWindows Condition="$(RuntimeIdentifier.StartsWith('win-')) Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Windows')))">true</TowerWindows>
     <TowerLinux Condition="$(RuntimeIdentifier.StartsWith('linux-')) Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Linux')))">true</TowerLinux>
@@ -49,9 +50,8 @@
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../Levels/**/*.json" Link="Levels/%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="../../gameplay.json" Link="gameplay.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="../../gamefeel.json" Link="gamefeel.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="../../rollback.json" Link="rollback.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../Config/*.json" Link="Config/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="$(NativeBridgeArtifacts)/*LICENSE.txt;$(NativeBridgeArtifacts)/*.dylib"
           Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="$(NativeBridgeArtifacts)/*.dll" Condition="'$(TowerWindows)' == 'true'"

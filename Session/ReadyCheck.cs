@@ -13,8 +13,9 @@ internal sealed class ReadyCheck : IRollbackTransport
 {
     private enum Kind : byte { Hello, HelloReply, Probe, Echo, End, Report, Commit }
 
-    private const uint Magic = 0x33524354;
-    private const int FingerprintOffset = 25, LevelOffset = FingerprintOffset + 32, PacketSize = LevelOffset + 34, Samples = 200, TimeoutMs = 20000, WaitForPeerMs = 45000;
+    private const uint Magic = 0x34524354;
+    private const int FingerprintOffset = 25, LevelOffset = FingerprintOffset + 32, TuningOffset = LevelOffset + 34;
+    private const int PacketSize = TuningOffset + 32, Samples = 200, TimeoutMs = 20000, WaitForPeerMs = 45000;
     private readonly IRollbackTransport wire;
     private readonly byte[] levelFingerprint;
     private readonly (byte Delay, byte Window)? manual;
@@ -148,12 +149,17 @@ internal sealed class ReadyCheck : IRollbackTransport
             return;
         if (!bytes[FingerprintOffset..LevelOffset].SequenceEqual(NetworkProfile.Fingerprint))
         {
-            configurationFailure = "PEERS HAVE DIFFERENT ROLLBACK.JSON PROFILES";
+            configurationFailure = "PEERS HAVE DIFFERENT NETWORK.JSON PROFILES";
             return;
         }
         if (!bytes.Slice(LevelOffset, 32).SequenceEqual(levelFingerprint))
         {
             configurationFailure = "PEERS SELECTED DIFFERENT LEVELS OR LEVEL FILES";
+            return;
+        }
+        if (!bytes[TuningOffset..].SequenceEqual(GameplayConfiguration.FingerprintBytes))
+        {
+            configurationFailure = "PEERS HAVE DIFFERENT SIMULATION SETTINGS";
             return;
         }
         if (bytes[LevelOffset + 32] != (manual?.Delay ?? 255) ||
@@ -212,6 +218,7 @@ internal sealed class ReadyCheck : IRollbackTransport
         levelFingerprint.CopyTo(outgoing, LevelOffset);
         outgoing[LevelOffset + 32] = manual?.Delay ?? 255;
         outgoing[LevelOffset + 33] = manual?.Window ?? 255;
+        GameplayConfiguration.FingerprintBytes.CopyTo(outgoing, TuningOffset);
         wire.Send(outgoing, outgoing.Length);
     }
 

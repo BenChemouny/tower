@@ -2,7 +2,6 @@ Kenney audio, CC0 1.0 Universal
 https://creativecommons.org/publicdomain/zero/1.0/
 
 https://opengameart.org/content/50-rpg-sound-effects
-arrow-catch.wav from clothBelt2.ogg
 arrow-tink.wav from metalPot2.ogg
 shield-hit.wav from metalPot3.ogg
 terrain-hit.wav from bookPlace2.ogg
@@ -19,3 +18,7 @@ ui-back.wav from back_002.ogg
 ui-ready.wav from confirmation_002.ogg
 
 Selected clips converted to 16-bit mono PCM WAV for MonoGame.
+
+dash.wav, jump.wav, and power-up.wav supplied with the project assets.
+arrow-catch.wav uses the first 0.5 seconds of the supplied CatchArrows.wav.
+crusher-warning.wav, crusher-slam.wav, and crusher-stop.wav were synthesized for Tower.

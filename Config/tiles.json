@@ -1,0 +1,10 @@
+{
+  "PadJumpSpeed": 900,
+  "Crusher": {
+    "WarningTicks": 32,
+    "HoldTicks": 30,
+    "ResetTicks": 40,
+    "SlamSpeedPixelsPerSecond": 360,
+    "ReturnSpeedPixelsPerSecond": 100
+  }
+}

@@ -38,6 +38,11 @@ internal sealed record GameFeelTuning
     public float CatchLayerVolume { get; init; } = .10f;
     public float ShieldLayerVolume { get; init; } = .09f;
     public float DefeatLayerVolume { get; init; } = .10f;
+    public int CrusherShakeFrames { get; init; } = 7;
+    public float CrusherShakePixels { get; init; } = 2;
+    public int CrusherDustPerSide { get; init; } = 4;
+    public float CrusherWarningVolume { get; init; } = .22f;
+    public float CrusherSlamVolume { get; init; } = .36f;
 
     public static GameFeelTuning Read(string path)
     {
@@ -55,7 +60,9 @@ internal sealed record GameFeelTuning
             t.ComboWindowFrames is < 0 or > 600 || t.ComboPitchSteps is < 0 or > 12 ||
             !InRange(t.ComboPitchSemitones, 0, 12) || !InRange(t.PitchVariationPercent, 0, 30) ||
             !InRange(t.CatchLayerVolume, 0, 1) || !InRange(t.ShieldLayerVolume, 0, 1) ||
-            !InRange(t.DefeatLayerVolume, 0, 1))
+            !InRange(t.DefeatLayerVolume, 0, 1) || !Duration(t.CrusherShakeFrames) ||
+            !InRange(t.CrusherShakePixels, 0, 12) || !Count(t.CrusherDustPerSide) ||
+            !InRange(t.CrusherWarningVolume, 0, 1) || !InRange(t.CrusherSlamVolume, 0, 1))
             throw new InvalidDataException("An effect setting is out of range.");
         return t;
     }
@@ -69,7 +76,7 @@ internal sealed record GameFeelTuning
         const string name = "gamefeel.json";
         try
         {
-            return Read(File.Exists(name) ? name : Path.Combine(AppContext.BaseDirectory, name));
+            return Read(ConfigFile.PathFor(name));
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {

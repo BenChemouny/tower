@@ -134,6 +134,8 @@ def run(dll, out, name, ticks, managed, ready_check=False, wave_fixture=False):
         coverage.append(read_result(result.stdout))
         if wave_fixture and not coverage[-1]["WavesCleared"]:
             raise RuntimeError(f"{name} peer {i} did not clear both confirmed waves.")
+        if wave_fixture and not coverage[-1]["EnemyShots"]:
+            raise RuntimeError(f"{name} peer {i} did not confirm a Flyer shot.")
 
     common = compare(output / "peer0.frames", output / "peer1.frames", ticks - 35)
     if ready_check:
@@ -142,9 +144,9 @@ def run(dll, out, name, ticks, managed, ready_check=False, wave_fixture=False):
         if any(a[key] is None or a[key] != b[key] for key in fields):
             raise RuntimeError(f"{name} peers disagreed on the ready profile.")
         band = a["ReadyProfile"]
-        config_path = Path("rollback.json")
+        config_path = Path("Config/network.json")
         if not config_path.is_file():
-            config_path = dll.parent / "rollback.json"
+            config_path = dll.parent / "Config" / "network.json"
         profiles = json.loads(config_path.read_text())["Profiles"]
         if not 0 <= band < len(profiles):
             raise RuntimeError(f"{name} selected an unknown profile.")

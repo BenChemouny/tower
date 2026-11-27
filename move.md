@@ -21,13 +21,13 @@
 | **Damage, catches, and recovery** | Tower checks the tip against a player-like damage box inset by **1 px**. A **14×6** oriented arrow shape overlaps a body box padded by **2 px** for catch and pickup. There is a **3-tick pending** hit for player-like targets. Dodge can catch the first eligible arrow. Catch-stop lasts **4 ticks**, and further dangerous hits during catch-stop or a full-quiver dodge ricochet without consuming a shield. A successful late catch immediately deflects the remaining pending hits on that actor. | Tower’s generous shaft recovery, smaller damage zone, and temporary protection are distinct co-op rules. The reference’s shield collider, inventory overflow, and dying state give different results even at the same input timing. |
 | **Shooter grace, clashes, and terrain** | Self-hit eligibility uses clearance plus age or wrap. A clash uses wrapped tip proximity and requires opposing velocities that are closing or touching. Deflected arrows rearm using time, speed, and downward travel. Stuck arrows have a **12-tick** rest before pickup. Breakable blocks take three hits. | Return shots, glancing clashes, collectible timing, and destructible cover differ. These are combat-design choices with effects on both readability and co-op difficulty. |
 
-[Host bindings](Source/ArcherInput.cs#L12) · [Movement rules](Simulation/CoopWorld.Movement.cs#L31) · [Body dimensions and step order](Simulation/CoopWorld.cs#L19) · [Projectile code](Simulation/CoopWorld.Combat.cs#L86) · [Default tuning](gameplay.json)
+[Host bindings](Source/ArcherInput.cs#L12) · [Movement rules](Simulation/CoopWorld.Movement.cs#L31) · [Body dimensions and step order](Simulation/CoopWorld.cs#L19) · [Projectile code](Simulation/CoopWorld.Combat.cs#L86) · [Player tuning](Config/player.json) · [Arrow tuning](Config/arrows.json)
 
 ### Enemy comparison
 
 Tower currently has a ground archer, ordinary non-shooting flyers, and the unarmored, five-health Flying5. Spawn requests arrive as tick inputs. The archer uses the common movement path with integer-noise inputs, can react to incoming arrows, and gets periodic opportunities to shoot. Flyers use deterministic patrol positions and collision checks. The reference has per-enemy state and contact handlers, so its enemy behavior cannot be explained by one set of movement constants. For Tower, the valuable gap is **readable intent**. Give the archer a visible wind-up and a clear recovery period, and give flyers a readable response to nearby players while keeping their non-shooting role. Keep their state and target choices deterministic so both peers see the same encounter. [Tower enemy step](Simulation/CoopWorld.cs#L113) · [Enemy bow and dodge](Simulation/CoopWorld.Combat.cs#L50) · [Spawn commands](Simulation/CoopWorld.Spawning.cs#L15)
 
-Shield breaks now impart recoil in the simulation. The Archer skids on defeat, ordinary Flyers drop, and Flying5 loses a health point and briefly stops patrolling and flashes on a nonlethal hit, which also sends the arrow into a falling ricochet before its longer defeat fall on the last hit. Defeat motion is drawn from impact events. The defeated body has no collision, and a lethal arrow keeps moving. [Gameplay tuning](gameplay.json) · [Enemy impacts](Simulation/CoopWorld.Combat.cs#L625)
+Shield breaks now impart recoil in the simulation. The Archer skids on defeat, ordinary Flyers drop, and Flying5 loses a health point and briefly stops patrolling and flashes on a nonlethal hit, which also sends the arrow into a falling ricochet before its longer defeat fall on the last hit. Defeat motion is drawn from impact events. The defeated body has no collision, and a lethal arrow keeps moving. [Enemy tuning](Config/enemies.json) · [Enemy impacts](Simulation/CoopWorld.Combat.cs#L625)
 
 ## Order of work for Tower
 
@@ -62,7 +62,7 @@ The same solo lane diagnostics ran with the new defaults and with the previous m
 | Dash distance, no cancel | 80.00 px | 58.93 px | Tower starts at 5 px/tick with 94% retention. Reference starts at 5.5 with 85% retention. |
 | Slide distance, no cancel | 105.00 px | 76.68 px | Tower starts at 6.5 px/tick. The reference applies a 1.4× multiplier to its base dodge. |
 
-Acceleration, braking, launch speeds, gravity, fall caps, retention, and the existing jump and dodge timers are editable in [gameplay.json](gameplay.json). Integer speeds and acceleration values use 256 fixed-point units per pixel. [Movement diagnostics](Source/Coop/MovementChecks.cs#L27)
+Acceleration, braking, launch speeds, gravity, fall caps, retention, and the existing jump and dodge timers are editable in [player.json](Config/player.json) and [arrows.json](Config/arrows.json). Integer speeds and acceleration values use 256 fixed-point units per pixel. [Movement diagnostics](Source/Coop/MovementChecks.cs#L27)
 
 ### Rollback and replay checks
 

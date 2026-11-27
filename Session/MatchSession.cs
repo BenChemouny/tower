@@ -52,6 +52,8 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
     public bool SteamOnline => steam.Online;
     public bool SteamOverlayActive => steam.OverlayActive;
     public bool InSteamLobby => steam.InLobby;
+    public bool IsSteamHost => steam.IsHost;
+    public string SteamLevel => steam.LevelSelection;
     public SteamLobbyStatus ReadSteamLobby() =>
         new(steam.Online, steam.Busy, steam.LobbyId, steam.IsHost, steam.LocalReady, steam.PeerReady, steam.MemberCount,
             steam.LocalName, steam.PeerName, steam.SelectedFriendName, steam.Status,
@@ -60,11 +62,12 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
     public void QueueSteamInvite(ulong id) => steam.QueueInvite(id);
     public bool IsSteamLobby(ulong id) => steam.LobbyId == id;
     public void JoinSteamLobby(ulong id) => steam.Join(id);
-    public void HostSteamLobby() => steam.Host();
+    public void HostSteamLobby(LevelFile level) => steam.Host(level);
+    public bool SetSteamLevel(LevelFile level) => steam.SetLevel(level);
     public void InviteThroughSteam() => steam.Invite();
     public void SelectSteamFriend(int direction) => steam.SelectFriend(direction);
     public void InviteSelectedSteamFriend() => steam.InviteSelected();
-    public void ToggleSteamReady() => steam.ToggleReady();
+    public void ToggleSteamReady(LevelFile level) => steam.ToggleReady(SteamLevelSelection.Encode(level));
 
     public void Leave()
     {

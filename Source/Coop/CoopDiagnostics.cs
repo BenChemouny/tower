@@ -119,10 +119,13 @@ internal static class CoopDiagnostics
             SteamStart.TryParse($"{start.Token:N}:10:10", out _) || SteamStart.TryParse("invalid", out _))
             throw new InvalidOperationException("Steam start record did not validate slots.");
         CheckMatchToken(start.Token);
+        CheckSteamLevelSelection();
         CheckLevelLayouts();
         CheckSpawnFacing();
         CheckEnemyWaves();
         CheckFeatherPickup();
+        CheckFlyerBullets();
+        CheckMoonGlassAndCrusher();
         CheckHostInput();
         CheckSoundTimeline();
         CheckArenaFeedback();
@@ -160,6 +163,36 @@ internal static class CoopDiagnostics
                 throw new InvalidOperationException($"Offline restore diverged at tick {tick + 1}.");
         }
         Console.WriteLine($"Offline restore matched all {total - rewind} replayed ticks.");
+    }
+
+    private static void CheckSteamLevelSelection()
+    {
+        var arena = ArenaDefinition.Default;
+        var pve = new LevelFile("world1", "world1-1", arena);
+        var pvp = pve with { Arena = new ArenaDefinition(arena.Pieces.ToArray(), pvp: true) };
+        var edited = pve with { Arena = new ArenaDefinition(arena.Pieces.ToArray()
+            .Append(new ArenaPiece(ArenaPieceKind.Solid, 40, 200, 10, 10))) };
+        var guestCopy = pve with { Arena = LevelFiles.Decode(LevelFiles.Encode(arena)) };
+        string host = SteamLevelSelection.Encode(pve);
+        string lf = LevelFiles.Encode(arena).ReplaceLineEndings("\n");
+        string crlf = lf.ReplaceLineEndings("\r\n");
+        byte[] windowsHash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(crlf));
+        if (!LevelFiles.Fingerprint(LevelFiles.Decode(lf)).AsSpan().SequenceEqual(windowsHash) ||
+            !LevelFiles.Fingerprint(LevelFiles.Decode(crlf)).AsSpan().SequenceEqual(windowsHash))
+            throw new InvalidOperationException("The level fingerprint must match the Windows wire format on every platform.");
+        if (SteamLevelSelection.Resolve(host, new[] { pvp, guestCopy }, out var matchingError) != guestCopy ||
+            matchingError != null ||
+            SteamLevelSelection.Resolve(host, new[] { edited }, out var changedError) != null ||
+            !changedError.StartsWith("LEVEL FILE DIFFERS:", StringComparison.Ordinal) ||
+            SteamLevelSelection.Resolve(host, new[] { pvp }, out var missingError) != null ||
+            !missingError.StartsWith("LEVEL MISSING:", StringComparison.Ordinal))
+            throw new InvalidOperationException("Steam level selection did not distinguish mode, key, and layout.");
+        if (SteamLevelSelection.Resolve("", new[] { guestCopy }, out var waiting) != null ||
+            waiting != "WAITING FOR THE HOST TO SELECT A LEVEL")
+            throw new InvalidOperationException("An invite must wait until the host advertises a level.");
+        Console.WriteLine("Steam guest level selection and missing or different level diagnostics passed.");
+        foreach (var level in LevelFiles.List().Where(level => level.Arena != null))
+            Console.WriteLine($"Steam level fingerprint: {SteamLevelSelection.Encode(level)}");
     }
 
     private static void CheckHostInput()
@@ -228,7 +261,7 @@ internal static class CoopDiagnostics
         var world = new CoopWorld(GameplayConfiguration.Current);
         world.Arrows[0] = new CoopWorld.Arrow { Mode = 1, Owner = 0, X = 130 * CoopWorld.Scale,
             Y = 225 * CoopWorld.Scale, Vx = 1 };
-        for (int i = 0; i < tuning.ArrowBurstTicks; i++)
+        for (int i = 0; i < tuning.Arrows.ArrowBurstTicks; i++)
         {
             world.Step(0, 0);
             if (world.Arrows[0].Y != 225 * CoopWorld.Scale)
@@ -241,11 +274,11 @@ internal static class CoopDiagnostics
         world = new CoopWorld(GameplayConfiguration.Current);
         var archer = world.Actors[0];
         world.Arrows[0] = new CoopWorld.Arrow { Mode = 1, Owner = 2, X = archer.X + 5 * CoopWorld.Scale,
-            Y = archer.Y - 6 * CoopWorld.Scale, Vx = tuning.ArrowLaunchSpeed * CoopWorld.Scale / 60 };
+            Y = archer.Y - 6 * CoopWorld.Scale, Vx = tuning.Arrows.ArrowLaunchSpeed * CoopWorld.Scale / 60 };
         world.Step(CoopInput.Right | CoopInput.Dodge, 0);
         archer = world.Actors[0];
         if (world.Stats.Catches != 1 || archer.Vx != 0 || archer.Vy != 0 ||
-            archer.Ammo != tuning.StartingArrows + 1 || archer.CatchStop != tuning.CatchStopTicks)
+            archer.Ammo != tuning.Player.StartingArrows + 1 || archer.CatchStop != tuning.Player.CatchStopTicks)
             throw new InvalidOperationException("Catch did not stop both velocity components.");
         world.Step(CoopInput.Right, 0);
         if (world.Actors[0].X != archer.X || world.Actors[0].Y != archer.Y)
@@ -264,12 +297,12 @@ internal static class CoopDiagnostics
                 patrol.Step(0, 0);
                 foreach (var arrow in patrol.Arrows)
                     if (arrow.Mode != 0 && CoopWorld.IsFlyer(patrol.Actors[arrow.Owner].Kind))
-                        throw new InvalidOperationException("A flyer fired an arrow.");
+                        throw new InvalidOperationException("A flyer used the arrow pool.");
             }
             if (patrol.Stats.EnemyShots != 1 ||
                 (patrol.Actors[CoopWorld.FirstFlyer].X == first.X && patrol.Actors[CoopWorld.FirstFlyer].Y == first.Y) ||
                 (patrol.Actors[CoopWorld.FirstFlyer + 1].X == second.X && patrol.Actors[CoopWorld.FirstFlyer + 1].Y == second.Y))
-                throw new InvalidOperationException("Expected two moving flyers and one shooting ground enemy.");
+                throw new InvalidOperationException("Expected two moving flyers and one Archer shot during the first 60 ticks.");
         }
         Console.WriteLine("Configured arrow burst, catch stop, and enemy patrols passed in solo and co-op.");
     }
@@ -329,8 +362,8 @@ internal static class CoopDiagnostics
         foreach (int id in new[] { CoopWorld.GroundEnemy, CoopWorld.FirstFlyer, CoopWorld.Flying5 })
         {
             var enemyFeedback = new ArenaFeedback(feel, gameplay);
-            int duration = id == CoopWorld.GroundEnemy ? gameplay.ArcherDefeatTicks :
-                id == CoopWorld.Flying5 ? gameplay.Flying5DefeatTicks : gameplay.FlyerDefeatTicks;
+            int duration = id == CoopWorld.GroundEnemy ? gameplay.Enemies.Archer.DefeatTicks :
+                id == CoopWorld.Flying5 ? gameplay.Enemies.Flying5.DefeatTicks : gameplay.Enemies.Flyer.DefeatTicks;
             var enemyPose = pose;
             enemyPose.Kind = id == CoopWorld.GroundEnemy ? ArenaPieceKind.Archer :
                 id == CoopWorld.Flying5 ? ArenaPieceKind.Flying5 : ArenaPieceKind.Flyer;
@@ -412,11 +445,11 @@ internal static class CoopDiagnostics
         const int scale = CoopWorld.Scale;
         var tuning = GameplayConfiguration.Current;
         const int floor = 120;
-        int halfBody = tuning.ActorWidthPixels * scale / 2;
-        int halfDamage = halfBody - tuning.ArrowDamageInsetPixels * scale;
-        int halfPickup = halfBody + tuning.ArrowPickupPaddingPixels * scale;
+        int halfBody = tuning.Player.ActorWidthPixels * scale / 2;
+        int halfDamage = halfBody - tuning.Arrows.ArrowDamageInsetPixels * scale;
+        int halfPickup = halfBody + tuning.Arrows.ArrowPickupPaddingPixels * scale;
         const int seamX = 319 * scale;
-        int y = (floor - tuning.ActorHeightPixels / 2) * scale;
+        int y = (floor - tuning.Player.ActorHeightPixels / 2) * scale;
 
         static CoopWorld AtSeam()
         {
@@ -435,21 +468,21 @@ internal static class CoopDiagnostics
         }
 
         var pickup = AtSeam();
-        ArrowAt(pickup, halfPickup + tuning.ArrowLengthPixels * scale / 2, 2);
+        ArrowAt(pickup, halfPickup + tuning.Arrows.ArrowLengthPixels * scale / 2, 2);
         pickup.Step(0, 0);
-        if (pickup.Stats.Pickups != 1 || pickup.Actors[0].Ammo != tuning.StartingArrows + 1)
+        if (pickup.Stats.Pickups != 1 || pickup.Actors[0].Ammo != tuning.Player.StartingArrows + 1)
             throw new InvalidOperationException("Pickup failed at its expanded wrap boundary.");
         if ((pickup.Sounds & WorldSound.Pickup) == 0)
             throw new InvalidOperationException("Arrow pickup did not emit its sound cue.");
 
         var outside = AtSeam();
-        ArrowAt(outside, halfPickup + tuning.ArrowLengthPixels * scale, 2);
+        ArrowAt(outside, halfPickup + tuning.Arrows.ArrowLengthPixels * scale, 2);
         outside.Step(0, 0);
         if (outside.Stats.Pickups != 0)
             throw new InvalidOperationException("An arrow outside pickup range was collected.");
 
         var miss = AtSeam();
-        int fast = tuning.ArrowLaunchSpeed * scale / 60;
+        int fast = tuning.Arrows.ArrowLaunchSpeed * scale / 60;
         ArrowAt(miss, halfDamage, 1, vy: -fast);
         miss.Step(0, 0);
         if (miss.Arrows[0].Mode != 1 || miss.Stats.Hits != 0)
@@ -462,20 +495,20 @@ internal static class CoopDiagnostics
             throw new InvalidOperationException("Arrow just inside the damage box did not register.");
 
         var dodge = AtSeam();
-        ArrowAt(dodge, halfPickup + tuning.ArrowLengthPixels * scale / 2, 1, vx: fast);
+        ArrowAt(dodge, halfPickup + tuning.Arrows.ArrowLengthPixels * scale / 2, 1, vx: fast);
         // Hold an active stationary dodge to check the hitbox rather than travel distance.
-        dodge.Actors[0].Dash = tuning.DodgeTicks;
+        dodge.Actors[0].Dash = tuning.Player.DodgeTicks;
         dodge.Actors[0].DashStarted = 0;
         dodge.Actors[0].Previous = (int)CoopInput.Dodge;
         dodge.Step(CoopInput.Dodge, 0);
-        if (dodge.Stats.Catches != 1 || dodge.Stats.Hits != 0 || dodge.Actors[0].Ammo != tuning.StartingArrows + 1)
+        if (dodge.Stats.Catches != 1 || dodge.Stats.Hits != 0 || dodge.Actors[0].Ammo != tuning.Player.StartingArrows + 1)
             throw new InvalidOperationException("Active dodge did not catch an arrow on the pickup boundary.");
         if ((dodge.Sounds & WorldSound.Catch) == 0)
             throw new InvalidOperationException("Arrow catch did not emit its sound cue.");
         if (dodge.Impacts.Count != 1 || dodge.Impacts[0].Kind != ImpactKind.Catch || dodge.Impacts[0].Vx != fast)
             throw new InvalidOperationException("Arrow catch did not report its impact direction.");
 
-        if (tuning.CatchStopTicks > 1)
+        if (tuning.Player.CatchStopTicks > 1)
         {
             ArrowAt(dodge, 0, 1, vx: fast);
             int shield = dodge.Actors[0].Shield;
@@ -492,8 +525,8 @@ internal static class CoopDiagnostics
         }
 
         var fullDodge = AtSeam();
-        fullDodge.Actors[0].Ammo = tuning.ArrowInventoryCapacity;
-        fullDodge.Actors[0].Dash = tuning.DodgeTicks;
+        fullDodge.Actors[0].Ammo = tuning.Player.ArrowInventoryCapacity;
+        fullDodge.Actors[0].Dash = tuning.Player.DodgeTicks;
         ArrowAt(fullDodge, 0, 1, vx: fast);
         fullDodge.Step(0, 0);
         if (fullDodge.Arrows[0].Ricochet == 0 || fullDodge.Stats.Hits != 0 || fullDodge.Stats.Catches != 0)
@@ -504,7 +537,7 @@ internal static class CoopDiagnostics
             volley.Arrows[i] = new CoopWorld.Arrow
             {
                 Mode = 3, Owner = CoopWorld.GroundEnemy, X = seamX, Y = y, Vx = fast,
-                PendingTarget = 0, PendingUntil = volley.Tick + tuning.HitGraceTicks + 1
+                PendingTarget = 0, PendingUntil = volley.Tick + tuning.Player.HitGraceTicks + 1
             };
         var volleyRestored = AtSeam();
         volleyRestored.Load(volley.InitialSnapshot());
@@ -520,30 +553,30 @@ internal static class CoopDiagnostics
         returning.Arrows[0] = new CoopWorld.Arrow
             { Mode = 1, Owner = 0, Cleared = 1, X = CoopWorld.Width * scale - 1, Y = y, Vx = fast };
         returning.Step(0, 0);
-        if (returning.Arrows[0].Wrapped != 1 || tuning.ArrowSelfDamage && returning.Arrows[0].Mode != 3)
+        if (returning.Arrows[0].Wrapped != 1 || tuning.Arrows.ArrowSelfDamage && returning.Arrows[0].Mode != 3)
             throw new InvalidOperationException("A returning arrow did not cross the seam with the expected self-hit rules.");
 
         var dashPickup = AtSeam();
         ArrowAt(dashPickup, halfPickup - 1, 2);
         dashPickup.Step(CoopInput.Right | CoopInput.Dodge, 0);
-        if (dashPickup.Stats.Pickups != 1 || dashPickup.Actors[0].Ammo != tuning.StartingArrows + 1)
+        if (dashPickup.Stats.Pickups != 1 || dashPickup.Actors[0].Ammo != tuning.Player.StartingArrows + 1)
             throw new InvalidOperationException("Dashing through a resting arrow did not pick it up.");
         var slow = AtSeam();
-        ArrowAt(slow, halfPickup + tuning.ArrowLengthPixels * scale / 2, 1, vx: 1);
+        ArrowAt(slow, halfPickup + tuning.Arrows.ArrowLengthPixels * scale / 2, 1, vx: 1);
         slow.Step(0, 0);
         if (slow.Stats.Pickups != 1 || slow.Stats.Hits != 0 || slow.Actors[0].Shield != 1)
             throw new InvalidOperationException("A slow arrow could not be collected by its shaft.");
 
         var ricochet = AtSeam();
         ArrowAt(ricochet, 0, 1, vx: fast);
-        for (int i = 0; i <= tuning.HitGraceTicks; i++)
+        for (int i = 0; i <= tuning.Player.HitGraceTicks; i++)
             ricochet.Step(0, 0);
         if (ricochet.Actors[0].Shield != 0 || ricochet.Actors[0].Respawn != 0 ||
             ricochet.Arrows[0].Mode != 1 || ricochet.Arrows[0].Vx >= 0 ||
             Math.Abs(ricochet.Arrows[0].Vx) >= fast / 2 ||
-            ricochet.Arrows[0].Vy != -tuning.ArrowShieldHopSpeed * scale / 60 ||
-            ricochet.Actors[0].Vx != fast * tuning.ShieldRecoilPercent / 100 ||
-            ricochet.Actors[0].Vy != -tuning.ShieldRecoilLiftSpeed * scale / 60)
+            ricochet.Arrows[0].Vy != -tuning.Arrows.ArrowShieldHopSpeed * scale / 60 ||
+            ricochet.Actors[0].Vx != fast * tuning.Player.ShieldRecoilPercent / 100 ||
+            ricochet.Actors[0].Vy != -tuning.Player.ShieldRecoilLiftSpeed * scale / 60)
             throw new InvalidOperationException("A shield did not produce a weak ricochet.");
         if ((ricochet.Sounds & WorldSound.Shield) == 0 || (ricochet.Sounds & WorldSound.Hit) != 0)
             throw new InvalidOperationException("Shield absorption emitted the wrong sound cue.");
@@ -561,7 +594,7 @@ internal static class CoopDiagnostics
         var kill = AtSeam();
         kill.Actors[0].Shield = 0;
         ArrowAt(kill, 0, 1, vx: fast);
-        for (int i = 0; i <= tuning.HitGraceTicks; i++)
+        for (int i = 0; i <= tuning.Player.HitGraceTicks; i++)
             kill.Step(0, 0);
         if (kill.Actors[0].Respawn == 0 || kill.Arrows[0].Mode != 1 || kill.Arrows[0].Vx != fast)
             throw new InvalidOperationException("A lethal hit did not preserve arrow velocity.");
@@ -573,9 +606,8 @@ internal static class CoopDiagnostics
         const int scale = CoopWorld.Scale;
         foreach (bool teammateDamage in new[] { true, false })
         {
-            var json = JsonSerializer.SerializeToNode(GameplayConfiguration.Current);
-            json["TeammateDamage"] = teammateDamage;
-            var tuning = json.Deserialize<GameplayTuning>();
+            var preset = GameplayConfiguration.Current;
+            var tuning = preset with { Arrows = preset.Arrows with { TeammateDamage = teammateDamage } };
 
             CoopWorld WithArrow(int owner)
             {
@@ -587,14 +619,14 @@ internal static class CoopDiagnostics
                 arena.Arrows[0] = new CoopWorld.Arrow
                 {
                     Mode = 1, Owner = owner, X = 215 * scale, Y = 92 * scale,
-                    Vx = tuning.ArrowLaunchSpeed * scale / 60, Cleared = 1, Wrapped = 1
+                    Vx = tuning.Arrows.ArrowLaunchSpeed * scale / 60, Cleared = 1, Wrapped = 1
                 };
                 return arena;
             }
 
             var hit = WithArrow(0);
             var self = WithArrow(1);
-            for (int t = 0; t <= tuning.HitGraceTicks; t++)
+            for (int t = 0; t <= tuning.Player.HitGraceTicks; t++)
             {
                 hit.Step(0, 0);
                 self.Step(0, 0);
@@ -620,7 +652,7 @@ internal static class CoopDiagnostics
         enemy.Vy = scale;
         world.Arrows[0] = new CoopWorld.Arrow { Mode = 2, Owner = 0, X = enemy.X, Y = enemy.Y - 8 * scale, Rest = 12 };
         world.Step(0, 0);
-        if (world.Tiles[0].Mode != 1 || world.Stats.Pickups != 1 || enemy.Ammo != world.Tuning.StartingArrows + 1)
+        if (world.Tiles[0].Mode != 1 || world.Stats.Pickups != 1 || enemy.Ammo != world.Tuning.Player.StartingArrows + 1)
             throw new InvalidOperationException("Ground enemy did not trigger terrain or pick up an arrow.");
         world.Tiles[0].Mode = 2;
         world.Tiles[0].Y = enemy.Y - (world.BodyHeight(CoopWorld.GroundEnemy, enemy) + CoopWorld.TileSize) * scale;
@@ -867,8 +899,11 @@ internal static class CoopDiagnostics
         {
             new ArenaPiece(ArenaPieceKind.Player1, 40, 100, 1, 1),
             new ArenaPiece(ArenaPieceKind.Player2, 60, 100, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Solid, 0, 100, 320, 10),
             new ArenaPiece(ArenaPieceKind.Wings, 38, 86, 24, 14),
-            new ArenaPiece(ArenaPieceKind.Flyer, 130, 44, 1, 1)
+            new ArenaPiece(ArenaPieceKind.Wings, 100, 86, 15, 14, wave: 1),
+            new ArenaPiece(ArenaPieceKind.Flyer, 130, 44, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Flyer, 140, 44, 1, 1, wave: 1)
         };
         var disabled = new ArenaDefinition(pieces, pvp: true);
         var enabled = new ArenaDefinition(pieces, pvp: true, wavesEnabled: true);
@@ -880,20 +915,441 @@ internal static class CoopDiagnostics
             throw new InvalidOperationException("PvP wave toggle did not round trip or control spawning.");
         foreach (bool solo in new[] { false, true })
         {
-            var world = new CoopWorld(GameplayConfiguration.Current, solo, disabled);
+            var world = new CoopWorld(GameplayConfiguration.Current, solo, enabled);
             var saved = world.InitialSnapshot();
+            world.Step(0, 0);
             world.Step(0, 0);
             if (world.HasFeather(0) || world.Actors[0].Wings != 1 || world.Actors[1].Wings != 0)
                 throw new InvalidOperationException("The feather did not go to exactly one actor.");
+            if ((world.Sounds & WorldSound.PowerUp) == 0 || (world.Sounds & WorldSound.Pickup) != 0)
+                throw new InvalidOperationException("Collecting a feather did not play the power-up cue.");
             var consumed = world.InitialSnapshot();
             world.Load(saved);
             if (!world.HasFeather(0))
                 throw new InvalidOperationException("Rollback did not restore the feather.");
             world.Step(0, 0);
+            world.Step(0, 0);
             if (!world.InitialSnapshot().AsSpan().SequenceEqual(consumed))
                 throw new InvalidOperationException("Replaying a feather pickup diverged.");
+
+            while (world.WaveIntroRemaining > 0)
+                world.Step(0, 0);
+            if (world.HasFeather(1))
+                throw new InvalidOperationException("A later-wave feather appeared too early.");
+            world.Actors[CoopWorld.FirstFlyer].Respawn = int.MaxValue;
+            world.Step(0, 0);
+            if (world.Stats.Wave != 2 || world.HasFeather(0) || !world.HasFeather(1))
+                throw new InvalidOperationException("Starting a new wave restored a collected feather or hid a newly available one.");
+
+            world.Actors[0].Respawn = world.ActionTick + 1;
+            world.Step(0, 0);
+            world.Step(0, 0);
+            if (world.Actors[0].Respawn != 0 || world.Actors[0].Wings != 0 || world.HasFeather(0) ||
+                (world.Sounds & WorldSound.PowerUp) != 0)
+                throw new InvalidOperationException("Respawning at a collected feather gave the player wings again.");
         }
-        Console.WriteLine("PvP wave toggle and single-use feather pickup passed in solo and co-op.");
+        Console.WriteLine("Single-use feathers survived wave transitions, respawn, and rollback in solo and co-op.");
+    }
+
+    private static void CheckFlyerBullets()
+    {
+        const int s = CoopWorld.Scale, flyer = CoopWorld.FirstFlyer;
+        var arena = new ArenaDefinition(new[]
+        {
+            new ArenaPiece(ArenaPieceKind.Player1, 100, 100, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2, 220, 100, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Solid, 0, 100, 320, 10),
+            new ArenaPiece(ArenaPieceKind.Solid, 110, 80, 10, 20)
+        });
+        foreach (bool solo in new[] { true, false })
+        {
+            CoopWorld Create() => new(GameplayConfiguration.Current, solo, arena);
+            var world = Create();
+            world.Actors[flyer] = new CoopWorld.Actor { Kind = ArenaPieceKind.Flyer, X = 70 * s, Y = 95 * s,
+                Health = 1, Facing = -1, FlyerAttackTick = 1 };
+            for (int tick = 1; tick <= 15; tick++)
+            {
+                world.Step(0, 0);
+                if (world.Bullets.Any(b => b.Expires != 0))
+                    throw new InvalidOperationException("A Flyer fired before the fourth shooting frame.");
+            }
+            var saved = world.InitialSnapshot();
+            world.Step(0, 0);
+            var shot = world.Bullets.Single(b => b.Expires != 0);
+            if (world.FlyerShotFrame(world.Actors[flyer]) != 3 || shot.X / s != 73 || shot.Y / s != 90 ||
+                shot.Vx <= 0 || world.Arrows.Any(a => a.Mode != 0))
+                throw new InvalidOperationException("The fourth shooting frame did not release a bullet from the Flyer's eye.");
+            var replayed = Create();
+            replayed.Load(saved);
+            replayed.Step(0, 0);
+            if (!world.InitialSnapshot().AsSpan().SequenceEqual(replayed.InitialSnapshot()))
+                throw new InvalidOperationException("Rolling back a Flyer shot changed the bullet state.");
+            for (int i = 0; i < 12; i++)
+                world.Step(0, 0);
+            if (world.Bullets.Any(b => b.Expires != 0) || world.Actors[0].Shield != 0 || world.Actors[0].Respawn != 0)
+                throw new InvalidOperationException("A shield did not absorb the bullet.");
+
+            CoopWorld Incoming()
+            {
+                var test = Create();
+                test.Bullets[0] = new CoopWorld.Bullet { X = 106 * s, Y = 90 * s, Vx = -3 * s, Expires = 100 };
+                return test;
+            }
+
+            var dash = Incoming();
+            int ammo = dash.Actors[0].Ammo;
+            var incoming = dash.InitialSnapshot();
+            dash.Step(CoopInput.Dodge | CoopInput.Right, 0);
+            if (dash.Bullets[0].Expires != 0 || dash.Actors[0].Shield != 1 || dash.Actors[0].Ammo != ammo ||
+                dash.Stats.Hits != 0 || dash.Stats.Catches != 0 || dash.Stats.Pickups != 0)
+                throw new InvalidOperationException("Dashing did not destroy the bullet cleanly.");
+            var destroyed = dash.InitialSnapshot();
+            dash.Load(incoming);
+            dash.Step(CoopInput.Dodge | CoopInput.Right, 0);
+            if (!dash.InitialSnapshot().AsSpan().SequenceEqual(destroyed))
+                throw new InvalidOperationException("Dash destruction changed after rollback.");
+
+            var crossing = Incoming();
+            crossing.Actors[0].Shield = 0;
+            crossing.Step(CoopInput.Dodge | CoopInput.Up, 0);
+            if (crossing.Bullets[0].Expires != 0 || crossing.Actors[0].Respawn != 0 || crossing.Stats.Hits != 0)
+                throw new InvalidOperationException("A moving bullet hurt an unshielded player during a dash.");
+
+            var preset = GameplayConfiguration.Current;
+            var swept = new CoopWorld(preset with { Player = preset.Player with { ActorWidthPixels = 3, DodgeSpeed = 8 * s } }, solo, arena);
+            swept.Bullets[0] = new CoopWorld.Bullet { X = 104 * s, Y = 90 * s, Vx = -s, Expires = 100 };
+            swept.Step(CoopInput.Dodge | CoopInput.Right, 0);
+            if (swept.Actors[0].X != 108 * s || swept.Bullets[0].Expires != 0 || swept.Stats.Hits != 0)
+                throw new InvalidOperationException("A fast dash skipped a bullet between its start and end positions.");
+
+            var damage = Incoming();
+            damage.Actors[0].Shield = 0;
+            damage.Step(0, 0);
+            if (damage.Actors[0].Respawn == 0 || damage.Bullets[0].Expires != 0)
+                throw new InvalidOperationException("A bullet did not damage an unshielded player and disappear.");
+            if (damage.Impacts.Count(impact => impact.Kind == ImpactKind.BulletImpact) != 1)
+                throw new InvalidOperationException("A player hit did not report one bullet impact.");
+
+            var wall = Create();
+            wall.Bullets[0] = new CoopWorld.Bullet { X = 109 * s, Y = 90 * s, Vx = 3 * s, Expires = 100 };
+            wall.Step(0, 0);
+            if (wall.Bullets[0].Expires != 0)
+                throw new InvalidOperationException("A wall did not absorb the bullet.");
+            var wallImpact = wall.Impacts.Single(impact => impact.Kind == ImpactKind.BulletImpact);
+            if (wallImpact.X != 110 * s || wallImpact.Y != 90 * s)
+                throw new InvalidOperationException("A wall burst was reported away from the contact point.");
+
+            CheckBulletFeedback(FeedbackFrame.Capture(wall), Incoming());
+        }
+        CheckFlyerSightAndTuning(arena);
+        CheckFlyerShotVariation();
+        Console.WriteLine("Flyer fourth-frame release, variable intervals, shield and terrain impacts, dash destruction, and rollback passed.");
+    }
+
+    private static void CheckMoonGlassAndCrusher()
+    {
+        const int s = CoopWorld.Scale;
+        const int warningTicks = 7;
+        var tuning = GameplayConfiguration.Current with
+        {
+            Tiles = GameplayConfiguration.Current.Tiles with { Crusher = new CrusherTuning { WarningTicks = warningTicks } }
+        };
+        ArenaDefinition Layout(CrusherTrigger trigger, int travel = 80) => LevelFiles.Decode(LevelFiles.Encode(new ArenaDefinition(new[]
+        {
+            new ArenaPiece(ArenaPieceKind.Player1, 38, 120, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2, 250, 120, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Solid, 0, 120, 320, 10),
+            new ArenaPiece(ArenaPieceKind.MoonGlass, 60, 80, 10, 40),
+            new ArenaPiece(ArenaPieceKind.Crusher, 110, 45, 20, 10, travel, trigger: trigger)
+        })));
+        foreach (bool solo in new[] { true, false })
+        {
+            var glass = new CoopWorld(GameplayConfiguration.Current, solo, Layout(CrusherTrigger.Both)) { Seeking = false };
+            glass.Step(CoopInput.Shoot | CoopInput.Right, 0);
+            glass.Step(CoopInput.Right, 0);
+            for (int tick = 0; tick < 25; tick++)
+                glass.Step(CoopInput.Right, 0);
+            if (glass.Actors[0].X > 56 * s || !glass.Arrows.Any(a => a.Mode == 1 && a.X > 70 * s))
+                throw new InvalidOperationException("Moon Glass did not stop the player and pass the arrow.");
+            glass.Bullets[0] = new CoopWorld.Bullet { X = 59 * s, Y = 105 * s, Vx = 3 * s, Expires = 1000 };
+            glass.Step(0, 0);
+            if (glass.Bullets[0].Expires != 0)
+                throw new InvalidOperationException("Moon Glass did not stop a Flyer bullet.");
+
+            var arena = Layout(CrusherTrigger.Bodies);
+            var crusher = new CoopWorld(tuning, solo, arena);
+            if (arena.Dynamic[0].Trigger != CrusherTrigger.Bodies || crusher.CrusherLane(0).Bottom != 120)
+                throw new InvalidOperationException("Crusher trigger mode or floor-limited lane did not survive level serialization.");
+            crusher.Actors[0].X = 120 * s;
+            crusher.Step(0, 0);
+            if (crusher.Tiles[0].Crusher != CoopWorld.CrusherPhase.Warning || crusher.TileRect(0).Y != 45 ||
+                crusher.Tiles[0].Timer != warningTicks)
+                throw new InvalidOperationException("Crusher did not warn before dropping.");
+            var copy = new CoopWorld(tuning, solo, arena);
+            copy.Load(crusher.InitialSnapshot());
+            bool crushed = false, reachedFloor = false;
+            for (int tick = 0; tick < 100; tick++)
+            {
+                crusher.Step(0, 0);
+                copy.Step(0, 0);
+                if (!crusher.InitialSnapshot().AsSpan().SequenceEqual(copy.InitialSnapshot()))
+                    throw new InvalidOperationException("Crusher changed during rollback resimulation.");
+                if ((tick < warningTicks - 1 && crusher.TileRect(0).Y != 45) ||
+                    (tick == warningTicks - 1 && crusher.TileRect(0).Y != 51))
+                    throw new InvalidOperationException("Crusher did not start dropping at the configured warning tick.");
+                crushed |= crusher.Stats.Crushed == 1 && crusher.Actors[0].Respawn != 0;
+                reachedFloor |= crusher.TileRect(0).Bottom == 120 && crusher.Tiles[0].Crusher == CoopWorld.CrusherPhase.Holding;
+            }
+            if (!crushed || !reachedFloor || crusher.TileRect(0).Y != 45 || crusher.Tiles[0].Crusher != CoopWorld.CrusherPhase.Idle)
+                throw new InvalidOperationException("Crusher did not crush, stop at the floor, and reset.");
+        }
+
+        foreach (var trigger in new[] { CrusherTrigger.Both, CrusherTrigger.Arrows, CrusherTrigger.Bodies })
+        {
+            var world = new CoopWorld(tuning, solo: true, arena: Layout(trigger)) { Seeking = false };
+            if (trigger == CrusherTrigger.Arrows)
+            {
+                world.Actors[0].X = 120 * s;
+                world.Step(0, 0);
+                if (world.Tiles[0].Crusher != CoopWorld.CrusherPhase.Idle)
+                    throw new InvalidOperationException("A body tripped an arrows-only crusher.");
+                world.Actors[0].X = 38 * s;
+            }
+            world.Arrows[0] = new CoopWorld.Arrow { Mode = 1, Owner = 0, X = 109 * s, Y = 70 * s, Vx = 3 * s };
+            world.Step(0, 0);
+            bool warned = world.Tiles[0].Crusher == CoopWorld.CrusherPhase.Warning;
+            if (warned != (trigger != CrusherTrigger.Bodies))
+                throw new InvalidOperationException("The crusher ignored its configured arrow trigger.");
+        }
+
+        var immediate = new CoopWorld(tuning with { Tiles = tuning.Tiles with
+            { Crusher = tuning.Tiles.Crusher with { WarningTicks = 0 } } }, solo: true, arena: Layout(CrusherTrigger.Bodies));
+        immediate.Actors[0].X = 120 * s;
+        immediate.Step(0, 0);
+        if (immediate.Tiles[0].Crusher != CoopWorld.CrusherPhase.Slamming || immediate.Tiles[0].Timer != 0 ||
+            (immediate.Sounds & WorldSound.CrusherWarning) != 0)
+            throw new InvalidOperationException("A zero-tick warning still entered the warning phase.");
+        immediate.Step(0, 0);
+        if (immediate.TileRect(0).Y != 51)
+            throw new InvalidOperationException("A zero-tick warning stalled the Crusher.");
+        CheckCrusherFeedback(tuning, Layout(CrusherTrigger.Bodies), reachesTerrain: true);
+        CheckCrusherFeedback(tuning, Layout(CrusherTrigger.Bodies, travel: 30), reachesTerrain: false);
+        Console.WriteLine("Moon Glass collision, configurable Crusher timing, triggers, and rollback passed.");
+        Console.WriteLine("Crusher warning and both stopping effects survived resimulation and played once on confirmation.");
+    }
+
+    private static void CheckCrusherFeedback(GameplayTuning tuning, ArenaDefinition arena, bool reachesTerrain)
+    {
+        const int s = CoopWorld.Scale;
+        var world = new CoopWorld(tuning, arena: arena);
+        var viewSettings = new GameFeelTuning();
+        var view = new ArenaFeedback(viewSettings, tuning);
+        var timeline = new CoopFeedback();
+        int warnings = 0, impacts = 0;
+        var stopCue = reachesTerrain ? WorldSound.CrusherImpact : WorldSound.CrusherTravelStop;
+        var stopKind = reachesTerrain ? ImpactKind.CrusherImpact : ImpactKind.CrusherTravelStop;
+        void Present(FeedbackFrame frame)
+        {
+            if ((frame.Sounds & WorldSound.CrusherWarning) != 0)
+                warnings++;
+            if ((frame.Sounds & stopCue) != 0)
+                impacts++;
+            view.Apply(frame, world);
+        }
+
+        world.Actors[0].X = 120 * s;
+        world.Actors[0].Y = 80 * s;
+        var beforeWarning = world.InitialSnapshot();
+        world.Step(0, 0);
+        var warning = FeedbackFrame.Capture(world);
+        if ((warning.Sounds & WorldSound.CrusherWarning) == 0)
+            throw new InvalidOperationException("Arming the Crusher did not report its warning cue.");
+        timeline.Record(warning);
+        world.Load(beforeWarning);
+        world.Actors[0].X = 38 * s;
+        world.Step(0, 0);
+        timeline.Record(FeedbackFrame.Capture(world));
+        timeline.PlayThrough(world.Tick, Present);
+        if (warnings != 0)
+            throw new InvalidOperationException("A canceled Crusher warning was presented.");
+
+        timeline.Reset();
+        world.Load(beforeWarning);
+        world.Step(0, 0);
+        timeline.Record(FeedbackFrame.Capture(world));
+        timeline.Record(warning);
+        timeline.PlayThrough(world.Tick, Present);
+        timeline.Record(warning);
+        timeline.PlayThrough(world.Tick, Present);
+        if (warnings != 1)
+            throw new InvalidOperationException("A regenerated Crusher warning played more than once.");
+
+        world.Actors[0].X = 38 * s;
+        for (int i = 0; i < 30; i++)
+        {
+            var beforeStep = world.InitialSnapshot();
+            world.Step(0, 0);
+            var stop = FeedbackFrame.Capture(world);
+            if ((stop.Sounds & stopCue) == 0)
+                continue;
+            var contact = stop.Impacts.Single(impact => impact.Kind == stopKind);
+            if (contact.Y != (reachesTerrain ? 120 : 85) * s || contact.WidthPixels != 20)
+                throw new InvalidOperationException("Crusher feedback reported the wrong contact geometry.");
+            var afterStep = world.InitialSnapshot();
+            timeline.Record(stop);
+            view.ApplyMotion(stop.Impacts);
+            if (view.Particles.Count != 0 || view.Shake != Point.Zero)
+                throw new InvalidOperationException("A predicted Crusher stop played its effect.");
+            world.Load(beforeStep);
+            world.Step(0, 0);
+            timeline.Record(FeedbackFrame.Capture(world));
+            timeline.PlayThrough(world.Tick, Present);
+            timeline.Record(stop);
+            timeline.PlayThrough(world.Tick, Present);
+            int dust = reachesTerrain ? 2 * viewSettings.CrusherDustPerSide : 0;
+            if (impacts != 1 || warnings != 1 || view.Particles.Count != dust ||
+                view.Particles.Any(p => p.Size != 1 || p.Dust) || view.Shake.X != 0 || view.Shake.Y <= 0 ||
+                !world.InitialSnapshot().AsSpan().SequenceEqual(afterStep))
+                throw new InvalidOperationException("A replayed Crusher stop produced duplicate or incorrect effects.");
+            return;
+        }
+        throw new InvalidOperationException("The Crusher never reported its stop.");
+    }
+
+    private static void CheckBulletFeedback(FeedbackFrame wall, CoopWorld world)
+    {
+        var view = new ArenaFeedback(new GameFeelTuning(), world.Tuning);
+        var timeline = new CoopFeedback();
+        void Present(FeedbackFrame frame) => view.Apply(frame, world);
+        int PinkPixels() => view.Particles.Count(p => p.Color == ArenaView.BulletColor && p.Size == 1 && !p.Dust);
+
+        // A dash prediction destroys the bullet, but the corrected input never touches it.
+        world.Bullets[0].Vx = Math.Abs(world.Bullets[0].Vx);
+        var saved = world.InitialSnapshot();
+        world.Step(CoopInput.Dodge | CoopInput.Right, 0);
+        var dash = FeedbackFrame.Capture(world);
+        if (dash.Impacts.Count(impact => impact.Kind == ImpactKind.BulletImpact) != 1)
+            throw new InvalidOperationException("A dash did not report exactly one bullet impact.");
+        view.ApplyMotion(dash.Impacts);
+        timeline.Record(dash);
+        timeline.PlayThrough(0, Present);
+        if (PinkPixels() != 0)
+            throw new InvalidOperationException("A predicted bullet burst played before confirmation.");
+        world.Load(saved);
+        world.Step(0, 0);
+        timeline.Record(FeedbackFrame.Capture(world));
+        timeline.PlayThrough(dash.Tick, Present);
+        if (PinkPixels() != 0)
+            throw new InvalidOperationException("A rolled-back bullet burst was still presented.");
+
+        timeline.Reset();
+        timeline.Record(dash);
+        world.Load(saved);
+        world.Step(CoopInput.Dodge | CoopInput.Right, 0);
+        timeline.Record(FeedbackFrame.Capture(world));
+        timeline.PlayThrough(dash.Tick, Present);
+        timeline.Record(dash);
+        timeline.PlayThrough(dash.Tick, Present);
+        if (PinkPixels() != 5)
+            throw new InvalidOperationException("A regenerated dash impact did not present exactly one pink burst.");
+
+        timeline.Record(wall with { Tick = dash.Tick + 1 });
+        timeline.PlayThrough(dash.Tick + 1, Present);
+        if (PinkPixels() != 10)
+            throw new InvalidOperationException("A later bullet impact did not add its own burst.");
+    }
+
+    private static void CheckFlyerShotVariation()
+    {
+        const int s = CoopWorld.Scale, variation = 12, interval = 120, frameTicks = 5;
+        var tuning = GameplayConfiguration.Current with { Enemies = new EnemyTuning
+        {
+            Flyer = new FlyerTuning { MovementSpeedPixelsPerSecond = 0, ShotIntervalTicks = interval,
+                ShotIntervalVariationTicks = variation, ShootingFrameTicks = frameTicks }
+        } };
+        var arena = new ArenaDefinition(new[]
+        {
+            new ArenaPiece(ArenaPieceKind.Player1, 160, 180, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2, 250, 180, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Solid, 0, 180, 320, 10)
+        });
+        var world = new CoopWorld(tuning, arena: arena);
+        const int first = CoopWorld.FirstFlyer;
+        for (int i = 0; i < 2; i++)
+            world.Actors[first + i] = new CoopWorld.Actor { Kind = ArenaPieceKind.Flyer, Facing = 1, Health = 1,
+                X = (110 + 14 * i) * s, Y = 175 * s, FlyerAttackTick = 1, Generation = 1 };
+        world.Actors[0].ProtectedUntil = 1000;
+        while (world.Tick < 30)
+            world.Step(0, 0);
+        var restored = new CoopWorld(tuning, arena: arena);
+        restored.Load(world.InitialSnapshot());
+        world.Step(0, 0);
+        restored.Step(0, 0);
+        int left = world.Actors[first].FlyerAttackTick, right = world.Actors[first + 1].FlyerAttackTick;
+        if (left == right || new[] { left, right }.Any(tick => Math.Abs(tick - 1 - interval) > variation) ||
+            !world.InitialSnapshot().AsSpan().SequenceEqual(restored.InitialSnapshot()))
+            throw new InvalidOperationException("Flyer intervals did not vary by spawn identity or survive restore.");
+        int before = world.Stats.EnemyShots;
+        int release = Math.Min(left, right) + 3 * frameTicks;
+        while (world.Tick < release - 1)
+            world.Step(0, 0);
+        if (world.Stats.EnemyShots != before)
+            throw new InvalidOperationException("A varied Flyer interval fired before its fourth frame.");
+        world.Step(0, 0);
+        int shooter = left < right ? first : first + 1;
+        if (world.Stats.EnemyShots != before + 1 || world.FlyerShotFrame(world.Actors[shooter]) != 3)
+            throw new InvalidOperationException("A varied Flyer interval did not fire on its fourth frame.");
+    }
+
+    private static void CheckFlyerSightAndTuning(ArenaDefinition arena)
+    {
+        const int s = CoopWorld.Scale, flyer = CoopWorld.FirstFlyer;
+        CoopWorld Create(int targetX, int range)
+        {
+            var tuning = GameplayConfiguration.Current with { Enemies = new EnemyTuning
+            {
+                Flyer = new FlyerTuning { BulletSpeedPixelsPerSecond = 90, MovementSpeedPixelsPerSecond = 0,
+                    ShootingFrameTicks = 2, ShootingRangePixels = range, ShotIntervalTicks = 24,
+                    ShotIntervalVariationTicks = 0, ReactionTicks = 4 }
+            } };
+            var world = new CoopWorld(tuning, solo: true, arena: arena);
+            world.Actors[0].X = targetX * s;
+            world.Actors[flyer] = new CoopWorld.Actor { Kind = ArenaPieceKind.Flyer, Facing = 1, Health = 1,
+                X = 70 * s, Y = 96 * s, FlyerAttackTick = 1 };
+            return world;
+        }
+
+        foreach (var scenario in new[] { Create(130, 80), Create(100, 20) })
+        {
+            for (int tick = 0; tick < 15; tick++)
+            {
+                scenario.Step(0, 0);
+                if (scenario.FlyerShotFrame(scenario.Actors[flyer]) != -1 || scenario.Stats.EnemyShots != 0)
+                    throw new InvalidOperationException("A Flyer wound up for a blocked or out-of-range target.");
+            }
+        }
+
+        var blockedAtRelease = Create(100, 80);
+        blockedAtRelease.Step(0, 0);
+        blockedAtRelease.Actors[0].X = 130 * s;
+        while (blockedAtRelease.Tick < 7)
+            blockedAtRelease.Step(0, 0);
+        if (blockedAtRelease.Stats.EnemyShots != 0)
+            throw new InvalidOperationException("A Flyer fired after its target moved behind a wall.");
+
+        var clear = Create(100, 80);
+        while (clear.Tick < 6) clear.Step(0, 0);
+        if (clear.Stats.EnemyShots != 0)
+            throw new InvalidOperationException("Custom shooting frames did not control the windup.");
+        clear.Step(0, 0);
+        if (clear.FlyerShotFrame(clear.Actors[flyer]) != 3 || clear.Bullets.Single(b => b.Expires != 0).Vx != 384)
+            throw new InvalidOperationException("Custom frame or bullet speed was ignored.");
+        while (clear.Tick < 30) clear.Step(0, 0);
+        if (clear.Stats.EnemyShots != 1)
+            throw new InvalidOperationException("The Flyer fired again before its configured interval.");
+        clear.Step(0, 0);
+        if (clear.Stats.EnemyShots != 2)
+            throw new InvalidOperationException("The Flyer did not fire again at its configured interval.");
     }
 
     private static ArenaDefinition WaveFixture() => new(new[]
@@ -963,7 +1419,7 @@ internal static class CoopDiagnostics
         var arena = LevelFiles.Decode(LevelFiles.Encode(new ArenaDefinition(pieces)));
         var world = new CoopWorld(tuning, arena: arena, playerCount: 4);
         if (world.WaveEnemiesRemaining != CoopWorld.EnemyCapacity || world.HasSpawnSlot(CoopInput.SpawnFlyer) ||
-            world.Actors.Take(4).Any(a => a.Respawn != 0 || a.Ammo != tuning.StartingArrows) ||
+            world.Actors.Take(4).Any(a => a.Respawn != 0 || a.Ammo != tuning.Player.StartingArrows) ||
             world.Actors.Skip(4).Any(a => a.Kind != ArenaPieceKind.Archer))
             throw new InvalidOperationException("Wave did not fill the shared enemy pool with four active players.");
 
@@ -1009,15 +1465,15 @@ internal static class CoopDiagnostics
         restored.Step(inputs);
         var boss = world.Actors[reused];
         if (world.Stats.Wave != 2 || world.WaveEnemiesRemaining != 1 ||
-            boss.Kind != ArenaPieceKind.Flying5 || boss.Health != tuning.Flying5Health || boss.Generation != 2 ||
+            boss.Kind != ArenaPieceKind.Flying5 || boss.Health != tuning.Enemies.Flying5.Health || boss.Generation != 2 ||
             world.Arrows[0].Mode == 3 || world.Arrows[0].SeekTarget > 0 ||
             (world.Arrows[0].HitMask & (1 << reused)) != 0 || (world.Tiles[0].HitMask & (1 << reused)) != 0 ||
             !world.InitialSnapshot().AsSpan().SequenceEqual(restored.InitialSnapshot()))
             throw new InvalidOperationException("Reused enemy slot retained stale state or diverged after restore.");
         if (world.WaveIntroRemaining != CoopWorld.WaveIntroTicks || world.IsTangible(reused))
             throw new InvalidOperationException("Later waves must use the same introduction.");
-        if (world.HasFeather(0) || !world.HasFeather(1) || world.HasJumpPad(0) || !world.HasJumpPad(1))
-            throw new InvalidOperationException("The second wave did not replace first-wave items.");
+        if (!world.HasFeather(0) || !world.HasFeather(1) || !world.HasJumpPad(0) || !world.HasJumpPad(1))
+            throw new InvalidOperationException("The second wave did not keep first-wave items and add its own.");
         for (int tick = 0; tick < CoopWorld.WaveIntroTicks; tick++)
         {
             world.Step(inputs);
@@ -1027,7 +1483,7 @@ internal static class CoopDiagnostics
             throw new InvalidOperationException("Wave fade or slow motion diverged after restore.");
         world.Actors[reused].Respawn = int.MaxValue;
         world.Step(inputs);
-        if (!world.WavesCleared)
+        if (!world.WavesCleared || !world.HasJumpPad(0) || !world.HasJumpPad(1))
             throw new InvalidOperationException("Clearing the final wave did not complete the encounter.");
         Console.WriteLine("Four player starts, 12 shared enemy slots, wave completion, and slot reuse after restore passed.");
     }
@@ -1114,7 +1570,8 @@ internal static class CoopDiagnostics
                 continue;
             }
             int before = session.World.Tick;
-            CoopInput input = waveFixture ? session.World.WaveIntroRemaining > 0 ? 0 : slot == 0
+            // Let the first Flyer fire before the script tries to clear the waves.
+            CoopInput input = waveFixture ? session.World.WaveIntroRemaining > 0 || before < 215 ? 0 : slot == 0
                 ? CoopInput.Right | (before % 18 < 6 ? CoopInput.Shoot : 0)
                 : (before + slot) % 29 == 0 ? CoopInput.Jump : 0
                 : Script(slot, before);
@@ -1219,11 +1676,11 @@ internal static class CoopDiagnostics
             world.Step(CoopInput.SpawnArcher | (solo ? CoopInput.SpawnFlying5 : 0),
                 solo ? 0 : CoopInput.SpawnFlying5);
             ref var boss = ref world.Actors[id];
-            if (boss.Respawn != 0 || boss.Shield != 0 || boss.Health != tuning.Flying5Health ||
-                world.Actors[CoopWorld.GroundEnemy].Ammo != tuning.StartingArrows)
+            if (boss.Respawn != 0 || boss.Shield != 0 || boss.Health != tuning.Enemies.Flying5.Health ||
+                world.Actors[CoopWorld.GroundEnemy].Ammo != tuning.Player.StartingArrows)
                 throw new InvalidOperationException("Flying5 did not spawn with unarmored health or the archer lost its starting ammo.");
 
-            for (int hit = 1; hit <= tuning.Flying5Health; hit++)
+            for (int hit = 1; hit <= tuning.Enemies.Flying5.Health; hit++)
             {
                 boss.SpawnUntil = 0;
                 boss.X = boss.PatrolX = 160 * s;
@@ -1236,23 +1693,23 @@ internal static class CoopDiagnostics
                 restored.Load(world.InitialSnapshot());
                 world.Step(0, 0);
                 restored.Step(0, 0);
-                bool defeated = hit == tuning.Flying5Health;
+                bool defeated = hit == tuning.Enemies.Flying5.Health;
                 var arrow = world.Arrows[hit - 1];
                 bool expectedArrow = defeated
                     ? arrow.Vx == 4 * s && arrow.Vy == 0 && arrow.Ricochet == 0
-                    : arrow.Vx == -tuning.ArrowShieldBounceSpeed * s / 60 &&
-                        arrow.Vy == -tuning.ArrowShieldHopSpeed * s / 60 && arrow.Ricochet == 3;
-                if (boss.Health != tuning.Flying5Health - hit || boss.Shield != 0 ||
+                    : arrow.Vx == -tuning.Arrows.ArrowShieldBounceSpeed * s / 60 &&
+                        arrow.Vy == -tuning.Arrows.ArrowShieldHopSpeed * s / 60 && arrow.Ricochet == 3;
+                if (boss.Health != tuning.Enemies.Flying5.Health - hit || boss.Shield != 0 ||
                     (boss.Respawn != 0) != defeated || arrow.Mode != 1 || !expectedArrow ||
                     (world.Sounds & WorldSound.Shield) != 0 ||
                     !world.InitialSnapshot().AsSpan().SequenceEqual(restored.InitialSnapshot()))
                     throw new InvalidOperationException($"Flying5 hit {hit} resolved incorrectly after restore.");
-                if (!defeated && tuning.Flying5StaggerTicks != 0)
+                if (!defeated && tuning.Enemies.Flying5.StaggerTicks != 0)
                 {
                     int x = boss.X, y = boss.Y;
                     boss.PatrolX += 50 * s;
                     world.Step(0, 0);
-                    if (boss.X != x || boss.Y != y || boss.Health != tuning.Flying5Health - hit)
+                    if (boss.X != x || boss.Y != y || boss.Health != tuning.Enemies.Flying5.Health - hit)
                         throw new InvalidOperationException("Flying5 did not stagger or was hit twice by one arrow.");
                 }
             }
@@ -1281,7 +1738,7 @@ internal static class CoopDiagnostics
         restoredSkims.Load(skims.InitialSnapshot());
         skims.Step(0, 0);
         restoredSkims.Step(0, 0);
-        bool canSkim = tuning.ArrowTerrainSkimPercent * 7 >= 100;
+        bool canSkim = tuning.Arrows.ArrowTerrainSkimPercent * 7 >= 100;
         Require(skims.Arrows[0].Mode == (canSkim ? 1 : 2) && skims.Arrows[1].Mode == (canSkim ? 1 : 2) &&
             skims.Arrows[2].Mode == 2, "shallow floor and wall shots skim, direct shot sticks");
         if (canSkim)
@@ -1297,13 +1754,13 @@ internal static class CoopDiagnostics
         Require((world.Sounds & WorldSound.Terrain) != 0, "terrain impact sound");
         world.Actors[0].X = 160 * s;
         world.Actors[0].Y = 205 * s;
-        world.Actors[0].Ammo = tuning.ArrowInventoryCapacity;
+        world.Actors[0].Ammo = tuning.Player.ArrowInventoryCapacity;
         for (int tick = 0; tick < 15; tick++)
             world.Step(0, 0);
         Require(world.Arrows[0].Mode == 2, "full quiver leaves an embedded arrow in the world");
         world.Actors[0].Ammo--;
         world.Step(0, 0);
-        Require(world.Actors[0].Ammo == tuning.ArrowInventoryCapacity && world.Arrows[0].Mode == 0,
+        Require(world.Actors[0].Ammo == tuning.Player.ArrowInventoryCapacity && world.Arrows[0].Mode == 0,
             "recovering the embedded enemy arrow");
 
         world = Arena();
@@ -1315,7 +1772,7 @@ internal static class CoopDiagnostics
             world.Arrows[2].Ricochet == 0, "swept head-on tink and independent follow-up shot");
         Require((world.Sounds & WorldSound.Tink) != 0, "tink sound");
         Require(world.Arrows[0].DeflectUntil > world.Tick, "harmless grace after tink");
-        Require(world.Arrows[0].Vy == -tuning.ArrowTinkHopSpeed * s / 60 &&
+        Require(world.Arrows[0].Vy == -tuning.Arrows.ArrowTinkHopSpeed * s / 60 &&
             world.Arrows[1].Vy == world.Arrows[0].Vy, "both tink arrows get the configured upward hop");
         var nearWall = Arena();
         nearWall.Arrows[0] = Shot(85, 48, 7, 0);
@@ -1347,11 +1804,11 @@ internal static class CoopDiagnostics
             tink.Advance();
         Require(tink.DrawnArrow(0, world.Arrows[0]).Vx < 0, "tink pose hold expires");
         int leftBounce = world.Arrows[0].Vx, rightBounce = world.Arrows[1].Vx;
-        int fallTick = 1 - world.Arrows[0].Vy / ((tuning.ArrowGravity * s + 1800) / 3600);
+        int fallTick = 1 - world.Arrows[0].Vy / ((tuning.Arrows.ArrowGravity * s + 1800) / 3600);
         for (int tick = 0; tick < fallTick; tick++)
         {
-            leftBounce = leftBounce * (100 - tuning.ArrowBounceHorizontalDragPercent) / 100;
-            rightBounce = rightBounce * (100 - tuning.ArrowBounceHorizontalDragPercent) / 100;
+            leftBounce = leftBounce * (100 - tuning.Arrows.ArrowBounceHorizontalDragPercent) / 100;
+            rightBounce = rightBounce * (100 - tuning.Arrows.ArrowBounceHorizontalDragPercent) / 100;
             world.Step(0, 0);
         }
         Require(world.Arrows[0].Vx == leftBounce && world.Arrows[1].Vx == rightBounce &&
@@ -1359,7 +1816,7 @@ internal static class CoopDiagnostics
         for (int tick = 0; tick < 60 && world.Arrows[0].Harmless > 0 && world.Arrows[0].Mode == 1; tick++)
             world.Step(0, 0);
         Require(world.Arrows[0].Mode == 1 && world.Arrows[0].Harmless == 0 &&
-            world.Arrows[0].Vy * 60 >= tuning.ArrowDeflectionLethalFallSpeed * s, $"gravity naturally rearms a high tink ({world.Arrows[0].Mode}, {world.Arrows[0].X / s}, {world.Arrows[0].Y / s}, {world.Arrows[0].Harmless}, {world.Arrows[0].Vy})");
+            world.Arrows[0].Vy * 60 >= tuning.Arrows.ArrowDeflectionLethalFallSpeed * s, $"gravity naturally rearms a high tink ({world.Arrows[0].Mode}, {world.Arrows[0].X / s}, {world.Arrows[0].Y / s}, {world.Arrows[0].Harmless}, {world.Arrows[0].Vy})");
         // Use the same deflection state on a clear falling approach to a living target.
         var falling = Arena();
         falling.Actors[0].Respawn = int.MaxValue;
@@ -1414,12 +1871,12 @@ internal static class CoopDiagnostics
                 Require(world.Stats.Shots == 0, "holding aim does not fire");
                 world.Step(0, 0);
                 var launch = world.Arrows[0];
-                int speed = tuning.ArrowLaunchSpeed * s / 60;
+                int speed = tuning.Arrows.ArrowLaunchSpeed * s / 60;
                 if (x != 0 && y != 0)
                     speed = speed * 181 / 256;
                 Require(launch.Vx == speed * x && launch.Vy == speed * y &&
                     launch.Cleared != 0 && world.Stats.Shots == 1 &&
-                    world.Actors[0].Ammo == tuning.StartingArrows - 1, "eight-way, charge-independent muzzle launch");
+                    world.Actors[0].Ammo == tuning.Player.StartingArrows - 1, "eight-way, charge-independent muzzle launch");
                 Require((world.Sounds & WorldSound.Bow) != 0, "bow release sound");
             }
         }
@@ -1474,7 +1931,7 @@ internal static class CoopDiagnostics
             enabled.Step(CoopInput.Right, 0);
             restored.Step(CoopInput.Right, 0);
             disabled.Step(CoopInput.Right, 0);
-            if (tuning.ArrowLaunchAssistRange == 28 && tuning.ArrowLaunchAssistTurn == 128)
+            if (tuning.Arrows.ArrowLaunchAssistRange == 28 && tuning.Arrows.ArrowLaunchAssistTurn == 128)
                 Require(Math.Sign(enabled.Arrows[0].Vy) == expectedTurn, name + " launch correction");
             Require(enabled.Stats.Shots == 1 && disabled.Arrows[0].Vy == 0 &&
                 enabled.InitialSnapshot().AsSpan().SequenceEqual(restored.InitialSnapshot()),
@@ -1486,7 +1943,7 @@ internal static class CoopDiagnostics
                 Y = ((startY - 9 + CoopWorld.Height) % CoopWorld.Height) * scale
             };
             flight.Step(0, 0);
-            if (tuning.ArrowBurstTicks > 1 && tuning.ArrowSeekTurn == 32 && tuning.ArrowSeekingRange == 72)
+            if (tuning.Arrows.ArrowBurstTicks > 1 && tuning.Arrows.ArrowSeekTurn == 32 && tuning.Arrows.ArrowSeekingRange == 72)
                 Require(Math.Sign(flight.Arrows[0].Vy) == expectedTurn, name + " early-flight steering");
             Console.WriteLine($"Assist {name}: release Vy {enabled.Arrows[0].Vy / (double)scale:0.000}, " +
                 $"early-flight Vy {flight.Arrows[0].Vy / (double)scale:0.000} px/tick.");
@@ -1508,14 +1965,14 @@ internal static class CoopDiagnostics
             var launch = new CoopWorld(tuning, arena: arena);
             launch.Step(aim, 0);
             launch.Step(CoopInput.Right, 0);
-            if (tuning.ArrowLaunchAssistRange == 28 && tuning.ArrowLaunchAssistTurn == 128)
+            if (tuning.Arrows.ArrowLaunchAssistRange == 28 && tuning.Arrows.ArrowLaunchAssistTurn == 128)
                 Require((launch.Arrows[0].Vy > 0) == arena.PvP, "launch assist against another player follows level mode");
 
             var flight = new CoopWorld(tuning, arena: arena);
             flight.Arrows[0] = new CoopWorld.Arrow
                 { Mode = 1, X = 105 * scale, Y = 81 * scale, Vx = 3 * scale, Age = 1 };
             flight.Step(0, 0);
-            if (tuning.ArrowBurstTicks > 1 && tuning.ArrowSeekTurn == 32 && tuning.ArrowSeekingRange == 72)
+            if (tuning.Arrows.ArrowBurstTicks > 1 && tuning.Arrows.ArrowSeekTurn == 32 && tuning.Arrows.ArrowSeekingRange == 72)
                 Require((flight.Arrows[0].SeekTarget == 2 && flight.Arrows[0].Vy > 0) == arena.PvP,
                     "early seeking against another player follows level mode");
         }
@@ -1528,20 +1985,20 @@ internal static class CoopDiagnostics
                 { Mode = 1, X = 110 * scale, Y = 80 * scale, Vx = 3 * scale, Age = 1 };
         early.Step(0, 0);
         off.Step(0, 0);
-        if (tuning.ArrowBurstTicks > 1 && tuning.ArrowSeekTurn >= 2 && tuning.ArrowSeekingRange >= 50)
+        if (tuning.Arrows.ArrowBurstTicks > 1 && tuning.Arrows.ArrowSeekTurn >= 2 && tuning.Arrows.ArrowSeekingRange >= 50)
             Require(early.Arrows[0].SeekTarget == flyer + 1 && early.Arrows[0].Vy > 0 && off.Arrows[0].Vy == 0,
                 "early steering should turn before gravity");
         Console.WriteLine($"Assist flight tick 2: Vy {early.Arrows[0].Vy / (double)scale:0.000} px/tick (off: {off.Arrows[0].Vy / (double)scale:0.000}).");
 
         foreach (var world in new[] { early, off })
         {
-            world.Arrows[0].Age = tuning.ArrowBurstTicks;
+            world.Arrows[0].Age = tuning.Arrows.ArrowBurstTicks;
             world.Arrows[0].Vy = 0;
             world.Step(0, 0);
         }
         Require(early.Arrows[0].SeekTarget == 0 && early.Arrows[0].Vy == off.Arrows[0].Vy && off.Arrows[0].Vy > 0,
             "gravity starts without seeking");
-        Console.WriteLine($"Assist gravity tick {tuning.ArrowBurstTicks + 1}: Vy {early.Arrows[0].Vy / (double)scale:0.000} px/tick, seeking off.");
+        Console.WriteLine($"Assist gravity tick {tuning.Arrows.ArrowBurstTicks + 1}: Vy {early.Arrows[0].Vy / (double)scale:0.000} px/tick, seeking off.");
     }
 
     private static CoopInput Script(int slot, int tick)

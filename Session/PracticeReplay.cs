@@ -80,7 +80,7 @@ internal sealed class PracticeReplay : IDisposable
             using var input = new BinaryReader(new MemoryStream(recording));
             input.BaseStream.Position = Magic.Length;
             if (input.ReadString() != GameplayConfiguration.Fingerprint)
-                throw new InvalidDataException("This recording requires matching gameplay.json.");
+                throw new InvalidDataException("This recording requires matching simulation settings in Config.");
             World = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: LevelFiles.Decode(input.ReadString()));
             snapshotOffset = (int)input.BaseStream.Position;
             if (recording.Length - snapshotOffset < CoopWorld.StateSize ||

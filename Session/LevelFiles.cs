@@ -22,7 +22,8 @@ internal static class LevelFiles
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? WavesEnabled = null);
     private sealed record Piece(ArenaPieceKind Kind, int X, int Y, int Width, int Height, int Travel = 0,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Wave = 0,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Flipped = false);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Flipped = false,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] CrusherTrigger Trigger = CrusherTrigger.Both);
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -30,22 +31,28 @@ internal static class LevelFiles
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         Converters = { new JsonStringEnumConverter() }
     };
+    // Preserve existing Windows lobby hashes while making them independent of the host OS.
+    private static readonly JsonSerializerOptions FingerprintJson = new(Json) { NewLine = "\r\n" };
 
-    public static string UserRoot => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Tower", "Levels");
+    private static readonly string Root = Path.Combine(
+        File.Exists(Path.Combine(Environment.CurrentDirectory, "Tower.sln"))
+            ? Environment.CurrentDirectory : AppContext.BaseDirectory,
+        "Levels");
 
-    public static string Encode(ArenaDefinition arena)
+    public static string Encode(ArenaDefinition arena) => Encode(arena, Json);
+
+    private static string Encode(ArenaDefinition arena, JsonSerializerOptions options)
     {
         var data = new Piece[arena.Pieces.Length];
         for (int i = 0; i < data.Length; i++)
         {
             var piece = arena.Pieces[i];
             var bounds = piece.Bounds;
-            data[i] = new Piece(piece.Kind, bounds.X, bounds.Y, bounds.Width, bounds.Height, piece.Travel, piece.Wave, piece.Flipped);
+            data[i] = new Piece(piece.Kind, bounds.X, bounds.Y, bounds.Width, bounds.Height, piece.Travel, piece.Wave, piece.Flipped, piece.Trigger);
         }
         return arena.PvP || !arena.WavesEnabled
-            ? JsonSerializer.Serialize(new Layout(arena.PvP, data, arena.WavesEnabled == !arena.PvP ? null : arena.WavesEnabled), Json)
-            : JsonSerializer.Serialize(data, Json);
+            ? JsonSerializer.Serialize(new Layout(arena.PvP, data, arena.WavesEnabled == !arena.PvP ? null : arena.WavesEnabled), options)
+            : JsonSerializer.Serialize(data, options);
     }
 
     public static ArenaDefinition Decode(string text, bool? pvp = null)
@@ -56,20 +63,17 @@ internal static class LevelFiles
         var pieces = layout?.Pieces;
         if (pieces == null || pieces.Any(p => p == null))
             throw new InvalidDataException("The level needs a list of pieces.");
-        return new ArenaDefinition(pieces.Select(p => new ArenaPiece(p.Kind, p.X, p.Y, p.Width, p.Height, p.Travel, p.Wave, p.Flipped)),
+        return new ArenaDefinition(pieces.Select(p => new ArenaPiece(p.Kind, p.X, p.Y, p.Width, p.Height, p.Travel, p.Wave, p.Flipped, p.Trigger)),
             pvp ?? layout.PvP, layout.WavesEnabled);
     }
 
     public static byte[] Fingerprint(ArenaDefinition arena) =>
-        SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Encode(arena)));
+        SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Encode(arena, FingerprintJson)));
 
-    public static LevelFile[] List(string userRoot = null)
+    public static LevelFile[] List(string root = null)
     {
         var files = new Dictionary<string, LevelFile>(StringComparer.OrdinalIgnoreCase);
-        ReadRoot(Path.Combine(AppContext.BaseDirectory, "Levels"), files);
-        ReadRoot(userRoot ?? UserRoot, files);
-        if (files.Count == 0)
-            files.Add("world1/world1-1", new LevelFile("world1", "world1-1", ArenaDefinition.Default));
+        ReadRoot(root ?? Root, files);
         return files.Values.OrderBy(f => f.PvP).ThenBy(f => int.Parse(f.World.AsSpan(5)))
             .ThenBy(f => int.Parse(f.Name.AsSpan(f.World.Length + 1))).ToArray();
     }
@@ -109,11 +113,11 @@ internal static class LevelFiles
         }
     }
 
-    public static string Save(LevelFile file, string userRoot = null)
+    public static string Save(LevelFile file, string root = null)
     {
         if (!IsWorldName(file.World) || !IsLevelName(file.World, file.Name))
             throw new ArgumentException("Use worldN/worldN-N for level names.");
-        string folder = Path.Combine(userRoot ?? UserRoot, file.Mode, file.World);
+        string folder = Path.Combine(root ?? Root, file.Mode, file.World);
         Directory.CreateDirectory(folder);
         string path = Path.Combine(folder, file.Name + ".json");
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";

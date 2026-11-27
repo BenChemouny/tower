@@ -1,0 +1,34 @@
+{
+  "Archer": {
+    "MovementSpeedPixelsPerSecond": 62,
+    "ReactionTicks": 1,
+    "ShotIntervalTicks": 142,
+    "DefeatTicks": 9,
+    "DefeatTravelPixels": 5
+  },
+  "Flyer": {
+    "MovementSpeedPixelsPerSecond": 60,
+    "HorizontalPatrolPeriodTicks": 102,
+    "VerticalPatrolPeriodTicks": 73,
+    "BulletSpeedPixelsPerSecond": 145,
+    "InitialShotDelayTicks": 60,
+    "ReactionTicks": 15,
+    "ShotIntervalTicks": 120,
+    "ShotIntervalVariationTicks": 12,
+    "ShootingFrameTicks": 5,
+    "ShootingRangePixels": 120,
+    "DefeatFallPixels": 8,
+    "DefeatTicks": 12,
+    "DefeatTravelPixels": 8
+  },
+  "Flying5": {
+    "MovementSpeedPixelsPerSecond": 60,
+    "HorizontalPatrolPeriodTicks": 102,
+    "VerticalPatrolPeriodTicks": 73,
+    "DefeatFallPixels": 12,
+    "Health": 5,
+    "StaggerTicks": 6,
+    "DefeatTicks": 17,
+    "DefeatTravelPixels": 5
+  }
+}

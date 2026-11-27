@@ -26,5 +26,10 @@
   "PitchVariationPercent": 7,
   "CatchLayerVolume": 0.1,
   "ShieldLayerVolume": 0.09,
-  "DefeatLayerVolume": 0.1
+  "DefeatLayerVolume": 0.1,
+  "CrusherShakeFrames": 7,
+  "CrusherShakePixels": 2,
+  "CrusherDustPerSide": 4,
+  "CrusherWarningVolume": 0.22,
+  "CrusherSlamVolume": 0.36
 }

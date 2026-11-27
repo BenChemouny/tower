@@ -59,12 +59,13 @@ internal sealed class LevelEditor(LevelFile file)
         }
 
         bool horizontal = kind == ArenaPieceKind.MovingX;
-        bool moving = horizontal || kind == ArenaPieceKind.MovingY;
+        bool vertical = ArenaDefinition.HasVerticalTravel(kind);
+        bool moving = horizontal || vertical;
         int range = moving ? travel : 0;
         width = Math.Min(width, CoopWorld.Width - (horizontal ? range : 0));
-        height = Math.Min(height, CoopWorld.Height - (kind == ArenaPieceKind.MovingY ? range : 0));
+        height = Math.Min(height, CoopWorld.Height - (vertical ? range : 0));
         x = Math.Clamp(x, 0, CoopWorld.Width - width - (horizontal ? range : 0));
-        y = Math.Clamp(y, 0, CoopWorld.Height - height - (kind == ArenaPieceKind.MovingY ? range : 0));
+        y = Math.Clamp(y, 0, CoopWorld.Height - height - (vertical ? range : 0));
         Remember();
         if (ArenaDefinition.PlayerSpawnSlot(kind) >= 0)
             pieces.RemoveAll(p => p.Kind == kind);
@@ -118,9 +119,9 @@ internal sealed class LevelEditor(LevelFile file)
             return null;
         var r = p.Bounds;
         int maxX = CoopWorld.Width - (p.Kind == ArenaPieceKind.MovingX ? p.Travel : 0);
-        int maxY = CoopWorld.Height - (p.Kind == ArenaPieceKind.MovingY ? p.Travel : 0);
+        int maxY = CoopWorld.Height - (ArenaDefinition.HasVerticalTravel(p.Kind) ? p.Travel : 0);
         return new ArenaPiece(p.Kind, Math.Clamp(r.X + delta.X, 0, maxX - r.Width),
-            Math.Clamp(r.Y + delta.Y, 0, maxY - r.Height), r.Width, r.Height, p.Travel, p.Wave, p.Flipped);
+            Math.Clamp(r.Y + delta.Y, 0, maxY - r.Height), r.Width, r.Height, p.Travel, p.Wave, p.Flipped, p.Trigger);
     }
 
     public void AdjustWave(int delta)
@@ -135,12 +136,26 @@ internal sealed class LevelEditor(LevelFile file)
 
     public void AdjustTravel(int delta)
     {
-        if (Selected is not { } p || p.Kind is not (ArenaPieceKind.MovingX or ArenaPieceKind.MovingY))
+        if (Selected is not { } p || !ArenaDefinition.HasTravel(p.Kind))
             return;
         var r = p.Bounds;
         int available = p.Kind == ArenaPieceKind.MovingX ? CoopWorld.Width - r.Right : CoopWorld.Height - r.Bottom;
         ReplaceSelected(new ArenaPiece(p.Kind, r.X, r.Y, r.Width, r.Height,
-            Math.Clamp(p.Travel + delta, 1, available), p.Wave, p.Flipped));
+            Math.Clamp(p.Travel + delta, 1, available), p.Wave, p.Flipped, p.Trigger));
+    }
+
+    public void CycleCrusherTrigger()
+    {
+        if (Selected is not { Kind: ArenaPieceKind.Crusher } crusher)
+            return;
+        var r = crusher.Bounds;
+        var trigger = crusher.Trigger switch
+        {
+            CrusherTrigger.Both => CrusherTrigger.Bodies,
+            CrusherTrigger.Bodies => CrusherTrigger.Arrows,
+            _ => CrusherTrigger.Both
+        };
+        ReplaceSelected(new ArenaPiece(crusher.Kind, r.X, r.Y, r.Width, r.Height, crusher.Travel, trigger: trigger));
     }
 
     public void ClearAll()
@@ -184,14 +199,14 @@ internal sealed class LevelEditor(LevelFile file)
             // Clip at the center seam. For horizontal movers the span includes the whole travel path.
             int width = horizontal ? Math.Min(r.Width, span - 1) : span;
             int travel = horizontal ? span - width : p.Travel;
-            mirrored.Add(new ArenaPiece(p.Kind, left, r.Y, width, r.Height, travel, flipped: p.Flipped));
+            mirrored.Add(new ArenaPiece(p.Kind, left, r.Y, width, r.Height, travel, flipped: p.Flipped, trigger: p.Trigger));
             mirrored.Add(new ArenaPiece(p.Kind, CoopWorld.Width - right, r.Y, width, r.Height, travel,
-                flipped: horizontal ? !p.Flipped : p.Flipped));
+                flipped: horizontal ? !p.Flipped : p.Flipped, trigger: p.Trigger));
         }
         if (pieces.SequenceEqual(mirrored))
             return;
         if (mirrored.Count > ArenaDefinition.PieceCapacity ||
-            mirrored.Count(p => ArenaDefinition.IsTerrain(p.Kind) && p.Kind is not (ArenaPieceKind.Solid or ArenaPieceKind.OneWay)) >
+            mirrored.Count(p => ArenaDefinition.IsDynamic(p.Kind)) >
                 ArenaDefinition.DynamicCapacity)
             throw new ArgumentException("Mirroring would exceed the arena’s platform limit.");
         Remember();

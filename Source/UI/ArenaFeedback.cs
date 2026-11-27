@@ -74,6 +74,16 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
             direction = direction == Vector2.Zero ? Vector2.UnitY : Vector2.Normalize(direction);
             switch (impact.Kind)
             {
+                case ImpactKind.CrusherImpact:
+                    CrusherDust(impact);
+                    StartShake(Vector2.UnitY, tuning.CrusherShakePixels, tuning.CrusherShakeFrames);
+                    break;
+                case ImpactKind.CrusherTravelStop:
+                    StartShake(Vector2.UnitY, tuning.CrusherShakePixels * .5f, tuning.CrusherShakeFrames);
+                    break;
+                case ImpactKind.BulletImpact:
+                    Burst(impact, -direction, ArenaView.BulletColor, 5);
+                    break;
                 case ImpactKind.BreakableShatter:
                     Burst(impact, -Vector2.UnitY, new Color(200, 133, 224), 7);
                     break;
@@ -209,8 +219,19 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
     }
 
     private void Burst(WorldImpact impact, Vector2 direction, Color color, int count, bool dust = false)
+        => Burst(new Vector2(impact.X, impact.Y) / CoopWorld.Scale, direction, color, count, dust);
+
+    private void CrusherDust(WorldImpact impact)
     {
-        var origin = new Vector2(impact.X, impact.Y) / CoopWorld.Scale;
+        var center = new Vector2(impact.X, impact.Y) / CoopWorld.Scale - Vector2.UnitY;
+        float edge = Math.Max(0, impact.WidthPixels / 2f - 1);
+        var color = new Color(197, 155, 127);
+        Burst(center - Vector2.UnitX * edge, Vector2.Normalize(new Vector2(-1, -.3f)), color, tuning.CrusherDustPerSide);
+        Burst(center + Vector2.UnitX * edge, Vector2.Normalize(new Vector2(1, -.3f)), color, tuning.CrusherDustPerSide);
+    }
+
+    private void Burst(Vector2 origin, Vector2 direction, Color color, int count, bool dust = false)
+    {
         var across = new Vector2(-direction.Y, direction.X);
         for (int i = 0; i < count && particles.Count < MaxParticles; i++)
         {
@@ -247,9 +268,9 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
         int id = impact.Target;
         var (duration, distance) = impact.TargetPose.Kind switch
         {
-            ArenaPieceKind.Archer => (gameplay.ArcherDefeatTicks, gameplay.ArcherDefeatTravelPixels),
-            ArenaPieceKind.Flying5 => (gameplay.Flying5DefeatTicks, gameplay.Flying5DefeatTravelPixels),
-            _ => (gameplay.FlyerDefeatTicks, gameplay.FlyerDefeatTravelPixels)
+            ArenaPieceKind.Archer => (gameplay.Enemies.Archer.DefeatTicks, gameplay.Enemies.Archer.DefeatTravelPixels),
+            ArenaPieceKind.Flying5 => (gameplay.Enemies.Flying5.DefeatTicks, gameplay.Enemies.Flying5.DefeatTravelPixels),
+            _ => (gameplay.Enemies.Flyer.DefeatTicks, gameplay.Enemies.Flyer.DefeatTravelPixels)
         };
         var travel = direction * distance;
         if (impact.TargetPose.Kind == ArenaPieceKind.Archer)
@@ -268,7 +289,7 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
         float progress = age / (float)effect.Duration;
         var offset = effect.Travel * (1 - (1 - progress) * (1 - progress));
         if (CoopWorld.IsFlyer(pose.Kind))
-            offset.Y += (pose.Kind == ArenaPieceKind.Flying5 ? gameplay.Flying5DefeatFallPixels : gameplay.FlyerDefeatFallPixels) * progress * progress;
+            offset.Y += (pose.Kind == ArenaPieceKind.Flying5 ? gameplay.Enemies.Flying5.DefeatFallPixels : gameplay.Enemies.Flyer.DefeatFallPixels) * progress * progress;
         pose.X += (int)(offset.X * CoopWorld.Scale);
         pose.Y += (int)(offset.Y * CoopWorld.Scale);
         pose.Aiming = pose.Dash = pose.Shield = pose.Health = pose.Ammo = 0;

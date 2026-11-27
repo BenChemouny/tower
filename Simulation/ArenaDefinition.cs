@@ -3,7 +3,8 @@ using System.Collections.Generic;
 
 namespace Tower;
 
-public enum ArenaPieceKind { Solid, OneWay, Falling, Breakable, MovingX, MovingY, JumpPad, Wings, Player1, Player2, Archer, Flyer, Flying5, Player3, Player4 }
+public enum ArenaPieceKind { Solid, OneWay, Falling, Breakable, MovingX, MovingY, JumpPad, Wings, Player1, Player2, Archer, Flyer, Flying5, Player3, Player4, MoonGlass, Crusher }
+public enum CrusherTrigger { Both, Bodies, Arrows }
 
 public readonly struct ArenaPiece
 {
@@ -12,13 +13,15 @@ public readonly struct ArenaPiece
     public int Travel { get; }
     public int Wave { get; }
     public bool Flipped { get; }
+    public CrusherTrigger Trigger { get; }
     public ArenaRect StartBounds => Flipped && ArenaDefinition.IsMoving(Kind) ?
         new ArenaRect(Bounds.X + (Kind == ArenaPieceKind.MovingX ? Travel : 0),
             Bounds.Y + (Kind == ArenaPieceKind.MovingY ? Travel : 0), Bounds.Width, Bounds.Height) : Bounds;
     public int SpawnFacing => ArenaDefinition.DefaultSpawnFacing(ArenaDefinition.PlayerSpawnSlot(Kind)) * (Flipped ? -1 : 1);
 
-    public ArenaPiece(ArenaPieceKind kind, int x, int y, int width, int height, int travel = 0, int wave = 0, bool flipped = false) =>
-        (Kind, Bounds, Travel, Wave, Flipped) = (kind, new ArenaRect(x, y, width, height), travel, wave, flipped);
+    public ArenaPiece(ArenaPieceKind kind, int x, int y, int width, int height, int travel = 0, int wave = 0,
+        bool flipped = false, CrusherTrigger trigger = CrusherTrigger.Both) =>
+        (Kind, Bounds, Travel, Wave, Flipped, Trigger) = (kind, new ArenaRect(x, y, width, height), travel, wave, flipped, trigger);
 }
 
 public sealed class ArenaDefinition
@@ -28,7 +31,8 @@ public sealed class ArenaDefinition
     public const int PieceCapacity = 1024;
     public const int DynamicCapacity = 16;
     private readonly ArenaPiece[] pieces, dynamic;
-    private readonly ArenaRect[] solids, oneWays;
+    private readonly int[] crushers;
+    private readonly ArenaRect[] solids, oneWays, moonGlass;
     private readonly ArenaPiece[] jumpPads, wings;
     private readonly ArenaPoint[] spawns;
     private readonly int[] spawnFacings = new int[CoopWorld.PlayerCapacity];
@@ -53,8 +57,11 @@ public sealed class ArenaDefinition
     public static bool IsWavePiece(ArenaPieceKind kind) =>
         IsEnemySpawn(kind) || kind is ArenaPieceKind.Wings or ArenaPieceKind.JumpPad;
     public static bool IsMoving(ArenaPieceKind kind) => kind is ArenaPieceKind.MovingX or ArenaPieceKind.MovingY;
+    public static bool HasVerticalTravel(ArenaPieceKind kind) => kind is ArenaPieceKind.MovingY or ArenaPieceKind.Crusher;
+    public static bool HasTravel(ArenaPieceKind kind) => kind == ArenaPieceKind.MovingX || HasVerticalTravel(kind);
+    public static bool IsDynamic(ArenaPieceKind kind) => HasTravel(kind) || kind is ArenaPieceKind.Falling or ArenaPieceKind.Breakable;
     public static bool IsTerrain(ArenaPieceKind kind) =>
-        kind is ArenaPieceKind.Solid or ArenaPieceKind.OneWay or ArenaPieceKind.Falling or ArenaPieceKind.Breakable || IsMoving(kind);
+        kind is ArenaPieceKind.Solid or ArenaPieceKind.OneWay or ArenaPieceKind.MoonGlass || IsDynamic(kind);
     public static (int Width, int Height) EnemySpawnSize(ArenaPieceKind kind) => kind switch
     {
         ArenaPieceKind.Archer => (9, 18),
@@ -65,8 +72,10 @@ public sealed class ArenaDefinition
 
     public ReadOnlySpan<ArenaPiece> Pieces => pieces;
     public ReadOnlySpan<ArenaPiece> Dynamic => dynamic;
+    internal ReadOnlySpan<int> Crushers => crushers;
     public ReadOnlySpan<ArenaRect> Solids => solids;
     public ReadOnlySpan<ArenaRect> OneWays => oneWays;
+    public ReadOnlySpan<ArenaRect> MoonGlass => moonGlass;
     public ReadOnlySpan<ArenaPiece> JumpPads => jumpPads;
     public ReadOnlySpan<ArenaPiece> Wings => wings;
     public ArenaPoint Spawn(int player) => spawns[player];
@@ -81,9 +90,11 @@ public sealed class ArenaDefinition
             throw new ArgumentException("An arena can contain at most 1024 pieces.");
         var solid = new List<ArenaRect>();
         var oneWay = new List<ArenaRect>();
+        var glass = new List<ArenaRect>();
         var pads = new List<ArenaPiece>();
         var pickups = new List<ArenaPiece>();
         var moving = new List<ArenaPiece>();
+        var crusherIndices = new List<int>();
         var enemySpawns = new List<ArenaPiece>();
         var enemyCounts = new int[MaxWaves];
         spawns = new ArenaPoint[CoopWorld.PlayerCapacity];
@@ -98,9 +109,12 @@ public sealed class ArenaDefinition
             if (piece.Wave < 0 || piece.Wave >= MaxWaves || (piece.Wave != 0 && !IsWavePiece(piece.Kind)))
                 throw new ArgumentException("Only enemies, feathers, and jump pads can be assigned to waves 1–16.");
             int travelLimit = piece.Kind == ArenaPieceKind.MovingX ? CoopWorld.Width - r.Right :
-                piece.Kind == ArenaPieceKind.MovingY ? CoopWorld.Height - r.Bottom : 0;
-            if (piece.Travel < 0 || piece.Travel > travelLimit || (IsMoving(piece.Kind) && piece.Travel == 0))
+                HasVerticalTravel(piece.Kind) ? CoopWorld.Height - r.Bottom : 0;
+            if (piece.Travel < 0 || piece.Travel > travelLimit || (HasTravel(piece.Kind) && piece.Travel == 0))
                 throw new ArgumentException("Moving platforms need a travel path inside the arena.");
+            if (!Enum.IsDefined(typeof(CrusherTrigger), piece.Trigger) ||
+                (piece.Trigger != CrusherTrigger.Both && piece.Kind != ArenaPieceKind.Crusher))
+                throw new ArgumentException("Only crushers have configurable triggers.");
             if (piece.Flipped && !CanFlip(piece.Kind))
                 throw new ArgumentException("Only moving platforms and spawn markers can be flipped.");
             if (IsWavePiece(piece.Kind) && (piece.Wave != 0 || IsEnemySpawn(piece.Kind)))
@@ -110,6 +124,7 @@ public sealed class ArenaDefinition
             {
                 case ArenaPieceKind.Solid: solid.Add(r); break;
                 case ArenaPieceKind.OneWay: oneWay.Add(r); break;
+                case ArenaPieceKind.MoonGlass: glass.Add(r); break;
                 case ArenaPieceKind.JumpPad: pads.Add(piece); break;
                 case ArenaPieceKind.Wings: pickups.Add(piece); break;
                 case ArenaPieceKind.Player1:
@@ -131,6 +146,10 @@ public sealed class ArenaDefinition
                     if (++enemyCounts[piece.Wave] > CoopWorld.EnemyCapacity)
                         throw new ArgumentException($"Wave {piece.Wave + 1} supports up to {CoopWorld.EnemyCapacity} enemies.");
                     enemySpawns.Add(piece);
+                    break;
+                case ArenaPieceKind.Crusher:
+                    crusherIndices.Add(moving.Count);
+                    moving.Add(piece);
                     break;
                 default: moving.Add(piece); break;
             }
@@ -159,6 +178,8 @@ public sealed class ArenaDefinition
                 throw new ArgumentException("Separate the player spawn markers.");
             foreach (var r in solid)
                 CheckSpawn(spawns[i], r);
+            foreach (var r in glass)
+                CheckSpawn(spawns[i], r);
             foreach (var piece in moving)
                 CheckSpawn(spawns[i], piece.StartBounds);
         }
@@ -172,6 +193,7 @@ public sealed class ArenaDefinition
                     {
                         var point = new ArenaPoint(x, y);
                         if (OverlapsAssigned(point, slot) || solid.Exists(r => SpawnOverlaps(point, r, 9, 18)) ||
+                            glass.Exists(r => SpawnOverlaps(point, r, 9, 18)) ||
                             moving.Exists(p => SpawnOverlaps(point, p.StartBounds, 9, 18)) ||
                             WavesEnabled && enemySpawns.Exists(p => EnemyOverlaps(point, p)))
                             continue;
@@ -190,6 +212,8 @@ public sealed class ArenaDefinition
             var (width, height) = EnemySpawnSize(enemy.Kind);
             foreach (var r in solid)
                 CheckSpawn(point, r, width, height);
+            foreach (var r in glass)
+                CheckSpawn(point, r, width, height);
             foreach (var piece in moving)
                 CheckSpawn(point, piece.StartBounds, width, height);
         }
@@ -197,9 +221,11 @@ public sealed class ArenaDefinition
         pieces = all.ToArray();
         solids = solid.ToArray();
         oneWays = oneWay.ToArray();
+        moonGlass = glass.ToArray();
         jumpPads = pads.ToArray();
         wings = pickups.ToArray();
         dynamic = moving.ToArray();
+        crushers = crusherIndices.ToArray();
     }
 
     private static bool EnemyOverlaps(ArenaPoint point, ArenaPiece enemy)

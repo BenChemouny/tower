@@ -64,7 +64,7 @@ public sealed partial class CoopWorld
         {
             var location = SpawnLocations[(start + offset) % SpawnLocations.Length];
             int x = location.X * Scale, y = location.Y * Scale;
-            if (BlocksActor(y, x, y, false, height, width) || SpawnOccupied(x, y, width, height))
+            if (MovementWorld.BlocksActor(y, x, y, false, height, width) || SpawnOccupied(x, y, width, height))
                 continue;
             PlaceEnemy(id, kind, location, 0);
             return;
@@ -118,8 +118,8 @@ public sealed partial class CoopWorld
         Actors[id] = new Actor { X = x, Y = y, Facing = facing, PatrolX = x, PatrolY = y, Kind = kind,
             Generation = Actors[id].Generation + 1, SpawnWave = wave, SpawnStart = Tick,
             SpawnUntil = wave == 0 ? Tick + DebugSpawnFadeTicks : Stats.WaveIntroUntil,
-            Ammo = kind == ArenaPieceKind.Archer ? Tuning.StartingArrows : 0,
-            Health = kind == ArenaPieceKind.Flying5 ? Tuning.Flying5Health : 1 };
+            Ammo = kind == ArenaPieceKind.Archer ? Tuning.Player.StartingArrows : 0,
+            Health = kind == ArenaPieceKind.Flying5 ? Tuning.Enemies.Flying5.Health : 1 };
         ClearArrowHitHistory(id);
         foreach (ref var tile in Tiles.AsSpan())
             tile.HitMask &= ~(1 << id);
@@ -135,7 +135,7 @@ public sealed partial class CoopWorld
                 continue;
             int width = BodyWidth(id), height = BodyHeight(id, actor);
             if (SpawnOccupied(actor.X, actor.Y, width, height, except: id, tangibleOnly: true) ||
-                BlocksActor(actor.Y, actor.X, actor.Y, false, height, width))
+                MovementWorld.BlocksActor(actor.Y, actor.X, actor.Y, false, height, width))
                 actor.SpawnUntil++;
         }
     }

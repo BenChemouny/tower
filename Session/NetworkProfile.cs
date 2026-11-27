@@ -34,16 +34,9 @@ internal sealed record NetworkProfile(
 
     private static Configuration Load()
     {
-        const string name = "rollback.json";
-        string path = File.Exists(name) ? name : Path.Combine(AppContext.BaseDirectory, name);
-        var config = JsonSerializer.Deserialize<Configuration>(File.ReadAllText(path),
-            new JsonSerializerOptions
-            {
-                UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-                RespectRequiredConstructorParameters = true
-            });
+        var config = ConfigFile.Read<Configuration>("network.json");
         if (config?.Profiles == null || config.Profiles.Length is < 1 or > ushort.MaxValue)
-            throw new InvalidDataException("rollback.json must contain at least one profile.");
+            throw new InvalidDataException("network.json must contain at least one profile.");
 
         int previousRtt = -1;
         double previousLoss = 0;
@@ -56,7 +49,7 @@ internal sealed record NetworkProfile(
                     profile.MaxRttMs <= previousRtt || profile.MaxRttMs >= ushort.MaxValue) ||
                 profile.MaxLossPercent < previousLoss || profile.MaxLossPercent > 100 ||
                 !GekkoSession.SupportsSettings(profile.Delay, profile.Window))
-                throw new InvalidDataException($"Invalid rollback.json profile at position {i + 1}. Check RTT and loss order, input delay, and rollback window.");
+                throw new InvalidDataException($"Invalid network.json profile at position {i + 1}. Check RTT and loss order, input delay, and rollback window.");
 
             previousRtt = profile.MaxRttMs ?? previousRtt;
             previousLoss = profile.MaxLossPercent;

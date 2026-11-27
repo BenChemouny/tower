@@ -131,12 +131,43 @@ internal sealed class SessionController : IDisposable
     }
 
     public LevelFile SelectedLevel { get; private set; }
+    private string advertisedSteamLevel;
 
     public void SelectLevel(LevelFile level)
     {
         SelectedLevel = level;
         Match.Arena = level?.Arena;
         Match.Error = null;
+    }
+
+    public void SelectSteamLevel(LevelFile level)
+    {
+        if (Match.SetSteamLevel(level))
+            SelectLevel(level);
+        else
+            Match.Error = "COULD NOT CHANGE THE STEAM LOBBY LEVEL";
+    }
+
+    public void SyncSteamLevel(bool reload = false)
+    {
+        if (!Match.InSteamLobby || Match.IsSteamHost || Match.Active)
+            return;
+        string advertised = Match.SteamLevel;
+        if (!reload && advertised == advertisedSteamLevel)
+            return;
+        advertisedSteamLevel = advertised;
+        try
+        {
+            var level = SteamLevelSelection.Resolve(advertised, LevelFiles.List(), out string error);
+            SelectLevel(level);
+            Match.Error = error;
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
+            SelectLevel(null);
+            Match.Error = "COULD NOT READ THE LEVELS FOLDER";
+            Console.Error.WriteLine(failure.Message);
+        }
     }
 
     public void ConnectUdp(int slot, string port, string remote, int latency, bool manual, byte delay, byte prediction)
@@ -151,13 +182,15 @@ internal sealed class SessionController : IDisposable
 
     public void ToggleSteamReady()
     {
+        SyncSteamLevel();
         if (SelectedLevel == null)
         {
-            Match.Error = "SELECT THE SAME LEVEL AS YOUR PEER";
+            Match.Error ??= Match.InSteamLobby && !Match.IsSteamHost
+                ? "WAITING FOR THE HOST TO SELECT A LEVEL" : "SELECT A LEVEL FIRST";
             return;
         }
         Match.Error = null;
-        Match.ToggleSteamReady();
+        Match.ToggleSteamReady(SelectedLevel);
     }
 
     public void OpenPractice(bool playground = false, LevelFile level = null)
@@ -251,6 +284,7 @@ internal sealed class SessionController : IDisposable
         EndPracticeRecording();
         playback = null;
         SelectedLevel = null;
+        advertisedSteamLevel = null;
         Match.Arena = null;
         ReplayError = null;
         InPlayground = false;
