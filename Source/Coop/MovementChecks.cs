@@ -8,6 +8,7 @@ internal static class MovementChecks
 {
     private static GameplayTuning T => GameplayConfiguration.Current;
     private const int S = CoopWorld.Scale;
+    private static int SpeedPerTick(int pixelsPerSecond) => (pixelsPerSecond * S + 30) / 60;
 
     private static CoopWorld At(int x = 214, int y = 100, ArenaDefinition arena = null)
     {
@@ -43,7 +44,7 @@ internal static class MovementChecks
         }
 
         var run = Lane();
-        const int topSpeed = 384;
+        int topSpeed = SpeedPerTick(T.Player.RunSpeedPixelsPerSecond);
         int accelerationTicks = (topSpeed + T.Player.GroundRunAcceleration - 1) / T.Player.GroundRunAcceleration;
         for (int tick = 1; tick <= accelerationTicks; tick++)
         {
@@ -107,16 +108,6 @@ internal static class MovementChecks
         Require(priority.Stats.Shots == 0 && priority.Actors[0].Dash > 0 && priority.Actors[0].Vy == 0,
             "dash wins over jump and shot release on the same tick");
 
-        if (T.Player.ActorWidthPixels == 9 && T.Player.ActorHeightPixels == 18)
-        {
-            var ledge = At(275, 64);
-            ledge.Actors[0].Vy = S;
-            ledge.Step(Right, 0);
-            Require(ledge.Actors[0].Ledge == 1 && ledge.Actors[0].Y == 64 * S, "held ledge stops a fall");
-            ledge.Step(Right | Jump, 0);
-            Require(ledge.Actors[0].Vy < 0 && ledge.Actors[0].Y < 64 * S, "jump leaves the ledge");
-        }
-
         if (T.Player.SlideSpeed >= 4 * S && T.Player.ActorCrouchHeightPixels <= 12 && T.Player.ActorHeightPixels > 12 &&
             T.Player.ActorWidthPixels >= 8)
         {
@@ -136,7 +127,7 @@ internal static class MovementChecks
             new ArenaPiece(ArenaPieceKind.Player2, 250, 100, 1, 1),
             new ArenaPiece(ArenaPieceKind.MovingX, 40, 100, 30, 10, travel: 20)
         });
-        const int runSpeed = 384;
+        int runSpeed = SpeedPerTick(T.Player.RunSpeedPixelsPerSecond);
         void WalkOff(CoopWorld playerWorld)
         {
             playerWorld.Actors[0].X = 40 * S - playerWorld.ActorWidth * S / 2 + S / 2;
@@ -155,7 +146,7 @@ internal static class MovementChecks
         byte[] checkpoint = world.InitialSnapshot();
         world.Step(Left | Jump, 0);
         Require(world.Impacts.Any(impact => impact.Kind == ImpactKind.Jump && impact.Target == 0 &&
-            impact.Vx == -runSpeed - 100 + S), "coyote jump inherits horizontal platform motion");
+            impact.Vx == -runSpeed - T.Player.RunJumpBoost + S), "coyote jump inherits horizontal platform motion");
 
         var replay = At(arena: arena);
         replay.Load(checkpoint);
@@ -170,13 +161,331 @@ internal static class MovementChecks
             expired.Step(Left, 0);
         expired.Step(Left | Jump, 0);
         Require(expired.Impacts.Any(impact => impact.Kind == ImpactKind.Jump && impact.Target == 0 &&
-            impact.Vx == -runSpeed - 100), "coyote jump after lift window expires gets no platform motion");
+            impact.Vx == -runSpeed - T.Player.RunJumpBoost), "coyote jump after lift window expires gets no platform motion");
+
+        // Regular platforms move by at most one pixel per tick. Seed the cache
+        // directly to exercise boosts stronger than either cap.
+        foreach (var (liftX, liftY, boostX, boostY) in new[]
+        {
+            (5 * S, -5 * S, SpeedPerTick(T.Player.MaxLiftBoostXPixelsPerSecond), -SpeedPerTick(T.Player.MaxLiftBoostUpPixelsPerSecond)),
+            (-5 * S, S, -SpeedPerTick(T.Player.MaxLiftBoostXPixelsPerSecond), 0)
+        })
+        {
+            var airborne = At(140, 100, arena);
+            ref var jumper = ref airborne.Actors[0];
+            jumper.Coyote = 2;
+            jumper.LiftTicks = 2;
+            jumper.LiftVx = liftX;
+            jumper.LiftVy = liftY;
+            ReplayStep(airborne, Jump, "clamped coyote lift");
+            Require(airborne.Impacts.Any(impact => impact.Kind == ImpactKind.Jump && impact.Target == 0 &&
+                impact.Vx == boostX && impact.Vy == -T.Player.JumpSpeed + boostY),
+                "coyote jump caps inherited X and discards downward lift");
+        }
+    }
+
+    private static void CheckDodgeMomentum()
+    {
+        var arena = new ArenaDefinition(new[]
+        {
+            new ArenaPiece(ArenaPieceKind.Player1, 70, 180, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2, 250, 180, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Solid, 0, 180, 320, 10),
+            new ArenaPiece(ArenaPieceKind.Breakable, 160, 70, 10, 55)
+        });
+        int diagonal = T.Player.DodgeSpeed * 181 / 256;
+        int fast = T.Player.DodgeSpeed + S;
+        foreach (var (input, incoming, launchX, launchY) in new[]
+        {
+            (Right | Dodge, fast, fast, 0),
+            (Left | Up | Dodge, -fast, -fast, -diagonal),
+            (Right | Up | Dodge, -fast, diagonal, -diagonal),
+            (Right | Up | Dodge, diagonal / 2, diagonal, -diagonal),
+            (Up | Dodge, fast, 0, -T.Player.DodgeSpeed)
+        })
+        {
+            var entry = At(70, 140, arena);
+            entry.Actors[0].Vx = incoming;
+            entry.Actors[0].Vy = -fast;
+            ReplayStep(entry, input, "dodge entry momentum");
+            var actor = entry.Actors[0];
+            Require(actor.X == 70 * S + launchX && actor.Y == 140 * S + launchY,
+                "dodge entry keeps only faster same-direction X");
+        }
+
+        var super = At(70, 180, arena);
+        super.Step(Right | Dodge, 0);
+        ReplayStep(super, Left | Jump, "super jump");
+        CheckLaunch(super, SpeedPerTick(T.Player.SuperJumpHorizontalSpeedPixelsPerSecond), -SpeedPerTick(T.Player.SuperJumpVerticalSpeedPixelsPerSecond), "super follows dodge direction");
+
+        var hyper = At(70, 175, arena);
+        hyper.Step(Right | Down | Dodge, 0);
+        Require(hyper.Actors[0].Vy > 0 && hyper.Actors[0].Slide == 0, "diagonal dodge is airborne before landing");
+        int beforeLanding = hyper.Actors[0].Vx;
+        ReplayStep(hyper, Right | Down | Jump, "down-diagonal dodge landing");
+        Require(hyper.Actors[0].Slide != 0 && hyper.Actors[0].Duck != 0 &&
+            hyper.Actors[0].Vy == 0 && hyper.Actors[0].Vx ==
+                (beforeLanding * T.Player.DodgeLandingSlideBoostPercent / 100) * T.Player.DodgeSpeedRetentionPercent / 100,
+            "down-diagonal dodge lands in a crouched slide");
+        ReplayStep(hyper, Right | Down | Jump, "buffered hyper jump");
+        CheckLaunch(hyper, SpeedPerTick(T.Player.SuperJumpHorizontalSpeedPixelsPerSecond) * T.Player.HyperHorizontalSpeedPercent / 100, -SpeedPerTick(T.Player.SuperJumpVerticalSpeedPixelsPerSecond) * T.Player.HyperVerticalSpeedPercent / 100,
+            "hyper uses buffered jump and leaves the slide");
+
+        int impactSpeed = SpeedPerTick(T.Player.RunSpeedPixelsPerSecond);
+        CoopWorld HitWall()
+        {
+            var world = At(155, 100, arena);
+            world.Actors[0].X = 160 * S - world.ActorWidth * S / 2;
+            world.Actors[0].Vx = impactSpeed;
+            world.Step(Right, 0);
+            Require(world.Actors[0].Vx == 0 && world.Actors[0].WallRetainedVx == impactSpeed &&
+                world.Actors[0].WallRetentionTicks == T.Player.WallRetentionTicks, "wall collision saves incoming X");
+            return world;
+        }
+
+        var cleared = HitWall();
+        cleared.Step(0, 0);
+        cleared.Tiles[0].Mode = 4;
+        ReplayStep(cleared, 0, "wall-speed restoration");
+        Require(cleared.Actors[0].Vx == impactSpeed, "wall clears within the retention window");
+
+        var reversed = HitWall();
+        reversed.Tiles[0].Mode = 4;
+        ReplayStep(reversed, Left, "wall-speed reversal");
+        Require(reversed.Actors[0].Vx < 0 && reversed.Actors[0].WallRetentionTicks == 0,
+            "reversing cancels retained wall speed");
+
+        var expired = HitWall();
+        for (int tick = 0; tick < T.Player.WallRetentionTicks; tick++)
+            expired.Step(0, 0);
+        expired.Tiles[0].Mode = 4;
+        ReplayStep(expired, 0, "wall-speed expiration");
+        Require(expired.Actors[0].Vx == 0, "wall clears after the retention window");
+
+        static void CheckLaunch(CoopWorld world, int vx, int vy, string label) =>
+            Require(world.Actors[0].Dash == 0 && world.Actors[0].Duck == 0 &&
+                world.Impacts.Any(impact => impact.Kind == ImpactKind.Jump && impact.Target == 0 &&
+                    impact.Vx == vx && impact.Vy == vy), label);
+
+    }
+
+    private static void ReplayStep(CoopWorld world, CoopInput input, string label)
+    {
+        var replay = At(arena: world.Arena);
+        replay.Load(world.InitialSnapshot());
+        world.Step(input, 0);
+        replay.Step(input, 0);
+        Require(replay.InitialSnapshot().AsSpan().SequenceEqual(world.InitialSnapshot()), label + " rollback");
+    }
+
+    private static void CheckCornerCorrection()
+    {
+        ArenaDefinition ArenaWith(ArenaPiece obstacle) => new(new[]
+        {
+            new ArenaPiece(ArenaPieceKind.Player1, 70, 100, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2, 250, 100, 1, 1),
+            obstacle
+        });
+
+        int halfWidth = T.Player.ActorWidthPixels * S / 2;
+        int height = T.Player.ActorHeightPixels;
+        int dodgeLimit = T.Player.DodgeCornerCorrectionPixels;
+        foreach (int offset in new[] { -dodgeLimit, dodgeLimit, dodgeLimit + 1 })
+        {
+            int top = offset < 0 ? 100 + offset : 70 - height;
+            int bottom = offset < 0 ? 140 : 100 - height + offset;
+            var world = At(70, 100, ArenaWith(new ArenaPiece(ArenaPieceKind.Solid, 100, top, 10, bottom - top)));
+            int startX = 100 * S - halfWidth;
+            world.Actors[0].X = startX;
+            ReplayStep(world, Right | Dodge, "horizontal dodge corner");
+            var actor = world.Actors[0];
+            if (offset > dodgeLimit)
+                Require(actor.X == startX && actor.Y == 100 * S && actor.Vx == 0, "dodge cannot exceed its corner correction limit");
+            else
+                Require(actor.X == startX + T.Player.DodgeSpeed && actor.Y == (100 + offset) * S &&
+                    actor.Vx > 0, "dodge clears a corner and completes horizontal motion");
+        }
+
+        int ceilingLimit = T.Player.CeilingCornerCorrectionPixels;
+        int dodgeCeilingLimit = T.Player.UpwardDodgeCeilingCornerCorrectionPixels;
+        foreach (var (offset, dodge) in new[]
+        {
+            (ceilingLimit, false), (ceilingLimit + 1, false),
+            (dodgeCeilingLimit, true), (dodgeCeilingLimit + 1, true)
+        })
+        {
+            var arena = ArenaWith(new ArenaPiece(ArenaPieceKind.Solid, 60, 70, 40, 10));
+            int startY = (80 + height) * S;
+            int startX = (100 - offset) * S + halfWidth;
+            var world = At(100, 80 + height, arena);
+            world.Actors[0].X = startX;
+            world.Actors[0].Vy = -T.Player.JumpSpeed;
+            ReplayStep(world, dodge ? Up | Dodge : 0, "ceiling corner");
+            var actor = world.Actors[0];
+            if (offset <= (dodge ? dodgeCeilingLimit : ceilingLimit))
+                Require(actor.X == startX + offset * S && actor.Y < startY && actor.Vy < 0,
+                    "rising player clears the ceiling and keeps upward motion");
+            else
+                Require(actor.X == startX && actor.Y == startY && actor.Vy == 0, "ceiling correction respects its limit");
+        }
+    }
+
+    private static void CheckSuperWallJump()
+    {
+        var arena = new ArenaDefinition(new[]
+        {
+            new ArenaPiece(ArenaPieceKind.Player1, 150, 120, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2, 250, 120, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Solid, 90, 40, 10, 140),
+            new ArenaPiece(ArenaPieceKind.Solid, 200, 40, 10, 140)
+        });
+        int halfWidth = T.Player.ActorWidthPixels * S / 2;
+        foreach (int away in new[] { -1, 1 })
+        foreach (bool upwardDodge in new[] { false, true })
+        {
+            var world = At(150, 120, arena);
+            world.Actors[0].X = away > 0 ? 100 * S + halfWidth : 200 * S - halfWidth;
+            if (upwardDodge)
+                world.Step(Up | Dodge, 0);
+
+            ReplayStep(world, Jump, upwardDodge ? "super wall jump" : "normal wall jump");
+            int vx = away * (upwardDodge ? SpeedPerTick(T.Player.SuperWallJumpHorizontalSpeedPixelsPerSecond) : T.Player.WallJumpSpeed);
+            int vy = -(upwardDodge ? SpeedPerTick(T.Player.SuperWallJumpVerticalSpeedPixelsPerSecond) : T.Player.JumpSpeed);
+            Require(world.Impacts.Any(impact => impact.Kind == ImpactKind.WallJump && impact.Target == 0 &&
+                impact.Vx == vx && impact.Vy == vy), "wall jump uses the expected launch velocity");
+        }
+    }
+
+    private static void CheckWallSlideAndHang()
+    {
+        var arena = new ArenaDefinition(new[]
+        {
+            new ArenaPiece(ArenaPieceKind.Player1, 90, 64, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2, 250, 180, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Solid, 100, 60, 100, 165)
+        });
+        int wallX = 100 * S - T.Player.ActorWidthPixels * S / 2;
+        int startSpeed = (T.Player.WallSlideStartSpeedPixelsPerSecond * S + 30) / 60;
+        int maxSpeed = (T.Player.WallSlideMaxSpeedPixelsPerSecond * S + 30) / 60;
+        int rampTicks = T.Player.WallSlideRampTicks;
+        var slide = At(90, 85, arena);
+        slide.Actors[0].X = wallX;
+        slide.Actors[0].Vy = startSpeed;
+        ReplayStep(slide, Right, "wall slide entry");
+        Require(slide.Actors[0].Vy == startSpeed && slide.Actors[0].Ledge == 0, "wall slide uses configured start speed");
+        ReplayStep(slide, Right, "wall slide ramp");
+        Require(slide.Actors[0].Vy == startSpeed + Math.Min((maxSpeed - startSpeed) / rampTicks, T.Player.JumpGravity),
+            "wall slide uses configured ramp");
+        slide.Actors[0].WallSlideTicks = rampTicks;
+        slide.Actors[0].Vy = maxSpeed;
+        ReplayStep(slide, Right, "wall slide maximum");
+        Require(slide.Actors[0].Vy == maxSpeed, "wall slide uses configured maximum speed");
+
+        var ledge = At(90, 64, arena);
+        int hangY = (60 + T.Player.LedgeHangDepthPixels) * S;
+        ledge.Actors[0].X = wallX - S;
+        ledge.Actors[0].Vy = S;
+        ReplayStep(ledge, Right, "ledge snap");
+        Require(ledge.Actors[0].Ledge == 1 && ledge.Actors[0].X == wallX &&
+            ledge.Actors[0].Y == hangY, "ledge snaps to the configured depth");
+        ReplayStep(ledge, Right | Up, "ledge hold");
+        Require(ledge.Actors[0].Y == hangY && ledge.Actors[0].Vy == 0, "pressing up holds the hang");
+
+        foreach (var release in new[] { Right | Down, (CoopInput)0 })
+        {
+            var drop = At(arena: arena);
+            drop.Load(ledge.InitialSnapshot());
+            ReplayStep(drop, release, "ledge release");
+            int graceTicks = T.Player.LedgeJumpGraceTicks;
+            Require(drop.Actors[0].Ledge == 0 && drop.Actors[0].Y > hangY &&
+                drop.Actors[0].LedgeGraceTicks == graceTicks, "release starts configured ledge grace");
+            drop.Actors[0].X -= 2 * S;
+            // Sample the boundary away from any wall, independent of grace duration.
+            drop.Actors[0].LedgeGraceTicks = Math.Min(graceTicks, 1);
+
+            var expired = At(arena: arena);
+            expired.Load(drop.InitialSnapshot());
+            expired.Step(Left, 0);
+            ReplayStep(expired, Jump, "expired ledge grace");
+            Require((expired.Sounds & WorldSound.Jump) == 0, "ledge grace expires at the configured boundary");
+
+            ReplayStep(drop, Jump, "last ledge grace tick");
+            Require(drop.Impacts.Any(impact => impact.Kind == ImpactKind.WallJump &&
+                impact.Target == 0 && impact.Vx < 0 && impact.Vy < 0) == (graceTicks > 0),
+                "ledge grace jumps away with neutral input when enabled");
+        }
+
+        ReplayStep(ledge, Right | Jump, "ledge jump");
+        Require(ledge.Actors[0].Ledge == 0 && ledge.Actors[0].X == wallX && ledge.Actors[0].Y < hangY,
+            "ledge jump rises before moving inward");
+        for (int tick = 0; tick < 60 && !(ledge.Actors[0].Vy == 0 && ledge.Actors[0].Y >= 59 * S); tick++)
+            ReplayStep(ledge, Right, "ledge jump onto platform");
+        Require(ledge.Actors[0].X > 100 * S && ledge.Actors[0].Y >= 59 * S &&
+            ledge.Actors[0].Y <= 60 * S && ledge.Actors[0].Vy == 0,
+            "ledge jump lands on top of the platform");
+    }
+
+    private static void CheckMovingWallContacts()
+    {
+        foreach (var platform in new[] { ArenaPieceKind.MovingX, ArenaPieceKind.MovingY })
+        {
+            var arena = new ArenaDefinition(new[]
+            {
+                new ArenaPiece(ArenaPieceKind.Player1, 70, 60, 1, 1),
+                new ArenaPiece(ArenaPieceKind.Player2, 250, 120, 1, 1),
+                new ArenaPiece(platform, 100, 60, 100, 100, travel: 20)
+            });
+            foreach (bool hanging in new[] { false, true })
+            {
+                var world = At(90, hanging ? 64 : 85, arena);
+                world.Actors[0].X = 100 * S - T.Player.ActorWidthPixels * S / 2;
+                world.Actors[0].Vy = S / 2;
+                world.Step(Right, 0);
+                var before = world.Actors[0];
+                Require(hanging ? before.Ledge == 1 : before.WallSlideDir == 1 && before.Ledge == 0,
+                    "player attaches to moving platform side");
+                ReplayStep(world, Right, "moving side carry");
+                var after = world.Actors[0];
+                Require(after.X - before.X == (platform == ArenaPieceKind.MovingX ? S : 0) &&
+                    after.Y - before.Y == (platform == ArenaPieceKind.MovingY ? S : 0) + after.Vy,
+                    "moving platform carries slide or hang along its axis");
+                if (hanging)
+                {
+                    ReplayStep(world, Right | Jump, "jump onto moving ledge");
+                    Require(world.Actors[0].Ledge == 0 && world.Actors[0].LedgeJumpDir == 1 &&
+                        world.Actors[0].Vy < 0, "moving ledge allows an inward jump");
+                }
+            }
+        }
+    }
+
+    private static void CheckGroundJumpBesideWall()
+    {
+        var arena = new ArenaDefinition(new[]
+        {
+            new ArenaPiece(ArenaPieceKind.Player1, 105, 125, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2, 250, 125, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Breakable, 100, 125, 10, 30),
+            new ArenaPiece(ArenaPieceKind.Solid, 110, 105, 100, 10)
+        });
+        var world = At(105, 125, arena);
+        world.Actors[0].X = 110 * S - T.Player.ActorWidthPixels * S / 2;
+        world.Actors[0].Y = 125 * S - 48;
+        ReplayStep(world, Jump, "ground jump beside wall");
+        Require(world.Impacts.Any(impact => impact.Kind == ImpactKind.Jump && impact.Target == 0 &&
+            impact.Vx == 0 && impact.Vy == -T.Player.JumpSpeed), "ground takes priority over adjacent wall");
     }
 
     public static void Run()
     {
         CheckMovementCurves();
         CheckLiftMomentum();
+        CheckDodgeMomentum();
+        CheckCornerCorrection();
+        CheckSuperWallJump();
+        CheckWallSlideAndHang();
+        CheckMovingWallContacts();
+        CheckGroundJumpBesideWall();
         if (T.Player.JumpBufferTicks == 6 && T.Player.FallSpeed >= 8 * T.Player.JumpGravity)
         {
             var valid = At();
@@ -196,7 +505,7 @@ internal static class MovementChecks
         Require(world.Actors[0].Dash > 0, "same-tick Dodge edges start one dodge");
         world.Step(Right, 0);
         world.Step(Right | DodgeAlt, 0);
-        Require(world.Actors[0].Dash == 0 && world.Actors[0].Vx > 384 &&
+        Require(world.Actors[0].Dash == 0 && world.Actors[0].Vx > SpeedPerTick(T.Player.RunSpeedPixelsPerSecond) &&
             world.Actors[0].Cooldown == T.Player.DodgeCooldownTicks, "tap cancel preserves boost and starts cooldown");
 
         world = At(130, 213);
@@ -273,14 +582,39 @@ internal static class MovementChecks
 
         world = At(264, 100);
         world.Step(Up | Dodge, 0);
+        Require(world.Actors[0].Coyote == T.Player.CoyoteTicks, "upward dodge starts with ordinary ground grace");
         world.Step(Up | DodgeAlt, 0);
-        world.Step(Up | Jump, 0);
-        Require(world.Actors[0].Vy < 0 && world.Actors[0].Coyote == 0,
+        ReplayStep(world, Up | Jump, "normal coyote jump after upward dodge");
+        Require(world.Actors[0].Vy < 0 && world.Actors[0].Coyote == 0 &&
+            world.Impacts.Any(impact => impact.Kind == ImpactKind.Jump && impact.Target == 0),
             "upward cancel into delayed jump");
         for (int i = 1; i < T.Player.DodgeCooldownTicks - 1; i++)
             world.Step(Up | Jump, 0);
         world.Step(Up | Dodge, 0);
         Require(world.Actors[0].Dash > 0 && world.Actors[0].Vy < 0, "elevator second upward dodge");
+
+        var floorOnly = new ArenaDefinition(new[]
+        {
+            new ArenaPiece(ArenaPieceKind.Player1, 150, 180, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2, 250, 180, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Solid, 0, 180, 320, 10)
+        });
+        foreach (var direction in new[] { Up, Up | Right })
+        {
+            var airborne = At(150, 180, floorOnly);
+            airborne.Step(direction | Dodge, 0);
+            Require(airborne.Actors[0].Coyote == T.Player.CoyoteTicks, "upward dodge adds no extra grace");
+            for (int tick = 0; tick < T.Player.CoyoteTicks; tick++)
+                airborne.Step(direction | Dodge, 0);
+            ReplayStep(airborne, direction | Jump, "upward dodge after ordinary grace expires");
+            Require((airborne.Sounds & WorldSound.Jump) == 0, "expired coyote cannot jump out of an upward dodge");
+        }
+
+        var openAir = At(60, 35);
+        openAir.Step(Up | Dodge, 0);
+        ReplayStep(openAir, Up | Jump, "open-air upward dodge");
+        Require(openAir.Actors[0].Dash > 0 && (openAir.Sounds & WorldSound.Jump) == 0,
+            "upward dodge started in open air does not grant a jump");
 
         world = At();
         world.Step(Right | Shoot, 0);

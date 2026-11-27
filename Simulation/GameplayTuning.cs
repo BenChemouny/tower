@@ -49,6 +49,34 @@ public sealed record PlayerTuning
     public int ActorWidthPixels { get; init; }
     public int ActorHeightPixels { get; init; }
     public int ActorCrouchHeightPixels { get; init; }
+    public int LedgeHangDepthPixels { get; init; } = 16;
+    public int WallSlideStartSpeedPixelsPerSecond { get; init; } = 30;
+    public int WallSlideMaxSpeedPixelsPerSecond { get; init; } = 96;
+    public int WallSlideRampTicks { get; init; } = 110;
+    public int LedgeJumpGraceTicks { get; init; } = 12;
+    public int RunSpeedPixelsPerSecond { get; init; } = 90;
+    public int RunJumpBoost { get; init; } = 100;
+    public int LedgeJumpInwardSpeedPixelsPerSecond { get; init; } = 90;
+    public int LiftMomentumTicks { get; init; } = 10;
+    public int MaxLiftBoostXPixelsPerSecond { get; init; } = 250;
+    public int MaxLiftBoostUpPixelsPerSecond { get; init; } = 130;
+    public int WallRetentionTicks { get; init; } = 4;
+    public int SuperJumpHorizontalSpeedPixelsPerSecond { get; init; } = 260;
+    public int SuperJumpVerticalSpeedPixelsPerSecond { get; init; } = 105;
+    public int SuperWallJumpHorizontalSpeedPixelsPerSecond { get; init; } = 170;
+    public int SuperWallJumpVerticalSpeedPixelsPerSecond { get; init; } = 160;
+    public int HyperHorizontalSpeedPercent { get; init; } = 125;
+    public int HyperVerticalSpeedPercent { get; init; } = 50;
+    public int DodgeLandingSlideBoostPercent { get; init; } = 120;
+    public int WallContactDistancePixels { get; init; } = 1;
+    public int WallSlideFloorClearancePixels { get; init; } = 5;
+    public int LedgeSideProbePixels { get; init; } = 2;
+    public int LedgeSearchHeightPixels { get; init; } = 9;
+    public int LedgeFloorClearancePixels { get; init; } = 5;
+    public int DodgeCornerCorrectionPixels { get; init; } = 4;
+    public int CeilingCornerCorrectionPixels { get; init; } = 4;
+    public int UpwardDodgeCeilingCornerCorrectionPixels { get; init; } = 5;
+    public int StompBounceSpeed { get; init; } = 420;
 }
 
 public sealed record ArrowTuning

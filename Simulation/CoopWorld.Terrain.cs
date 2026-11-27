@@ -238,6 +238,7 @@ public sealed partial class CoopWorld
     private void MovePlatform(int index, int destination, bool horizontal, bool falling = false)
     {
         ref var tile = ref Tiles[index];
+        bool carriesSideContacts = ArenaDefinition.IsMoving(Arena.Dynamic[index].Kind);
         ref int coordinate = ref (horizontal ? ref tile.X : ref tile.Y);
         while (coordinate != destination)
         {
@@ -257,8 +258,12 @@ public sealed partial class CoopWorld
                 int oldBottom = previous.Y + tileHeight;
                 bool riding = !falling && actor.Vy >= 0 &&
                     OnPlatformTop(actor.X, actor.Y, halfWidth, previous, tileWidth);
+                int clingDirection = actor.Ledge != 0 ? actor.Ledge : actor.WallSlideDir;
+                bool clinging = carriesSideContacts && clingDirection != 0 &&
+                    actor.Y > previous.Y && actor.Y - height * Scale < oldBottom &&
+                    OverlapsTileWidth(actor.X + clingDirection * Scale, previous.X, halfWidth, tileWidth);
 
-                if (riding)
+                if (riding || clinging)
                     TryPushActor(id, delta, horizontal, index, height, width);
 
                 if (!TileOverlapsBody(index, actor.X, actor.Y, height, halfWidth) ||

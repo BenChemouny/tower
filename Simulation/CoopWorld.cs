@@ -46,6 +46,9 @@ public sealed partial class CoopWorld : IMovementWorld
         public ArenaPieceKind Kind;
         public int CatchVx, CatchVy, MiracleTick, Ledge, Duck, Pressed, WallForce, PatrolX, PatrolY, ProtectedUntil;
         public int LiftVx, LiftVy, LiftTicks;
+        public int DodgeDirX, DodgeDirY, WallRetainedVx, WallRetentionTicks;
+        public int WallSlideTicks, WallSlideDir;
+        public int LedgeGraceTicks, LedgeGraceDir, LedgeJumpDir;
     }
     public struct Arrow
     {

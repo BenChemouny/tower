@@ -20,6 +20,25 @@ internal static class GameplayConfiguration
         if (player.ActorWidthPixels is < 3 or > 20 ||
             player.ActorHeightPixels is < 3 or > 32 || player.ActorCrouchHeightPixels < 3 ||
             player.ActorCrouchHeightPixels > player.ActorHeightPixels ||
+            player.LedgeHangDepthPixels is < 1 or > 32 ||
+            player.WallSlideStartSpeedPixelsPerSecond < 0 || player.WallSlideMaxSpeedPixelsPerSecond > 480 ||
+            player.WallSlideMaxSpeedPixelsPerSecond < player.WallSlideStartSpeedPixelsPerSecond ||
+            player.WallSlideRampTicks < 1 || player.LedgeJumpGraceTicks is < 0 or int.MaxValue ||
+            player.RunSpeedPixelsPerSecond is < 1 or > 480 || player.RunJumpBoost is < 0 or > 2048 ||
+            player.LedgeJumpInwardSpeedPixelsPerSecond is < 1 or > 480 ||
+            player.LiftMomentumTicks < 0 || player.WallRetentionTicks < 0 ||
+            player.MaxLiftBoostXPixelsPerSecond is < 0 or > 480 || player.MaxLiftBoostUpPixelsPerSecond is < 0 or > 480 ||
+            player.SuperJumpHorizontalSpeedPixelsPerSecond is < 1 or > 480 ||
+            player.SuperJumpVerticalSpeedPixelsPerSecond is < 1 or > 480 ||
+            player.SuperWallJumpHorizontalSpeedPixelsPerSecond is < 1 or > 480 ||
+            player.SuperWallJumpVerticalSpeedPixelsPerSecond is < 1 or > 480 ||
+            player.HyperHorizontalSpeedPercent is < 1 or > 200 || player.HyperVerticalSpeedPercent is < 1 or > 200 ||
+            player.DodgeLandingSlideBoostPercent is < 1 or > 200 || player.StompBounceSpeed is < 1 or > 2048 ||
+            player.WallContactDistancePixels is < 1 or > 16 || player.LedgeSideProbePixels is < 1 or > 16 ||
+            player.WallSlideFloorClearancePixels is < 1 or > 32 || player.LedgeFloorClearancePixels is < 1 or > 32 ||
+            player.LedgeSearchHeightPixels is < 0 or > 32 ||
+            player.DodgeCornerCorrectionPixels is < 0 or > 16 || player.CeilingCornerCorrectionPixels is < 0 or > 16 ||
+            player.UpwardDodgeCeilingCornerCorrectionPixels is < 0 or > 16 ||
             player.ArrowInventoryCapacity is < 1 or > 12 || player.StartingArrows < 0 ||
             player.StartingArrows > player.ArrowInventoryCapacity ||
             player.ShieldProtectionTicks is < 0 or > 60 ||
