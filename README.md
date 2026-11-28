@@ -68,6 +68,8 @@ Rebuild the native bridge for this version before launching Steam co-op. Previou
 
 The level picker reads the project’s `Levels/` folder when launched through `dotnet run`. A packaged build reads `Levels/` beside its executable. Editor saves go to the same folder the picker reads.
 
+Levels use a 420×240 arena with a 10×10 editor grid. The menu and editor use an 864×480 UI canvas. Matches draw the arena at its own aspect ratio, and the editor, replay player, and Playground tools fit it between their side controls. Use **F5** or **Hide Tools** in the Playground to switch to the full arena view. Earlier 320×240 recordings require their original build.
+
 In the level editor, open a room or use **New Level** or **New World** in the editor’s level picker. The right sidebar selects the current wave. New enemies, feathers, and jump pads go into that wave. Terrain and player spawn points are shared by all waves. To reassign a placed object, select it and use the arrows around **Move To**. Each wave can contain up to 12 enemies, and wave numbering must be consecutive. Use **Playtest** to try the draft and return to the same selection.
 
 For PvP rooms, use **Waves On/Off** in the editor’s right sidebar. Each wave, including the first, starts with two seconds of half-speed play while its enemies fade in and remain intangible. In play, jump pads stay active from their assigned wave onward. A feather stays available until an actor collects it and returns on a level reset.

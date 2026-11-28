@@ -77,16 +77,48 @@ public sealed partial class CoopWorld
         {
             var definition = Arena.Dynamic[i];
             var tile = Tiles[i];
-            if (!ArenaDefinition.IsMoving(definition.Kind) ||
+            if (definition.Kind != ArenaPieceKind.Crusher && !ArenaDefinition.IsMoving(definition.Kind) ||
                 !OnPlatformTop(x, y, halfWidth, tile, TileWidth(i) * Scale))
                 continue;
 
+            if (definition.Kind == ArenaPieceKind.Crusher)
+                return (0, tile.Crusher == CrusherPhase.Returning ? -CrusherReturnTravel(i, definition) : 0);
             int destination = MovingPlatformDestination(definition);
             return definition.Kind == ArenaPieceKind.MovingX
                 ? (destination - tile.X, 0)
                 : (0, destination - tile.Y);
         }
         return default;
+    }
+
+    private int CrusherReturnTravel(int index, ArenaPiece definition)
+    {
+        int remaining = Tiles[index].Y - definition.Bounds.Y * Scale;
+        int speed = SpeedPerTick(Tuning.Tiles.Crusher.ReturnSpeedPixelsPerSecond);
+        return PlatformTravel(index, Math.Min(speed, remaining), down: false).Travel;
+    }
+
+    private int FindCrusherLedge(int id, int direction, int lipY, int searchDistance)
+    {
+        var actor = Actors[id];
+        int probe = direction * Tuning.Player.LedgeSideProbePixels * Scale;
+        for (int i = 0; i < Arena.Dynamic.Length; i++)
+        {
+            var tile = Tiles[i];
+            if (Arena.Dynamic[i].Kind == ArenaPieceKind.Crusher && tile.Y <= lipY &&
+                lipY - tile.Y <= searchDistance && TouchesPlatformSide(i, tile, actor, BodyWidth(id), ActorHeight, probe))
+                return i;
+        }
+        return -1;
+    }
+
+    private int CrusherLedgeLift(int id, int direction)
+    {
+        int lipY = Actors[id].Y - LedgeHangDepth;
+        int index = FindCrusherLedge(id, direction, lipY + Scale, 2 * Scale);
+        return index >= 0 && Tiles[index].Crusher == CrusherPhase.Returning
+            ? -CrusherReturnTravel(index, Arena.Dynamic[index])
+            : 0;
     }
 
     private int MovingPlatformDestination(ArenaPiece definition)
@@ -172,7 +204,7 @@ public sealed partial class CoopWorld
                     tile.Crusher = CrusherPhase.Returning;
                 break;
             case CrusherPhase.Returning:
-                var (rise, _) = PlatformTravel(index, Math.Min(SpeedPerTick(tuning.ReturnSpeedPixelsPerSecond), tile.Y - home), down: false);
+                int rise = CrusherReturnTravel(index, definition);
                 MovePlatform(index, tile.Y - rise, horizontal: false);
                 if (tile.Y == home)
                 {
@@ -238,7 +270,7 @@ public sealed partial class CoopWorld
     private void MovePlatform(int index, int destination, bool horizontal, bool falling = false)
     {
         ref var tile = ref Tiles[index];
-        bool carriesSideContacts = ArenaDefinition.IsMoving(Arena.Dynamic[index].Kind);
+        var kind = Arena.Dynamic[index].Kind;
         ref int coordinate = ref (horizontal ? ref tile.X : ref tile.Y);
         while (coordinate != destination)
         {
@@ -259,9 +291,10 @@ public sealed partial class CoopWorld
                 bool riding = !falling && actor.Vy >= 0 &&
                     OnPlatformTop(actor.X, actor.Y, halfWidth, previous, tileWidth);
                 int clingDirection = actor.Ledge != 0 ? actor.Ledge : actor.WallSlideDir;
+                bool carriesSideContacts = ArenaDefinition.IsMoving(kind) ||
+                    kind == ArenaPieceKind.Crusher && (!falling || actor.Ledge != 0);
                 bool clinging = carriesSideContacts && clingDirection != 0 &&
-                    actor.Y > previous.Y && actor.Y - height * Scale < oldBottom &&
-                    OverlapsTileWidth(actor.X + clingDirection * Scale, previous.X, halfWidth, tileWidth);
+                    TouchesPlatformSide(index, previous, actor, width, height, clingDirection * Scale);
 
                 if (riding || clinging)
                     TryPushActor(id, delta, horizontal, index, height, width);
@@ -293,6 +326,10 @@ public sealed partial class CoopWorld
             }
         }
     }
+
+    private bool TouchesPlatformSide(int index, Tile tile, Actor actor, int width, int height, int probe) =>
+        actor.Y > tile.Y && actor.Y - height * Scale < tile.Y + TileHeight(index) * Scale &&
+        OverlapsTileWidth(actor.X + probe, tile.X, width * Scale / 2, TileWidth(index) * Scale);
 
     // A solid can carry or displace an actor. A blocked displacement is a crush
     // only when the actor still overlaps the moving solid.

@@ -202,7 +202,7 @@ public sealed partial class CoopWorld
                     return;
                 }
 
-                Jump(id, ref a, 0, 0, false);
+                Jump(id, ref a, 0, 0, false, ledgeLift: CrusherLedgeLift(id, ledge));
                 a.LedgeJumpDir = ledge;
             }
             else if (attached)
@@ -328,43 +328,54 @@ public sealed partial class CoopWorld
             BodyAt(id, a.X, a.Y + Scale))
             return;
 
+        int crusher = FindCrusherLedge(id, direction, a.Y, Tuning.Player.LedgeSearchHeightPixels * Scale);
+        if (crusher >= 0 && TrySnapToLedge(id, direction, Tiles[crusher].Y + LedgeHangDepth))
+            return;
+
         for (int offset = 0; offset <= Tuning.Player.LedgeSearchHeightPixels; offset++)
         {
             int hangY = (a.Y / Scale - offset) * Scale + LedgeHangDepth;
-            if (!CanHangAt(id, hangY, direction))
-                continue;
-
-            int y = a.Y;
-            while (y != hangY)
-            {
-                int nextY = y + Math.Clamp(hangY - y, -Scale, Scale);
-                if (MovementWorld.BlocksActor(y, a.X, nextY, false, ActorHeight) || BodyAt(id, a.X, nextY))
-                    return;
-                y = nextY;
-            }
-
-            // Find the closest clear fixed-point position beside the lip.
-            int clear = 0;
-            int blocked = Tuning.Player.LedgeSideProbePixels * Scale;
-            while (clear + 1 < blocked)
-            {
-                int middle = (clear + blocked) / 2;
-                int probeX = a.X + direction * middle;
-                if (MovementWorld.BlocksActor(y, probeX, y, true, ActorHeight) || BodyAt(id, probeX, y))
-                    blocked = middle;
-                else
-                    clear = middle;
-            }
-            int x = a.X + direction * clear;
-            if (x < 0 || x >= Width * Scale || y < 0 || y >= Height * Scale)
-                Stats.Wraps++;
-            a.X = Wrap(x, Width * Scale);
-            a.Y = Wrap(y, Height * Scale);
-            a.Vx = a.Vy = a.Coyote = a.LastPad = a.LiftTicks = a.WallRetentionTicks = 0;
-            a.LedgeGraceTicks = a.LedgeJumpDir = 0;
-            a.Facing = a.Ledge = direction;
-            return;
+            if (TrySnapToLedge(id, direction, hangY))
+                return;
         }
+    }
+
+    private bool TrySnapToLedge(int id, int direction, int hangY)
+    {
+        if (!CanHangAt(id, hangY, direction))
+            return false;
+
+        ref Actor a = ref Actors[id];
+        int y = a.Y;
+        while (y != hangY)
+        {
+            int nextY = y + Math.Clamp(hangY - y, -Scale, Scale);
+            if (MovementWorld.BlocksActor(y, a.X, nextY, false, ActorHeight) || BodyAt(id, a.X, nextY))
+                return false;
+            y = nextY;
+        }
+
+        // Find the closest clear fixed-point position beside the lip.
+        int clear = 0;
+        int blocked = Tuning.Player.LedgeSideProbePixels * Scale;
+        while (clear + 1 < blocked)
+        {
+            int middle = (clear + blocked) / 2;
+            int probeX = a.X + direction * middle;
+            if (MovementWorld.BlocksActor(y, probeX, y, true, ActorHeight) || BodyAt(id, probeX, y))
+                blocked = middle;
+            else
+                clear = middle;
+        }
+        int x = a.X + direction * clear;
+        if (x < 0 || x >= Width * Scale || y < 0 || y >= Height * Scale)
+            Stats.Wraps++;
+        a.X = Wrap(x, Width * Scale);
+        a.Y = Wrap(y, Height * Scale);
+        a.Vx = a.Vy = a.Coyote = a.LastPad = a.LiftTicks = a.WallRetentionTicks = 0;
+        a.LedgeGraceTicks = a.LedgeJumpDir = 0;
+        a.Facing = a.Ledge = direction;
+        return true;
     }
 
     private void RefreshLiftMomentum(ref Actor a, int width, bool ground)
@@ -403,7 +414,7 @@ public sealed partial class CoopWorld
         return 0;
     }
 
-    private void Jump(int id, ref Actor a, int dx, int wall, bool wing, bool super = false, bool superWall = false)
+    private void Jump(int id, ref Actor a, int dx, int wall, bool wing, bool super = false, bool superWall = false, int ledgeLift = 0)
     {
         a.LedgeGraceTicks = a.LedgeJumpDir = 0;
         bool hyper = super && a.Duck != 0;
@@ -418,7 +429,7 @@ public sealed partial class CoopWorld
         a.JumpSpeed = superWall ? SpeedPerTick(Tuning.Player.SuperWallJumpVerticalSpeedPixelsPerSecond) : super ? SpeedPerTick(Tuning.Player.SuperJumpVerticalSpeedPixelsPerSecond) :
             wing ? Tuning.Player.WingJumpSpeed : jumpPad != 0 ? Tuning.Tiles.PadJumpSpeed : Tuning.Player.JumpSpeed;
         a.JumpHold = wing ? Tuning.Player.WingJumpHoldTicks : Tuning.Player.JumpHoldTicks;
-        a.Vy = -a.JumpSpeed;
+        a.Vy = -a.JumpSpeed + Math.Clamp(ledgeLift, -SpeedPerTick(Tuning.Player.MaxLiftBoostUpPixelsPerSecond), 0);
         int wallSpeed = superWall ? SpeedPerTick(Tuning.Player.SuperWallJumpHorizontalSpeedPixelsPerSecond) : Tuning.Player.WallJumpSpeed;
         a.Vx = wall == 0 ? a.Vx + dx * Tuning.Player.RunJumpBoost : -wall * wallSpeed;
         if (super)

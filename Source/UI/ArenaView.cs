@@ -60,9 +60,9 @@ internal sealed class ArenaView : IDisposable
     private void DrawMatch(CoopWorld world, int localSlot, bool dark, Vector2? remotePosition,
         ArenaDisplay display, CoopWorld forecast, ArenaFeedback feedback)
     {
-        Box(0, 0, 320, 240, new Color(17, 15, 29));
+        Box(0, 0, CoopWorld.Width, CoopWorld.Height, new Color(17, 15, 29));
         Box(5, 36, 114, 204, new Color(25, 20, 40));
-        Box(200, 36, 116, 204, new Color(25, 20, 40));
+        Box(CoopWorld.Width - 120, 36, 116, 204, new Color(25, 20, 40));
         foreach (ArenaRect platform in world.Arena.Solids)
             Platform(platform, ground, Color.White);
         foreach (var platform in world.Arena.OneWays)

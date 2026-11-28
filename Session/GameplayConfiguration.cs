@@ -9,7 +9,7 @@ internal static class GameplayConfiguration
 {
     public static GameplayTuning Current { get; } = Load();
     public static string Fingerprint { get; } =
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(Current)));
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { CoopWorld.Width, CoopWorld.Height, Tuning = Current })));
     internal static readonly byte[] FingerprintBytes = Convert.FromHexString(Fingerprint);
 
     private static GameplayTuning Load()

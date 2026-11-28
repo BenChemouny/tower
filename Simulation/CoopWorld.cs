@@ -16,7 +16,7 @@ public sealed partial class CoopWorld : IMovementWorld
     public GameplayTuning Tuning { get; }
     private int MaxArrowAge => Math.Max(Tuning.Arrows.ArrowBurstTicks + 1, Tuning.Arrows.ShooterGraceTicks);
     private int ArrowFallLimit => Tuning.Arrows.ArrowTerminalSpeed * Scale / 60;
-    public const int Width = 320, Height = 240;
+    public const int Width = 420, Height = 240;
     public const int TileSize = 10;
     public int ActorWidth => Tuning.Player.ActorWidthPixels;
     public int ActorHeight => Tuning.Player.ActorHeightPixels;

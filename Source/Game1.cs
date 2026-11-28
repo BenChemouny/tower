@@ -8,7 +8,9 @@ namespace Tower;
 public sealed class Game1 : Game
 {
     private static readonly Color ClearColor = new(17, 16, 30);
+    private const float InGameUiOpacity = .7f;
     private RenderTarget2D arenaTarget;
+    private RenderTarget2D inGameUiTarget;
     private SpriteBatch arenaComposite;
     private CoopLobby lobby;
     private SteamCoopLobby steam;
@@ -51,14 +53,16 @@ public sealed class Game1 : Game
             lobby.QueueSteamInvite(launchInvite);
         ui = new TowerUi(this, lobby, audio);
         arenaComposite = new SpriteBatch(GraphicsDevice);
-        GraphicsDevice.DeviceResetting += ReleaseArenaTarget;
+        GraphicsDevice.DeviceResetting += ReleaseRenderTargets;
         Window.TextInput += OnTextInput;
     }
 
-    private void ReleaseArenaTarget(object sender, EventArgs args)
+    private void ReleaseRenderTargets(object sender, EventArgs args)
     {
         arenaTarget?.Dispose();
         arenaTarget = null;
+        inGameUiTarget?.Dispose();
+        inGameUiTarget = null;
     }
 
     private void OnTextInput(object sender, TextInputEventArgs input)
@@ -79,7 +83,8 @@ public sealed class Game1 : Game
             return;
 
         bool inArena = !ui.LevelScreenActive && (lobby.Session.Playing || lobby.Session.InPractice);
-        Rectangle layout = ArenaLayout.Fit(width, height, ui.Scaling);
+        Rectangle layout = ArenaLayout.Fit(width, height, ui.EditingLevel ? ArenaScaling.AspectFit : ui.Scaling);
+        ui.Layout(width, height, inArena || ui.EditingLevel ? layout : null);
         if (inArena)
         {
             arenaTarget ??= new RenderTarget2D(GraphicsDevice, CoopWorld.Width, CoopWorld.Height);
@@ -88,6 +93,17 @@ public sealed class Game1 : Game
             GraphicsDevice.Clear(ClearColor);
             var shake = lobby.ArenaShake;
             lobby.Render(Matrix.CreateTranslation(shake.X, shake.Y, 0));
+
+            if (inGameUiTarget == null || inGameUiTarget.Width != width || inGameUiTarget.Height != height)
+            {
+                inGameUiTarget?.Dispose();
+                inGameUiTarget = new RenderTarget2D(GraphicsDevice, width, height, false,
+                    SurfaceFormat.Color, DepthFormat.Depth24Stencil8);
+            }
+            GraphicsDevice.SetRenderTarget(inGameUiTarget);
+            GraphicsDevice.Viewport = new Viewport(0, 0, width, height);
+            GraphicsDevice.Clear(Color.Transparent);
+            ui.Draw();
             GraphicsDevice.SetRenderTarget(null);
         }
         GraphicsDevice.Viewport = new Viewport(0, 0, width, height);
@@ -95,11 +111,13 @@ public sealed class Game1 : Game
         if (inArena || ui.EditingLevel)
         {
             arenaComposite.Begin(samplerState: SamplerState.PointClamp);
-            arenaComposite.Draw(inArena ? arenaTarget : ui.EditorPreview, ArenaLayout.Arena(layout), Color.White);
+            arenaComposite.Draw(inArena ? arenaTarget : ui.EditorPreview, ArenaLayout.Arena(layout, ui.UsesToolDock), Color.White);
+            if (inArena)
+                arenaComposite.Draw(inGameUiTarget, Vector2.Zero, Color.White * InGameUiOpacity);
             arenaComposite.End();
         }
-        ui.Layout(width, height, inArena || ui.EditingLevel ? layout : null);
-        ui.Draw();
+        if (!inArena)
+            ui.Draw();
         base.Draw(gameTime);
     }
 
@@ -151,7 +169,7 @@ public sealed class Game1 : Game
         int width = GraphicsDevice.PresentationParameters.BackBufferWidth;
         int height = GraphicsDevice.PresentationParameters.BackBufferHeight;
         bool useArenaLayout = ui.EditingLevel || !ui.LevelScreenActive && (lobby.Session.Playing || lobby.Session.InPractice);
-        ui.Layout(width, height, useArenaLayout ? ArenaLayout.Fit(width, height, ui.Scaling) : null);
+        ui.Layout(width, height, useArenaLayout ? ArenaLayout.Fit(width, height, ui.EditingLevel ? ArenaScaling.AspectFit : ui.Scaling) : null);
         ui.Update(gameTime, active && !steam.OverlayActive);
 
         // Pacing changes when ticks are scheduled, never the simulation step.
@@ -165,8 +183,8 @@ public sealed class Game1 : Game
         lobby?.Dispose();
         audio?.Dispose();
         steam?.Dispose();
-        GraphicsDevice.DeviceResetting -= ReleaseArenaTarget;
-        ReleaseArenaTarget(this, EventArgs.Empty);
+        GraphicsDevice.DeviceResetting -= ReleaseRenderTargets;
+        ReleaseRenderTargets(this, EventArgs.Empty);
         arenaComposite?.Dispose();
         base.UnloadContent();
     }

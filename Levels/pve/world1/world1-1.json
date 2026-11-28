@@ -1,7 +1,7 @@
 [
   {
     "kind": "Player1",
-    "x": 35,
+    "x": 46,
     "y": 70,
     "width": 1,
     "height": 1,
@@ -9,7 +9,7 @@
   },
   {
     "kind": "Player2",
-    "x": 285,
+    "x": 374,
     "y": 70,
     "width": 1,
     "height": 1,
@@ -19,15 +19,15 @@
     "kind": "Solid",
     "x": 10,
     "y": 70,
-    "width": 50,
+    "width": 70,
     "height": 10,
     "travel": 0
   },
   {
     "kind": "Solid",
-    "x": 260,
+    "x": 340,
     "y": 70,
-    "width": 50,
+    "width": 70,
     "height": 10,
     "travel": 0
   },
@@ -35,37 +35,37 @@
     "kind": "Solid",
     "x": 0,
     "y": 170,
-    "width": 50,
+    "width": 70,
     "height": 10,
     "travel": 0
   },
   {
     "kind": "Solid",
-    "x": 270,
+    "x": 350,
     "y": 170,
-    "width": 50,
+    "width": 70,
     "height": 10,
     "travel": 0
   },
   {
     "kind": "Solid",
-    "x": 110,
+    "x": 140,
     "y": 105,
-    "width": 100,
+    "width": 140,
     "height": 10,
     "travel": 0
   },
   {
     "kind": "Solid",
-    "x": 110,
+    "x": 140,
     "y": 200,
-    "width": 100,
+    "width": 140,
     "height": 10,
     "travel": 0
   },
   {
     "kind": "MovingY",
-    "x": 75,
+    "x": 100,
     "y": 95,
     "width": 20,
     "height": 10,
@@ -74,7 +74,7 @@
   },
   {
     "kind": "MovingY",
-    "x": 225,
+    "x": 300,
     "y": 95,
     "width": 20,
     "height": 10,
@@ -82,15 +82,15 @@
   },
   {
     "kind": "OneWay",
-    "x": 130,
+    "x": 170,
     "y": 155,
-    "width": 60,
+    "width": 80,
     "height": 10,
     "travel": 0
   },
   {
     "kind": "Breakable",
-    "x": 100,
+    "x": 130,
     "y": 125,
     "width": 10,
     "height": 30,
@@ -98,7 +98,7 @@
   },
   {
     "kind": "Breakable",
-    "x": 210,
+    "x": 280,
     "y": 125,
     "width": 10,
     "height": 30,
@@ -106,7 +106,7 @@
   },
   {
     "kind": "Falling",
-    "x": 10,
+    "x": 20,
     "y": 120,
     "width": 30,
     "height": 10,
@@ -114,7 +114,7 @@
   },
   {
     "kind": "JumpPad",
-    "x": 151,
+    "x": 201,
     "y": 197,
     "width": 20,
     "height": 3,
@@ -130,7 +130,7 @@
   },
   {
     "kind": "MoonGlass",
-    "x": 310,
+    "x": 410,
     "y": 40,
     "width": 10,
     "height": 40,
@@ -138,7 +138,7 @@
   },
   {
     "kind": "Crusher",
-    "x": 130,
+    "x": 180,
     "y": 50,
     "width": 60,
     "height": 10,
@@ -146,7 +146,7 @@
   },
   {
     "kind": "Flyer",
-    "x": 25,
+    "x": 33,
     "y": 150,
     "width": 1,
     "height": 1,
@@ -154,7 +154,7 @@
   },
   {
     "kind": "Flyer",
-    "x": 295,
+    "x": 387,
     "y": 150,
     "width": 1,
     "height": 1,
@@ -162,7 +162,7 @@
   },
   {
     "kind": "Flyer",
-    "x": 155,
+    "x": 203,
     "y": 30,
     "width": 1,
     "height": 1,
@@ -170,7 +170,7 @@
   },
   {
     "kind": "Archer",
-    "x": 155,
+    "x": 203,
     "y": 50,
     "width": 1,
     "height": 1,
@@ -180,7 +180,7 @@
   },
   {
     "kind": "Archer",
-    "x": 165,
+    "x": 217,
     "y": 50,
     "width": 1,
     "height": 1,
@@ -189,7 +189,7 @@
   },
   {
     "kind": "Flying5",
-    "x": 155,
+    "x": 203,
     "y": 40,
     "width": 1,
     "height": 1,

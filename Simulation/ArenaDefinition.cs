@@ -105,7 +105,7 @@ public sealed class ArenaDefinition
             if (!Enum.IsDefined(typeof(ArenaPieceKind), piece.Kind) || r.X < 0 || r.Y < 0 ||
                 r.Width <= 0 || r.Height <= 0 || r.Width > CoopWorld.Width || r.Height > CoopWorld.Height ||
                 r.X > CoopWorld.Width - r.Width || r.Y > CoopWorld.Height - r.Height)
-                throw new ArgumentException("Arena pieces must be inside the 320x240 arena.");
+                throw new ArgumentException($"Arena pieces must be inside the {CoopWorld.Width}x{CoopWorld.Height} arena.");
             if (piece.Wave < 0 || piece.Wave >= MaxWaves || (piece.Wave != 0 && !IsWavePiece(piece.Kind)))
                 throw new ArgumentException("Only enemies, feathers, and jump pads can be assigned to waves 1–16.");
             int travelLimit = piece.Kind == ArenaPieceKind.MovingX ? CoopWorld.Width - r.Right :
@@ -252,16 +252,16 @@ public sealed class ArenaDefinition
 
     public static ArenaDefinition Default { get; } = new ArenaDefinition(new ArenaPiece[]
     {
-        new(ArenaPieceKind.Player1, 46, 100, 1, 1), new(ArenaPieceKind.Player2, 93, 100, 1, 1),
-        new(ArenaPieceKind.Solid, 0, 60, 30, 10), new(ArenaPieceKind.Solid, 80, 50, 30, 10),
-        new(ArenaPieceKind.Solid, 140, 60, 40, 10), new(ArenaPieceKind.Solid, 210, 50, 40, 10),
-        new(ArenaPieceKind.Solid, 280, 60, 40, 10), new(ArenaPieceKind.Solid, 0, 120, 30, 10),
-        new(ArenaPieceKind.Solid, 70, 100, 40, 10), new(ArenaPieceKind.Solid, 190, 100, 80, 10),
-        new(ArenaPieceKind.Solid, 280, 120, 40, 10), new(ArenaPieceKind.Solid, 140, 130, 40, 10),
-        new(ArenaPieceKind.Solid, 20, 180, 60, 10), new(ArenaPieceKind.Solid, 90, 160, 30, 10),
-        new(ArenaPieceKind.Solid, 190, 160, 40, 10), new(ArenaPieceKind.Solid, 240, 180, 60, 10),
-        new(ArenaPieceKind.OneWay, 140, 210, 40, 10), new(ArenaPieceKind.JumpPad, 240, 97, 20, 3),
-        new(ArenaPieceKind.Falling, 30, 100, 30, 10), new(ArenaPieceKind.Breakable, 110, 80, 10, 30),
-        new(ArenaPieceKind.MovingX, 34, 146, 20, 10, 32), new(ArenaPieceKind.MovingY, 150, 150, 20, 10, 40)
+        new(ArenaPieceKind.Player1, 60, 100, 1, 1), new(ArenaPieceKind.Player2, 122, 100, 1, 1),
+        new(ArenaPieceKind.Solid, 0, 60, 40, 10), new(ArenaPieceKind.Solid, 100, 50, 40, 10),
+        new(ArenaPieceKind.Solid, 180, 60, 60, 10), new(ArenaPieceKind.Solid, 280, 50, 50, 10),
+        new(ArenaPieceKind.Solid, 370, 60, 50, 10), new(ArenaPieceKind.Solid, 0, 120, 40, 10),
+        new(ArenaPieceKind.Solid, 90, 100, 50, 10), new(ArenaPieceKind.Solid, 250, 100, 100, 10),
+        new(ArenaPieceKind.Solid, 370, 120, 50, 10), new(ArenaPieceKind.Solid, 180, 130, 60, 10),
+        new(ArenaPieceKind.Solid, 30, 180, 70, 10), new(ArenaPieceKind.Solid, 120, 160, 40, 10),
+        new(ArenaPieceKind.Solid, 250, 160, 50, 10), new(ArenaPieceKind.Solid, 320, 180, 70, 10),
+        new(ArenaPieceKind.OneWay, 180, 210, 60, 10), new(ArenaPieceKind.JumpPad, 318, 97, 20, 3),
+        new(ArenaPieceKind.Falling, 40, 100, 30, 10), new(ArenaPieceKind.Breakable, 150, 80, 10, 30),
+        new(ArenaPieceKind.MovingX, 50, 146, 20, 10, 32), new(ArenaPieceKind.MovingY, 200, 150, 20, 10, 40)
     });
 }

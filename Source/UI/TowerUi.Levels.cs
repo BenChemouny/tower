@@ -69,8 +69,8 @@ internal sealed partial class TowerUi
 
         levelPicker.Children.Add(new SpriteRuntime
         {
-            X = SideWidth, Y = 0,
-            Width = CanvasWidth - 2 * SideWidth, Height = Height, Texture = pickerTexture,
+            X = ArenaLayout.PreviewCanvas.X, Y = ArenaLayout.PreviewCanvas.Y,
+            Width = ArenaLayout.PreviewCanvas.Width, Height = ArenaLayout.PreviewCanvas.Height, Texture = pickerTexture,
             WidthUnits = DimensionUnitType.Absolute, HeightUnits = DimensionUnitType.Absolute
         });
 

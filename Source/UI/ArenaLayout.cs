@@ -7,8 +7,14 @@ internal enum ArenaScaling { AspectFit, Integer }
 
 internal static class ArenaLayout
 {
-    public const int Width = 432, Height = CoopWorld.Height;
-    public const int SideWidth = (Width - CoopWorld.Width) / 2;
+    public const int Width = 432, Height = 240;
+    public const int CanvasScale = 2;
+    public const int ToolSideWidth = 112;
+    public const int CanvasWidth = Width * CanvasScale, CanvasHeight = Height * CanvasScale;
+    private const int PreviewWidth = CanvasWidth - 2 * ToolSideWidth;
+    private const int PreviewHeight = (PreviewWidth * CoopWorld.Height + CoopWorld.Width / 2) / CoopWorld.Width;
+    public static readonly Rectangle PreviewCanvas = new(ToolSideWidth, (CanvasHeight - PreviewHeight) / 2,
+        PreviewWidth, PreviewHeight);
 
     public static Rectangle Fit(int width, int height, ArenaScaling mode)
     {
@@ -20,9 +26,14 @@ internal static class ArenaLayout
         return new Rectangle((width - fittedWidth) / 2, (height - fittedHeight) / 2, fittedWidth, fittedHeight);
     }
 
-    public static Rectangle Arena(Rectangle layout)
+    public static Rectangle Arena(Rectangle layout, bool docked)
     {
-        int side = (int)MathF.Round(layout.Width * (SideWidth / (float)Width));
-        return new Rectangle(layout.X + side, layout.Y, Math.Max(1, layout.Width - 2 * side), layout.Height);
+        float scale = layout.Height / (float)CanvasHeight;
+        var bounds = docked ? PreviewCanvas : new Rectangle((Width - CoopWorld.Width) * CanvasScale / 2, 0,
+            CoopWorld.Width * CanvasScale, CoopWorld.Height * CanvasScale);
+        return new Rectangle(layout.X + (int)MathF.Round(bounds.X * scale),
+            layout.Y + (int)MathF.Round(bounds.Y * scale),
+            Math.Max(1, (int)MathF.Round(bounds.Width * scale)),
+            Math.Max(1, (int)MathF.Round(bounds.Height * scale)));
     }
 }

@@ -16,9 +16,9 @@ namespace Tower;
 
 internal sealed partial class TowerUi
 {
-    private const int PanelWidth = 640, Height = 480;
-    private const int CanvasWidth = ArenaLayout.Width * 2;
-    private const int SideWidth = ArenaLayout.SideWidth * 2;
+    private const int PanelWidth = 640, Height = ArenaLayout.CanvasHeight;
+    private const int CanvasWidth = ArenaLayout.CanvasWidth;
+    private const int SideWidth = ArenaLayout.ToolSideWidth;
     private const int RightPanel = CanvasWidth - SideWidth;
     private static readonly Color Ink = new(244, 239, 252);
     private static readonly Color Muted = new(188, 180, 210);
@@ -34,7 +34,10 @@ internal sealed partial class TowerUi
     private readonly TextRuntime steamStatus, steamMembers, steamCode, steamFriend, udpStatus, steamInitDetail;
     private readonly TextRuntime hudTitle, hudStatus, rightHudTitle, rightHudStatus, diagText, practiceText;
     private readonly NineSliceRuntime diagnosticsFrame;
-    private readonly Button arenaExit;
+    private readonly Button arenaExit, practiceToggle;
+    private readonly ContainerRuntime dockHud, liveHud;
+    private readonly TextRuntime liveStatus, livePeers;
+    private readonly NineSliceRuntime livePeerFrame;
     private readonly Button host, invite, inviteFriend, ready, join, friendPrev, friendNext;
     private readonly Button udpSlot, udpPort, udpPeer, udpConnect, udpLatency, udpDelay, udpPrediction, udpSmoothing, udpMode;
     private readonly TextBox joinCode;
@@ -43,6 +46,7 @@ internal sealed partial class TowerUi
     private readonly List<FrameworkElement> settingsControls = new();
     private readonly Button integerScaling, aspectFitScaling, diagnosticsToggle;
     public ArenaScaling Scaling { get; private set; }
+    public bool UsesToolDock => EditingLevel || practice.Visible || replayControls.Visible;
     private readonly TextRuntime replaySelection, replayBrowserStatus, replayPlaybackStatus;
     private readonly Button previousReplay, nextReplay, playReplay, pauseReplay;
     private readonly Button replayDisplay;
@@ -182,13 +186,23 @@ internal sealed partial class TowerUi
             WidenMenu(page);
         ConfigureMenuColumns(integerScalingHelp, aspectFitScalingHelp);
 
-        OverlayFrame(hud, 0, 0, SideWidth, Height);
-        OverlayFrame(hud, RightPanel, 0, SideWidth, Height);
-        hudTitle = Label(hud, "", 9, 15, Mint);
-        hudStatus = Label(hud, "", 9, 65);
-        rightHudTitle = Label(hud, "", RightPanel + 9, 15, Mint);
-        rightHudStatus = Label(hud, "", RightPanel + 9, 65);
+        dockHud = new ContainerRuntime { Width = CanvasWidth, Height = Height, HasEvents = false };
+        liveHud = new ContainerRuntime { Width = CanvasWidth, Height = Height, HasEvents = false };
+        hud.Children.Add(dockHud);
+        hud.Children.Add(liveHud);
+        OverlayFrame(dockHud, 0, 0, SideWidth, Height);
+        OverlayFrame(dockHud, RightPanel, 0, SideWidth, Height);
+        hudTitle = Label(dockHud, "", 9, 15, Mint);
+        hudStatus = Label(dockHud, "", 9, 65);
+        rightHudTitle = Label(dockHud, "", RightPanel + 9, 15, Mint);
+        rightHudStatus = Label(dockHud, "", RightPanel + 9, 65);
+        OverlayFrame(liveHud, 12, 8, 402, 28);
+        livePeerFrame = OverlayFrame(liveHud, 426, 8, 426, 28);
+        liveStatus = Label(liveHud, "", 20, 13, Mint);
+        livePeers = Label(liveHud, "", 434, 13);
+        liveStatus.FontScale = livePeers.FontScale = .65f;
         arenaExit = Action(hud, "MENU", 12, 438, 88, flow.ExitArena, height: 30);
+        practiceToggle = Action(hud, "TOOLS", 108, 438, 112, TogglePractice, height: 30);
 
         replayControls = Layer();
         replayControls.Width = CanvasWidth;
@@ -339,7 +353,7 @@ internal sealed partial class TowerUi
         bool inSolo = flow.Session.InPractice && !LevelScreenActive;
         levelPicker.Visible = levelChosen != null;
         levelEditorPage.Visible = EditingLevel;
-        diagnosticsToggle.IsVisible = !EditingLevel;
+        diagnosticsToggle.IsVisible = !LevelScreenActive;
         bool normal = !LevelScreenActive;
         main.Visible = normal && !inSolo && flow.MainMenu && flow.Submenu == MainSubmenu.None;
         tools.Visible = normal && flow.MainMenu && flow.Submenu == MainSubmenu.Tools;
@@ -378,6 +392,10 @@ internal sealed partial class TowerUi
         diagnostics.Visible = normal && showDiagnostics;
         practice.Visible = normal && flow.Session.InPlayground && showPractice && !showDiagnostics;
         replayControls.Visible = normal && flow.Session.InReplay;
+        dockHud.Visible = UsesToolDock;
+        liveHud.Visible = !UsesToolDock;
+        practiceToggle.IsVisible = normal && flow.Session.InPlayground;
+        practiceToggle.Text = showPractice ? "HIDE TOOLS" : "SHOW TOOLS";
         var steam = steamPanel.Visible || showDiagnostics ? flow.ReadSteamLobby() : default;
         if (steamPanel.Visible)
         {
@@ -519,6 +537,25 @@ internal sealed partial class TowerUi
                 rightHudStatus.Text += $"\n\nF6 Smooth\n{(flow.UdpCorrectionSmoothing ? "On" : "Off")}";
         }
 
+        if (liveHud.Visible && hud.Visible)
+        {
+            string left = hudTitle.Text.Replace('\n', ' ');
+            liveStatus.Text = $"{left}   {hudStatus.Text.Trim().Replace("\n", "  /  ")}";
+            livePeerFrame.X = inSolo ? 632 : 426;
+            livePeerFrame.Width = CanvasWidth - 12 - livePeerFrame.X;
+            livePeers.X = livePeerFrame.X + 8;
+            if (inSolo)
+                livePeers.Text = $"{rightHudTitle.Text}   {rightHudStatus.Text.Replace("\n", "  /  ")}".Trim();
+            else
+            {
+                livePeers.Text = string.Join("  /  ", Enumerable.Range(0, world.PlayerCount)
+                    .Where(slot => slot != flow.Slot).Select(slot =>
+                        $"P{slot + 1} {world.Actors[slot].Ammo} / {SideStatus(world.Actors[slot])}"));
+                if (!flow.SteamMode)
+                    livePeers.Text += flow.UdpCorrectionSmoothing ? "  /  F6 smooth on" : "  /  F6 smooth off";
+            }
+        }
+
         if (showDiagnostics)
         {
             string report = world != null && (flow.Session.Playing || flow.Session.Connecting)
@@ -567,7 +604,7 @@ internal sealed partial class TowerUi
         if (zoom <= 0)
             return;
         gum.Renderer.Camera.Zoom = zoom;
-        editorArena = EditingLevel && gameplay is { } editorLayout ? ArenaLayout.Arena(editorLayout) : Rectangle.Empty;
+        editorArena = EditingLevel && gameplay is { } editorLayout ? ArenaLayout.Arena(editorLayout, docked: true) : Rectangle.Empty;
         canvas.X = gameplay is { } layout ? layout.X / zoom : (width / zoom - CanvasWidth) / 2;
         canvas.Y = gameplay is { } bounds ? bounds.Y / zoom : (height / zoom - Height) / 2;
         diagnostics.X = CanvasWidth - PanelWidth;

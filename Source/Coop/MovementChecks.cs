@@ -6,13 +6,29 @@ namespace Tower;
 
 internal static class MovementChecks
 {
+    // Geometry for the movement and terrain interaction fixtures.
+    internal static ArenaDefinition FixtureArena { get; } = new ArenaDefinition(new ArenaPiece[]
+    {
+        new(ArenaPieceKind.Player1, 46, 100, 1, 1), new(ArenaPieceKind.Player2, 93, 100, 1, 1),
+        new(ArenaPieceKind.Solid, 0, 60, 30, 10), new(ArenaPieceKind.Solid, 80, 50, 30, 10),
+        new(ArenaPieceKind.Solid, 140, 60, 40, 10), new(ArenaPieceKind.Solid, 210, 50, 40, 10),
+        new(ArenaPieceKind.Solid, 280, 60, 40, 10), new(ArenaPieceKind.Solid, 0, 120, 30, 10),
+        new(ArenaPieceKind.Solid, 70, 100, 40, 10), new(ArenaPieceKind.Solid, 190, 100, 80, 10),
+        new(ArenaPieceKind.Solid, 280, 120, 40, 10), new(ArenaPieceKind.Solid, 140, 130, 40, 10),
+        new(ArenaPieceKind.Solid, 20, 180, 60, 10), new(ArenaPieceKind.Solid, 90, 160, 30, 10),
+        new(ArenaPieceKind.Solid, 190, 160, 40, 10), new(ArenaPieceKind.Solid, 240, 180, 60, 10),
+        new(ArenaPieceKind.OneWay, 140, 210, 40, 10), new(ArenaPieceKind.JumpPad, 240, 97, 20, 3),
+        new(ArenaPieceKind.Falling, 30, 100, 30, 10), new(ArenaPieceKind.Breakable, 110, 80, 10, 30),
+        new(ArenaPieceKind.MovingX, 34, 146, 20, 10, 32), new(ArenaPieceKind.MovingY, 150, 150, 20, 10, 40)
+    });
+
     private static GameplayTuning T => GameplayConfiguration.Current;
     private const int S = CoopWorld.Scale;
     private static int SpeedPerTick(int pixelsPerSecond) => (pixelsPerSecond * S + 30) / 60;
 
     private static CoopWorld At(int x = 214, int y = 100, ArenaDefinition arena = null)
     {
-        var world = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: arena);
+        var world = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: arena ?? FixtureArena);
         world.Actors[0].X = x * S;
         world.Actors[0].Y = y * S;
         for (int i = CoopWorld.GroundEnemy; i < world.Actors.Length; i++)
@@ -28,7 +44,7 @@ internal static class MovementChecks
 
     private static void CheckMovementCurves()
     {
-        var floor = new ArenaPiece(ArenaPieceKind.Solid, 0, 180, 320, 10);
+        var floor = new ArenaPiece(ArenaPieceKind.Solid, 0, 180, CoopWorld.Width, 10);
         CoopWorld Lane(bool lowCeiling = false)
         {
             var pieces = new[]
@@ -190,7 +206,7 @@ internal static class MovementChecks
         {
             new ArenaPiece(ArenaPieceKind.Player1, 70, 180, 1, 1),
             new ArenaPiece(ArenaPieceKind.Player2, 250, 180, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Solid, 0, 180, 320, 10),
+            new ArenaPiece(ArenaPieceKind.Solid, 0, 180, CoopWorld.Width, 10),
             new ArenaPiece(ArenaPieceKind.Breakable, 160, 70, 10, 55)
         });
         int diagonal = T.Player.DodgeSpeed * 181 / 256;
@@ -476,6 +492,47 @@ internal static class MovementChecks
             impact.Vx == 0 && impact.Vy == -T.Player.JumpSpeed), "ground takes priority over adjacent wall");
     }
 
+    private static void CheckCrusherRiding()
+    {
+        var arena = new ArenaDefinition(new[]
+        {
+            new ArenaPiece(ArenaPieceKind.Player1, 40, 150, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2, 250, 150, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Crusher, 100, 60, 60, 20, travel: 100)
+        });
+        foreach (var phase in new[] { CoopWorld.CrusherPhase.Returning, CoopWorld.CrusherPhase.Slamming })
+        {
+            var world = At(arena: arena);
+            world.Tiles[0].Crusher = phase;
+            world.Tiles[0].Y = 100 * S + S / 2;
+            world.Actors[0].X = 100 * S - world.ActorWidth * S / 2;
+            world.Actors[0].Y = world.Tiles[0].Y + 4 * S;
+            for (int tick = 0; tick < 3; tick++)
+            {
+                int beforeY = world.Tiles[0].Y;
+                ReplayStep(world, Right, "crusher ledge carry");
+                Require(world.Tiles[0].Y != beforeY && world.Actors[0].Ledge == 1 &&
+                    world.Actors[0].Y == world.Tiles[0].Y + T.Player.LedgeHangDepthPixels * S &&
+                    world.Stats.Hits == 0 && world.Actors[0].Respawn == 0,
+                    "crusher carries a hanging player without damage");
+            }
+
+            int lift = phase == CoopWorld.CrusherPhase.Returning
+                ? SpeedPerTick(Math.Min(T.Tiles.Crusher.ReturnSpeedPixelsPerSecond, T.Player.MaxLiftBoostUpPixelsPerSecond))
+                : 0;
+            var onTop = At(arena: arena);
+            onTop.Load(world.InitialSnapshot());
+            onTop.Actors[0].Ledge = 0;
+            onTop.Actors[0].X = 130 * S;
+            onTop.Actors[0].Y = onTop.Tiles[0].Y;
+            ReplayStep(onTop, Jump, "crusher top jump");
+            ReplayStep(world, Right | Jump, "crusher ledge jump");
+            foreach (var jump in new[] { onTop, world })
+                Require(jump.Impacts.Any(impact => impact.Kind == ImpactKind.Jump && impact.Target == 0 &&
+                    impact.Vy == -T.Player.JumpSpeed - lift), "only a rising crusher boosts jump lift");
+        }
+    }
+
     public static void Run()
     {
         CheckMovementCurves();
@@ -485,6 +542,7 @@ internal static class MovementChecks
         CheckSuperWallJump();
         CheckWallSlideAndHang();
         CheckMovingWallContacts();
+        CheckCrusherRiding();
         CheckGroundJumpBesideWall();
         if (T.Player.JumpBufferTicks == 6 && T.Player.FallSpeed >= 8 * T.Player.JumpGravity)
         {
@@ -544,7 +602,7 @@ internal static class MovementChecks
         world.Step(Up | Jump, 0);
         Require(world.Actors[0].JumpSpeed == T.Tiles.PadJumpSpeed, "delayed dodge jump retains jump-pad boost");
 
-        var twoPads = new ArenaDefinition(ArenaDefinition.Default.Pieces.ToArray()
+        var twoPads = new ArenaDefinition(FixtureArena.Pieces.ToArray()
             .Append(new ArenaPiece(ArenaPieceKind.JumpPad, 40, 177, 20, 3)));
         world = At(46, 180, twoPads);
         world.Step(Jump, 0);
@@ -552,7 +610,7 @@ internal static class MovementChecks
             world.Impacts.Any(impact => impact.Kind == ImpactKind.Jump && impact.JumpPad == 2),
             "pad boost reports the specific pad that launched the actor");
 
-        var wingsArena = new ArenaDefinition(ArenaDefinition.Default.Pieces.ToArray()
+        var wingsArena = new ArenaDefinition(FixtureArena.Pieces.ToArray()
             .Append(new ArenaPiece(ArenaPieceKind.Wings, 150, 115, 15, 14)));
         world = At(157, 124, wingsArena);
         world.Step(0, 0);
@@ -597,7 +655,7 @@ internal static class MovementChecks
         {
             new ArenaPiece(ArenaPieceKind.Player1, 150, 180, 1, 1),
             new ArenaPiece(ArenaPieceKind.Player2, 250, 180, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Solid, 0, 180, 320, 10)
+            new ArenaPiece(ArenaPieceKind.Solid, 0, 180, CoopWorld.Width, 10)
         });
         foreach (var direction in new[] { Up, Up | Right })
         {
