@@ -50,7 +50,7 @@ internal sealed partial class TowerUi
     private bool discardArmed;
     private static readonly string[] BrushNames =
     {
-        "SOLID", "ONE-WAY", "FALLING", "BREAKABLE", "MOVE X", "MOVE Y", "JUMP PAD", "WINGS", "P1 SPAWN", "P2 SPAWN", "ARCHER", "FLYER", "FLYING5", "P3 SPAWN", "P4 SPAWN", "MOON GLASS", "CRUSHER"
+        "SOLID", "ONE-WAY", "FALLING", "BREAKABLE", "MOVE X", "MOVE Y", "JUMP PAD", "WINGS", "P1 SPAWN", "P2 SPAWN", "ARCHER", "FLYER", "BELLEYE", "P3 SPAWN", "P4 SPAWN", "MOON GLASS", "CRUSHER"
     };
 
     public bool EditorPlaytest => editorPlaytest;
@@ -573,7 +573,7 @@ internal sealed partial class TowerUi
                 ArenaPieceKind.Player4 => ArenaView.ActorColor(3),
                 ArenaPieceKind.Archer => ArenaView.ActorColor(CoopWorld.GroundEnemy),
                 ArenaPieceKind.Flyer => ArenaView.ActorColor(CoopWorld.FirstFlyer, ArenaPieceKind.Flyer),
-                ArenaPieceKind.Flying5 => ArenaView.ActorColor(CoopWorld.Flying5, ArenaPieceKind.Flying5),
+                ArenaPieceKind.BellEye => ArenaView.ActorColor(CoopWorld.BellEye, ArenaPieceKind.BellEye),
                 _ => Amber
             };
             if (ArenaDefinition.IsSpawn(piece.Kind))

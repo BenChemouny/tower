@@ -56,6 +56,8 @@ public sealed partial class CoopWorld
         int wall = Wall(a, dx);
         if (ground)
         {
+            if (a.Vy == 0)
+                a.LedgeJumpSupport = 0;
             a.WallSlideTicks = 0;
             a.LedgeGraceTicks = 0;
             a.Coyote = a.Dash > 0 && a.DodgeDirY >= 0 ? Tuning.Player.DodgeCoyoteTicks : Tuning.Player.CoyoteTicks;
@@ -73,6 +75,8 @@ public sealed partial class CoopWorld
                 }
 
         a.Cooldown = Math.Max(0, a.Cooldown - 1);
+        if (player && dodgeEdge && a.Dash == 0 && a.Cooldown > 0)
+            a.DodgeBuffer = Tuning.Player.DodgeBufferTicks + 1;
         if ((pressed & CoopInput.Jump) != 0)
             a.JumpBuffer = Tuning.Player.JumpBufferTicks + 1;
 
@@ -140,15 +144,16 @@ public sealed partial class CoopWorld
                 }
             }
         }
-        if (dodgeEdge && !canceled && a.Dash == 0 && a.Cooldown == 0)
+        if ((dodgeEdge || a.DodgeBuffer > 0) && !canceled && a.Dash == 0 && a.Cooldown == 0)
         {
+            a.DodgeBuffer = 0;
             Sounds |= WorldSound.Dash;
             a.Aiming = 0;
             a.Dash = Tuning.Player.DodgeTicks;
             a.DashStarted = ActionTick;
             a.JumpHold = 0;
             a.Ledge = 0;
-            a.LedgeGraceTicks = a.LedgeJumpDir = 0;
+            a.LedgeGraceTicks = a.LedgeJumpDir = a.LedgeJumpSupport = 0;
             bool slide = ground && dy > 0;
             a.Slide = slide ? 1 : 0;
             if (slide)
@@ -202,8 +207,11 @@ public sealed partial class CoopWorld
                     return;
                 }
 
-                Jump(id, ref a, 0, 0, false, ledgeLift: CrusherLedgeLift(id, ledge));
+                int lipY = a.Y - LedgeHangDepth;
+                int support = FindMovingLedge(id, ledge, lipY + Scale, 2 * Scale);
+                Jump(id, ref a, 0, 0, false);
                 a.LedgeJumpDir = ledge;
+                a.LedgeJumpSupport = support + 1;
             }
             else if (attached)
             {
@@ -272,7 +280,11 @@ public sealed partial class CoopWorld
 
         // Clear the lip before applying the inward motion of a ledge jump.
         if (a.LedgeJumpDir == 0)
-            MoveBody(id, a.Vx, true, false);
+        {
+            bool stepUp = a.Dash == 0 && a.Vy < 0 && a.Duck == 0 && a.WallForce == 0 &&
+                dx != 0 && dx == Math.Sign(a.Vx);
+            MoveBody(id, a.Vx, true, false, stepUp);
+        }
         int fall = a.Vy;
         MoveBody(id, fall, false, dropping);
         if (a.LedgeJumpDir != 0)
@@ -288,6 +300,9 @@ public sealed partial class CoopWorld
             else if (a.Vy >= 0)
                 a.LedgeJumpDir = 0;
         }
+        if (a.LedgeJumpSupport != 0 &&
+            (fall < 0 && a.Vy == 0 || a.Vy >= 0 && a.Y > Tiles[a.LedgeJumpSupport - 1].Y))
+            a.LedgeJumpSupport = 0;
         if (a.Dash > 0)
         {
             a.Vx = a.Vx * Tuning.Player.DodgeSpeedRetentionPercent / 100;
@@ -328,8 +343,8 @@ public sealed partial class CoopWorld
             BodyAt(id, a.X, a.Y + Scale))
             return;
 
-        int crusher = FindCrusherLedge(id, direction, a.Y, Tuning.Player.LedgeSearchHeightPixels * Scale);
-        if (crusher >= 0 && TrySnapToLedge(id, direction, Tiles[crusher].Y + LedgeHangDepth))
+        int support = FindMovingLedge(id, direction, a.Y, Tuning.Player.LedgeSearchHeightPixels * Scale);
+        if (support >= 0 && TrySnapToLedge(id, direction, Tiles[support].Y + LedgeHangDepth))
             return;
 
         for (int offset = 0; offset <= Tuning.Player.LedgeSearchHeightPixels; offset++)
@@ -373,7 +388,7 @@ public sealed partial class CoopWorld
         a.X = Wrap(x, Width * Scale);
         a.Y = Wrap(y, Height * Scale);
         a.Vx = a.Vy = a.Coyote = a.LastPad = a.LiftTicks = a.WallRetentionTicks = 0;
-        a.LedgeGraceTicks = a.LedgeJumpDir = 0;
+        a.LedgeGraceTicks = a.LedgeJumpDir = a.LedgeJumpSupport = 0;
         a.Facing = a.Ledge = direction;
         return true;
     }
@@ -401,6 +416,7 @@ public sealed partial class CoopWorld
     {
         if (!ground) a.Coyote = Math.Max(0, a.Coyote - 1);
         a.JumpBuffer = Math.Max(0, a.JumpBuffer - 1);
+        a.DodgeBuffer = Math.Max(0, a.DodgeBuffer - 1);
         a.Boost = Math.Max(0, a.Boost - 1);
         a.WallForce = Math.Max(0, a.WallForce - 1);
         a.LedgeGraceTicks = Math.Max(0, a.LedgeGraceTicks - 1);
@@ -414,10 +430,11 @@ public sealed partial class CoopWorld
         return 0;
     }
 
-    private void Jump(int id, ref Actor a, int dx, int wall, bool wing, bool super = false, bool superWall = false, int ledgeLift = 0)
+    private void Jump(int id, ref Actor a, int dx, int wall, bool wing, bool super = false, bool superWall = false)
     {
-        a.LedgeGraceTicks = a.LedgeJumpDir = 0;
+        a.LedgeGraceTicks = a.LedgeJumpDir = a.LedgeJumpSupport = 0;
         bool hyper = super && a.Duck != 0;
+        int incomingX = a.Vx;
         if (super)
         {
             EndDodge(ref a, true);
@@ -429,7 +446,7 @@ public sealed partial class CoopWorld
         a.JumpSpeed = superWall ? SpeedPerTick(Tuning.Player.SuperWallJumpVerticalSpeedPixelsPerSecond) : super ? SpeedPerTick(Tuning.Player.SuperJumpVerticalSpeedPixelsPerSecond) :
             wing ? Tuning.Player.WingJumpSpeed : jumpPad != 0 ? Tuning.Tiles.PadJumpSpeed : Tuning.Player.JumpSpeed;
         a.JumpHold = wing ? Tuning.Player.WingJumpHoldTicks : Tuning.Player.JumpHoldTicks;
-        a.Vy = -a.JumpSpeed + Math.Clamp(ledgeLift, -SpeedPerTick(Tuning.Player.MaxLiftBoostUpPixelsPerSecond), 0);
+        a.Vy = -a.JumpSpeed;
         int wallSpeed = superWall ? SpeedPerTick(Tuning.Player.SuperWallJumpHorizontalSpeedPixelsPerSecond) : Tuning.Player.WallJumpSpeed;
         a.Vx = wall == 0 ? a.Vx + dx * Tuning.Player.RunJumpBoost : -wall * wallSpeed;
         if (super)
@@ -443,6 +460,13 @@ public sealed partial class CoopWorld
         if (hyper)
         {
             a.Vx = a.Vx * Tuning.Player.HyperHorizontalSpeedPercent / 100;
+            int direction = a.DodgeDirX;
+            if (Math.Sign(incomingX) == direction)
+            {
+                int carried = Math.Min(Math.Abs(incomingX), SpeedPerTick(Tuning.Player.HyperCarryCapPixelsPerSecond));
+                if (carried > a.Vx * direction)
+                    a.Vx = carried * direction;
+            }
             a.Vy = a.Vy * Tuning.Player.HyperVerticalSpeedPercent / 100;
             a.JumpSpeed = a.JumpSpeed * Tuning.Player.HyperVerticalSpeedPercent / 100;
         }
@@ -507,7 +531,7 @@ public sealed partial class CoopWorld
         a.Aiming = a.Ammo > 0 ? (a.Aiming & (int)input) | (int)(input & ~before & ShootButtons) : 0;
     }
 
-    private void MoveBody(int id, int amount, bool horizontal, bool drop)
+    private void MoveBody(int id, int amount, bool horizontal, bool drop, bool stepUp = false)
     {
         ref Actor a = ref Actors[id];
         bool player = id < PlayerCapacity;
@@ -520,7 +544,7 @@ public sealed partial class CoopWorld
             int x = horizontal ? a.X + delta : a.X;
             int y = horizontal ? a.Y : a.Y + delta;
             if (MovementWorld.BlocksActor(a.Y, x, y, drop, BodyHeight(id, a)) &&
-                !(player && TryCorrectCorner(id, horizontal, delta, ref x, ref y)))
+                !(player && TryCorrectCorner(id, horizontal, delta, stepUp, ref x, ref y)))
             {
                 if (horizontal)
                 {
@@ -576,21 +600,25 @@ public sealed partial class CoopWorld
         }
     }
 
-    private bool TryCorrectCorner(int id, bool horizontal, int delta, ref int x, ref int y)
+    private bool TryCorrectCorner(int id, bool horizontal, int delta, bool stepUp, ref int x, ref int y)
     {
         ref Actor a = ref Actors[id];
         bool dodging = a.Dash > 0;
-        if (horizontal ? !dodging || a.DodgeDirY != 0 || a.Vy != 0 : delta >= 0)
+        bool upwardDiagonal = dodging && a.DodgeDirX != 0 && a.DodgeDirY < 0 && a.Vy < 0;
+        bool flatDodge = dodging && a.DodgeDirY == 0 && a.Vy == 0;
+        if (horizontal ? !flatDodge && !upwardDiagonal && !stepUp : delta >= 0)
             return false;
 
         int xDirection = Math.Sign(a.Vx);
-        int limit = horizontal ? Tuning.Player.DodgeCornerCorrectionPixels : Tuning.Player.CeilingCornerCorrectionPixels;
+        int limit = horizontal
+            ? stepUp ? Tuning.Player.JumpStepUpPixels : Tuning.Player.DodgeCornerCorrectionPixels
+            : Tuning.Player.CeilingCornerCorrectionPixels;
         if (!horizontal && dodging && a.DodgeDirY < 0 && xDirection == 0)
             limit = Tuning.Player.UpwardDodgeCeilingCornerCorrectionPixels;
         // Search nearest first, with a stable preference for down on a dodge
         // and left on a vertical ascent when both offsets are equally short.
-        int firstSide = horizontal ? 1 : xDirection == 0 ? -1 : xDirection;
-        int lastSide = horizontal || xDirection == 0 ? -firstSide : firstSide;
+        int firstSide = horizontal ? flatDodge ? 1 : -1 : xDirection == 0 ? -1 : xDirection;
+        int lastSide = horizontal ? -1 : xDirection == 0 ? -firstSide : firstSide;
         int height = BodyHeight(id, a);
         for (int distance = 1; distance <= limit; distance++)
         {

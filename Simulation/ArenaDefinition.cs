@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Tower;
 
-public enum ArenaPieceKind { Solid, OneWay, Falling, Breakable, MovingX, MovingY, JumpPad, Wings, Player1, Player2, Archer, Flyer, Flying5, Player3, Player4, MoonGlass, Crusher }
+public enum ArenaPieceKind { Solid, OneWay, Falling, Breakable, MovingX, MovingY, JumpPad, Wings, Player1, Player2, Archer, Flyer, BellEye, Player3, Player4, MoonGlass, Crusher }
 public enum CrusherTrigger { Both, Bodies, Arrows }
 
 public readonly struct ArenaPiece
@@ -50,7 +50,7 @@ public sealed class ArenaDefinition
         _ => -1
     };
     public static bool IsEnemySpawn(ArenaPieceKind kind) =>
-        kind is ArenaPieceKind.Archer or ArenaPieceKind.Flyer or ArenaPieceKind.Flying5;
+        kind is ArenaPieceKind.Archer or ArenaPieceKind.Flyer or ArenaPieceKind.BellEye;
     public static bool IsSpawn(ArenaPieceKind kind) => PlayerSpawnSlot(kind) >= 0 || IsEnemySpawn(kind);
     internal static int DefaultSpawnFacing(int playerSlot) => playerSlot is 1 or 3 ? -1 : 1;
     public static bool CanFlip(ArenaPieceKind kind) => IsMoving(kind) || IsSpawn(kind);
@@ -140,7 +140,7 @@ public sealed class ArenaDefinition
                     break;
                 case ArenaPieceKind.Archer:
                 case ArenaPieceKind.Flyer:
-                case ArenaPieceKind.Flying5:
+                case ArenaPieceKind.BellEye:
                     if (r.Width != 1 || r.Height != 1)
                         throw new ArgumentException("Enemy spawn markers must be single points.");
                     if (++enemyCounts[piece.Wave] > CoopWorld.EnemyCapacity)

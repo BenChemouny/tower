@@ -10,7 +10,7 @@ internal enum ArenaDisplay { Sprites, Overlay, Hitboxes }
 internal sealed class ArenaView : IDisposable
 {
     private readonly SpriteBatch batch;
-    private readonly Texture2D pixel, ground, tintedGround, feather, flyer, bullet, dust, jumpPad, oneWay, breakableCracks;
+    private readonly Texture2D pixel, ground, tintedGround, feather, flyer, bellEye, bullet, dust, jumpPad, oneWay, breakableCracks;
     private readonly Texture2D[] arrowSprites;
     private const int FeatherFrameCount = 4, FeatherFrameTicks = 10;
     private const int FlyerCellSize = 32, FlyerFlightFrames = 6;
@@ -33,6 +33,7 @@ internal sealed class ArenaView : IDisposable
         tintedGround = LoadArt(device, "ground_grey.png");
         feather = LoadArt(device, "feather.png");
         flyer = LoadArt(device, "flyer.png");
+        bellEye = LoadArt(device, "bell_eye.png");
         bullet = LoadArt(device, "bullet.png");
         dust = LoadArt(device, "dust.png");
         jumpPad = LoadArt(device, "jump_pad.png");
@@ -176,7 +177,7 @@ internal sealed class ArenaView : IDisposable
                 held = true;
             }
             held &= pose.Generation == actor.Generation;
-            if (actor.Respawn == 0 || held)
+            if (actor.Respawn == 0 || held || display != ArenaDisplay.Hitboxes && world.BellEyeDeathFrame(actor) >= 0)
                 WrappedActor(world, i, localSlot, held ? null : remotePosition, display, predicted,
                     held ? pose : actor, feedback);
         }
@@ -209,16 +210,19 @@ internal sealed class ArenaView : IDisposable
             if (arrow.Mode == 0)
                 continue;
             if (display != ArenaDisplay.Hitboxes)
-                DrawWrappedArrow(feedback?.DrawnArrow(i, arrow) ?? arrow, world.Tuning, drawSprite: true, predicted);
+                DrawWrappedArrow(feedback?.DrawnArrow(i, arrow) ?? arrow, world, drawSprite: true, predicted);
             if (display != ArenaDisplay.Sprites)
-                DrawWrappedArrow(arrow, world.Tuning, drawSprite: false, predicted);
+                DrawWrappedArrow(arrow, world, drawSprite: false, predicted);
         }
     }
 
-    private void DrawWrappedArrow(CoopWorld.Arrow arrow, GameplayTuning tuning, bool drawSprite, bool predicted)
+    private void DrawWrappedArrow(CoopWorld.Arrow arrow, CoopWorld world, bool drawSprite, bool predicted)
     {
+        var tuning = world.Tuning;
         var at = new Vector2(arrow.X / (float)CoopWorld.Scale, arrow.Y / (float)CoopWorld.Scale);
         float rotation = MathF.Atan2(arrow.Vy, arrow.Vx);
+        if (drawSprite && arrow.Mode == 1 && arrow.Ricochet == 4)
+            rotation += Math.Clamp(world.ActionTick - arrow.ImpactHoldUntil + 1, 0, 12) * MathHelper.Pi / 6;
         float length = tuning.Arrows.ArrowLengthPixels;
         float halfThickness = tuning.Arrows.ArrowThicknessPixels / 2f;
         int margin = Math.Max(tuning.Arrows.ArrowLengthPixels, tuning.Arrows.ArrowThicknessPixels);
@@ -255,6 +259,8 @@ internal sealed class ArenaView : IDisposable
                 Vector2 drawn = new((int)at.X + dx, (int)at.Y + dy);
                 if (display != ArenaDisplay.Hitboxes && pose.Kind == ArenaPieceKind.Flyer)
                     DrawFlyer(world, id, pose, drawn, alpha);
+                else if (display != ArenaDisplay.Hitboxes && pose.Kind == ArenaPieceKind.BellEye)
+                    DrawBellEye(world, id, pose, drawn, alpha);
                 else if (display != ArenaDisplay.Hitboxes)
                     DrawActor(world, pose, id, localSlot, (int)drawn.X, (int)drawn.Y,
                         feedback?.GetScale(id) ?? Vector2.One, feedback?.IsFlashing(id) == true, alpha);
@@ -290,6 +296,29 @@ internal sealed class ArenaView : IDisposable
         batch.Draw(flyer, position, source, Color.White * alpha, 0, new Vector2(16, 18), 1, facing, 0);
     }
 
+    private void DrawBellEye(CoopWorld world, int id, CoopWorld.Actor pose, Vector2 position, float alpha)
+    {
+        const int cellWidth = 56, cellHeight = 52;
+        const int shootStart = CoopWorld.BellEyeIdleFrames;
+        const int hurtStart = shootStart + CoopWorld.BellEyeShootFrames;
+        const int deathStart = hurtStart + CoopWorld.BellEyeHurtFrames;
+        int death = world.BellEyeDeathFrame(pose);
+        int hurt = world.BellEyeHurtFrame(pose);
+        int shoot = world.BellEyeShootFrame(pose);
+        int idle = (int)((world.ActionTick / CoopWorld.BellEyeFrameTicks + 11L * id + 7L * pose.Generation) %
+            CoopWorld.BellEyeIdleFrames);
+        int frame = death >= 0 ? deathStart + death : hurt >= 0 ? hurtStart + hurt :
+            shoot >= 0 ? shootStart + shoot : idle;
+        int columns = bellEye.Width / cellWidth;
+        var source = new Rectangle(frame % columns * cellWidth, frame / columns * cellHeight, cellWidth, cellHeight);
+        // The exposed eye ends at the simulation's bottom edge in the neutral pose.
+        Color color = hurt == 0 || death == 0 ? new Color(255, 170, 145) : Color.White;
+        batch.Draw(bellEye, position, source, color * alpha, 0, new Vector2(28, 44), 1, SpriteEffects.None, 0);
+        if (death < 0)
+            for (int i = 0; i < pose.Health; i++)
+                Box((int)position.X - (pose.Health * 5 - 2) / 2 + i * 5, (int)position.Y - 44, 3, 2, BulletColor * alpha);
+    }
+
     private static int FlyerFlightFrame(int tick, int id, CoopWorld.Actor pose)
     {
         const int cycle = 2 * (FlyerFlightFrames - 1);
@@ -307,14 +336,11 @@ internal sealed class ArenaView : IDisposable
         if (flash || a.Dash != 0)
             color = Color.White;
         color *= alpha;
-        int spriteScale = a.Kind == ArenaPieceKind.Flying5 ? 3 : 1;
-        if (CoopWorld.IsFlyer(a.Kind))
-            Box(x - 6 * spriteScale, y - 7 * spriteScale, 12 * spriteScale, 3 * spriteScale, color * (flash ? 1f : .65f));
         int height = (int)MathF.Round(world.BodyHeight(id, a) * scale.Y);
         int width = (int)MathF.Round(world.BodyWidth(id) * scale.X);
         Box(x - width / 2, y - height, width, height, color);
         if (!flash)
-            Box(x + (a.Facing - 1) * spriteScale, y - height + 2 * spriteScale, 2 * spriteScale, 2 * spriteScale, new Color(35, 24, 49) * alpha);
+            Box(x + a.Facing - 1, y - height + 2, 2, 2, new Color(35, 24, 49) * alpha);
         if (a.Shield != 0)
         {
             Box(x - width / 2 - 1, y - height, 1, height, Color.LightSkyBlue);
@@ -330,9 +356,6 @@ internal sealed class ArenaView : IDisposable
             DrawAmmo(x, y - height - (id == localSlot ? 13 : 9), a.Ammo, ActorColor(id, a.Kind));
         if (id == localSlot)
             Box(x - 2, y - height - 4, 4, 2, color);
-        if (a.Kind == ArenaPieceKind.Flying5)
-            for (int i = 0; i < a.Health; i++)
-                Box(x - ((a.Health - 1) * 5 + 3) / 2 + i * 5, y - height - 6, 3, 3, Color.Red * alpha);
     }
 
     private void DrawParticles(ArenaFeedback feedback)
@@ -368,8 +391,18 @@ internal sealed class ArenaView : IDisposable
         Outline(simulated, -halfWidth - pad, -height - pad, (halfWidth + pad) * 2, height + pad * 2,
             predicted ? ForecastPickup : Color.LimeGreen);
         Outline(simulated, -halfWidth, -height, halfWidth * 2, height, predicted ? ForecastBody : Color.Cyan);
-        Outline(simulated, -halfWidth + inset, -height + inset, (halfWidth - inset) * 2, height - inset * 2,
-            predicted ? ForecastDamage : Color.OrangeRed);
+        if (actor.Kind == ArenaPieceKind.BellEye)
+        {
+            int bevel = CoopWorld.BellEyeWeakBevelPixels;
+            int halfEye = CoopWorld.BellEyeWeakWidth / 2;
+            Box((int)simulated.X - halfEye - bevel, (int)simulated.Y - bevel,
+                (halfEye + bevel) * 2, bevel, (predicted ? ForecastDamage : Color.OrangeRed) * .45f);
+            Box((int)simulated.X - CoopWorld.BellEyeWeakWidth / 2, (int)simulated.Y - 1,
+                CoopWorld.BellEyeWeakWidth, 1, predicted ? ForecastDamage : Color.OrangeRed);
+        }
+        else
+            Outline(simulated, -halfWidth + inset, -height + inset, (halfWidth - inset) * 2, height - inset * 2,
+                predicted ? ForecastDamage : Color.OrangeRed);
         if (predicted)
             return;
         Cross(drawn, Color.Magenta, 2);
@@ -534,6 +567,7 @@ internal sealed class ArenaView : IDisposable
         dust.Dispose();
         feather.Dispose();
         flyer.Dispose();
+        bellEye.Dispose();
         bullet.Dispose();
         tintedGround.Dispose();
         ground.Dispose();

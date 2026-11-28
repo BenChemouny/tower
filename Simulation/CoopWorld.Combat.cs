@@ -90,7 +90,7 @@ public sealed partial class CoopWorld
         for (int i = 0; i < Arrows.Length; i++)
         {
             ref Arrow a = ref Arrows[i];
-            if (a.Mode == 0)
+            if (a.Mode == 0 || ActionTick < a.ImpactHoldUntil)
                 continue;
             if (a.Mode == 3)
             {
@@ -127,8 +127,11 @@ public sealed partial class CoopWorld
                 a.PickupDelay--;
             if (a.Ricochet != 0)
             {
-                a.Vx = a.Vx * (100 - Tuning.Arrows.ArrowBounceHorizontalDragPercent) / 100;
-                a.Vy = Math.Min(ArrowFallLimit, a.Vy + ArrowGravityStep);
+                bool bellEyeArmor = a.Ricochet == 4;
+                int drag = bellEyeArmor ? BellEyeArmorDragPercent : Tuning.Arrows.ArrowBounceHorizontalDragPercent;
+                int gravity = bellEyeArmor ? ArrowGravityStep * 3 / 2 : ArrowGravityStep;
+                a.Vx = a.Vx * (100 - drag) / 100;
+                a.Vy = Math.Min(ArrowFallLimit, a.Vy + gravity);
                 if (a.Harmless > 0 && a.Vy > 0)
                     a.Harmless = Math.Max(0, a.Harmless - a.Vy);
                 continue;
@@ -147,13 +150,15 @@ public sealed partial class CoopWorld
 
         // Shared substeps keep opposing arrows from skipping each other.
         const int steps = 12;
+        Span<(int X, int Y)> previousTips = stackalloc (int, int)[ArrowCapacity];
         for (int step = 0; step < steps; step++)
         {
             for (int i = 0; i < Arrows.Length; i++)
             {
                 ref Arrow a = ref Arrows[i];
-                if (a.Mode != 1)
+                if (a.Mode != 1 || ActionTick < a.ImpactHoldUntil)
                     continue;
+                previousTips[i] = (a.X, a.Y);
                 int x = a.X + Slice(a.Vx, step, steps);
                 int y = a.Y + Slice(a.Vy, step, steps);
                 x = Wrap(x, Width * Scale);
@@ -193,8 +198,8 @@ public sealed partial class CoopWorld
 
             Tink();
             for (int i = 0; i < Arrows.Length; i++)
-                if (Arrows[i].Mode == 1)
-                    ArrowContact(ref Arrows[i]);
+                if (Arrows[i].Mode == 1 && ActionTick >= Arrows[i].ImpactHoldUntil)
+                    ArrowContact(ref Arrows[i], previousTips[i].X, previousTips[i].Y);
         }
     }
 
@@ -359,14 +364,14 @@ public sealed partial class CoopWorld
     {
         if (arrow.Ricochet != 0 && (ActionTick < arrow.DeflectUntil || arrow.Harmless != 0 ||
             arrow.Vy * 60 < Tuning.Arrows.ArrowDeflectionLethalFallSpeed * Scale ||
-            arrow.Ricochet == 1 && !Tuning.Arrows.ShieldDeflectionsCanRearm))
+            arrow.Ricochet is 1 or 4 && !Tuning.Arrows.ShieldDeflectionsCanRearm))
             return true;
         return arrow.Vx * arrow.Vx + arrow.Vy * arrow.Vy < LethalArrowSpeed * LethalArrowSpeed;
     }
 
     private void BeginDeflection(ref Arrow arrow, int kind)
     {
-        arrow.Ricochet = kind; // 1: shield, 2: arrow clash, 3: Flying5 body hit.
+        arrow.Ricochet = kind; // 1: shield, 2: clash, 3: BellEye weak point, 4: BellEye armor.
         arrow.Harmless = Tuning.Arrows.DeflectedFallDistance * Scale;
         arrow.DeflectUntil = ActionTick + Tuning.Arrows.ArrowDeflectionGraceTicks;
         arrow.PickupDelay = Tuning.Arrows.ArrowDeflectionGraceTicks;
@@ -374,7 +379,7 @@ public sealed partial class CoopWorld
         arrow.Age = MaxArrowAge;
     }
 
-    private void ArrowContact(ref Arrow arrow)
+    private void ArrowContact(ref Arrow arrow, int previousX, int previousY)
     {
         if (IsRecoverable(arrow))
         {
@@ -420,7 +425,8 @@ public sealed partial class CoopWorld
                 arrow.PendingUntil = ActionTick + Tuning.Player.HitGraceTicks;
             }
             else
-                ResolveArrowHit(ref arrow, target);
+                ResolveArrowHit(ref arrow, target,
+                    a.Kind == ArenaPieceKind.BellEye && BellEyeWeakHit(target, arrow, previousX, previousY));
             return;
         }
     }
@@ -433,7 +439,7 @@ public sealed partial class CoopWorld
 
     public static bool IsCatchProtected(Actor actor) => actor.Dash > 0 || actor.CatchStop > 0;
 
-    private void ResolveArrowHit(ref Arrow arrow, int target)
+    private void ResolveArrowHit(ref Arrow arrow, int target, bool bellEyeWeakHit = false)
     {
         arrow.Mode = 1;
         arrow.PendingTarget = arrow.PendingUntil = 0;
@@ -442,17 +448,37 @@ public sealed partial class CoopWorld
 
         var actor = Actors[target];
         bool shielded = actor.Shield != 0;
-        bool protectedFromDamage = ActionTick < actor.ProtectedUntil || IsCatchProtected(actor);
+        bool armored = actor.Kind == ArenaPieceKind.BellEye && !bellEyeWeakHit;
+        bool protectedFromDamage = armored || ActionTick < actor.ProtectedUntil || IsCatchProtected(actor);
         int height = BodyHeight(target, actor);
         if (!protectedFromDamage)
         {
-            Hurt(target, arrow.Vx, arrow.Vy, IsArrowOwner(arrow, arrow.Owner) ? arrow.Owner : -1);
+            Hurt(target, arrow.Vx, arrow.Vy, IsArrowOwner(arrow, arrow.Owner) ? arrow.Owner : -1, bellEyeWeakHit);
             if (shielded)
                 Actors[target].ProtectedUntil = ActionTick + Tuning.Player.ShieldProtectionTicks;
             else
                 arrow.HitMask |= 1 << target;
         }
-        bool survivingBossHit = actor.Kind == ArenaPieceKind.Flying5 && Actors[target].Health > 0 && !shielded && !protectedFromDamage;
+        bool survivingBossHit = actor.Kind == ArenaPieceKind.BellEye && Actors[target].Health > 0 && !shielded && !protectedFromDamage;
+        if (bellEyeWeakHit && !shielded && !protectedFromDamage)
+        {
+            Sounds |= WorldSound.BellEyeWeakHit;
+            arrow.ImpactHoldUntil = ActionTick + BellEyeWeakHitHoldTicks + 1;
+        }
+        if (armored)
+        {
+            PushBellEye(target, arrow.Vx, arrow.Vy);
+            Sounds |= WorldSound.Shield;
+            ReportImpact(ImpactKind.Shield, target, arrow.X, arrow.Y, arrow.Vx, arrow.Vy);
+            bool underside = arrow.Vy < 0 && Difference(actor.Y, arrow.Y, Height) >= -Scale;
+            int rebound = Math.Max(Math.Abs(arrow.Vx) * BellEyeArmorReboundPercent / 100,
+                SpeedPerTick(BellEyeArmorMinReboundPixelsPerSecond));
+            arrow.Vx = -Math.Sign(arrow.Vx) * rebound;
+            arrow.Vy = (underside ? 1 : -1) * SpeedPerTick(BellEyeArmorHopPixelsPerSecond);
+            BeginDeflection(ref arrow, 4);
+            arrow.ImpactHoldUntil = ActionTick + BellEyeArmorHoldTicks + 1;
+            return;
+        }
         if (shielded || protectedFromDamage || survivingBossHit)
         {
             if (protectedFromDamage)
@@ -465,7 +491,8 @@ public sealed partial class CoopWorld
             bool side = arrow.Vx != 0 && (arrow.Vy == 0 ||
                 Math.Abs(dx) * height >= Math.Abs(dy) * BodyWidth(target));
             arrow.Vx = side ? -Math.Sign(arrow.Vx) * ShieldBounceSpeed : Math.Sign(arrow.Vx) * ShieldBounceSpeed / 2;
-            arrow.Vy = -Tuning.Arrows.ArrowShieldHopSpeed * Scale / 60;
+            bool fromBelow = survivingBossHit && !side && dy > 0 && arrow.Vy < 0;
+            arrow.Vy = (fromBelow ? 1 : -1) * Tuning.Arrows.ArrowShieldHopSpeed * Scale / 60;
             BeginDeflection(ref arrow, survivingBossHit ? 3 : 1);
         }
     }
@@ -589,12 +616,12 @@ public sealed partial class CoopWorld
         for (int i = 0; i < Arrows.Length; i++)
         {
             ref Arrow a = ref Arrows[i];
-            if (a.Mode != 1 || a.Cleared == 0 || IsRecoverable(a))
+            if (a.Mode != 1 || ActionTick < a.ImpactHoldUntil || a.Cleared == 0 || IsRecoverable(a))
                 continue;
             for (int j = i + 1; j < Arrows.Length; j++)
             {
                 ref Arrow b = ref Arrows[j];
-                if (b.Mode != 1 || b.Cleared == 0 || IsRecoverable(b) || (a.Owner == b.Owner && a.OwnerGeneration == b.OwnerGeneration) ||
+                if (b.Mode != 1 || ActionTick < b.ImpactHoldUntil || b.Cleared == 0 || IsRecoverable(b) || (a.Owner == b.Owner && a.OwnerGeneration == b.OwnerGeneration) ||
                     (long)a.Vx * b.Vx + (long)a.Vy * b.Vy >= 0)
                     continue;
                 int dx = Difference(a.X, b.X, Width);
@@ -638,11 +665,18 @@ public sealed partial class CoopWorld
         }
     }
 
-    private void Hurt(int target, int vx = 0, int vy = Scale, int source = -1)
+    private void Hurt(int target, int vx = 0, int vy = Scale, int source = -1, bool bellEyeWeakHit = false)
     {
         ref Actor a = ref Actors[target];
         if (!IsTangible(target))
             return;
+        if (a.Kind == ArenaPieceKind.BellEye && !bellEyeWeakHit)
+        {
+            PushBellEye(target, vx, vy);
+            ReportImpact(ImpactKind.Shield, target, a.X, Wrap(a.Y - BodyHeight(target, a) * Scale, Height * Scale), vx, vy);
+            Sounds |= WorldSound.Shield;
+            return;
+        }
         Stats.Hits++;
         if (a.Shield > 0)
         {
@@ -656,10 +690,14 @@ public sealed partial class CoopWorld
             }
             Sounds |= WorldSound.Shield;
         }
-        else if (a.Kind == ArenaPieceKind.Flying5 && --a.Health > 0)
+        else if (a.Kind == ArenaPieceKind.BellEye && --a.Health > 0)
         {
-            a.StaggerUntil = ActionTick + Tuning.Enemies.Flying5.StaggerTicks + 1;
-            ReportImpact(ImpactKind.EnemyHurt, target, a.X, a.Y - BodyHeight(target, a) * Scale / 2, vx, vy, source);
+            var tuning = Tuning.Enemies.BellEye;
+            a.StaggerUntil = ActionTick + tuning.StaggerTicks + 1;
+            int afterHurt = ActionTick + Math.Max(BellEyeHurtFrames * BellEyeFrameTicks, tuning.CooldownTicks);
+            if (a.FlyerTarget == 0)
+                a.FlyerAttackTick = Math.Max(a.FlyerAttackTick, afterHurt);
+            ReportImpact(ImpactKind.EnemyHurt, target, a.X, a.Y, vx, vy, source);
             Sounds |= WorldSound.Hit;
         }
         else
@@ -673,6 +711,11 @@ public sealed partial class CoopWorld
             vx, vy, source);
         Sounds |= WorldSound.Hit;
         actor.Shield = actor.Health = 0;
+        if (actor.Kind == ArenaPieceKind.BellEye)
+        {
+            actor.FlyerTarget = 0;
+            actor.FlyerAttackTick = ActionTick;
+        }
         actor.Respawn = target < PlayerCapacity ? ActionTick + 90 : int.MaxValue;
     }
 

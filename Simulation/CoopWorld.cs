@@ -6,7 +6,7 @@ namespace Tower;
 [Flags]
 public enum CoopInput : ushort
 {
-    Left = 1, Right = 2, Up = 4, Down = 8, Jump = 16, Shoot = 32, Dodge = 64, ShootAlt = 128, DodgeAlt = 256, SpawnArcher = 512, SpawnFlyer = 1024, SpawnFlying5 = 2048
+    Left = 1, Right = 2, Up = 4, Down = 8, Jump = 16, Shoot = 32, Dodge = 64, ShootAlt = 128, DodgeAlt = 256, SpawnArcher = 512, SpawnFlyer = 1024, SpawnBellEye = 2048
 }
 
 // Gameplay state is integer-only. Fields in the snapshot structs are 32-bit words.
@@ -25,12 +25,12 @@ public sealed partial class CoopWorld : IMovementWorld
     private int HalfActor => ActorWidth * Scale / 2;
     public const int PlayerCapacity = 4, EnemyCapacity = 12, ActorCount = PlayerCapacity + EnemyCapacity;
     // Preferred starting slots preserve the existing debug spawn order. Any enemy can use any free slot.
-    public const int GroundEnemy = PlayerCapacity, FirstFlyer = GroundEnemy + 1, Flying5 = FirstFlyer + 2;
+    public const int GroundEnemy = PlayerCapacity, FirstFlyer = GroundEnemy + 1, BellEye = FirstFlyer + 2;
     private const int DynamicTileCount = ArenaDefinition.DynamicCapacity;
     public ArenaDefinition Arena { get; }
     private readonly int[] previousSpawnInputs = new int[PlayerCapacity];
     public int PlayerCount { get; }
-    public static bool IsFlyer(ArenaPieceKind kind) => kind is ArenaPieceKind.Flyer or ArenaPieceKind.Flying5;
+    public static bool IsFlyer(ArenaPieceKind kind) => kind is ArenaPieceKind.Flyer or ArenaPieceKind.BellEye;
     public int BodyHeight(int id, Actor actor) => IsFlyer(actor.Kind) ? ArenaDefinition.EnemySpawnSize(actor.Kind).Height :
         actor.Duck != 0 ? CrouchHeight : ActorHeight;
     public int BodyWidth(int id) => IsFlyer(Actors[id].Kind) ? ArenaDefinition.EnemySpawnSize(Actors[id].Kind).Width : ActorWidth;
@@ -42,19 +42,23 @@ public sealed partial class CoopWorld : IMovementWorld
         public int Ammo, Shield, Dash, Cooldown, JumpHold, Coyote, JumpBuffer, Respawn, CatchStop;
         public int DashStarted, Slide, Boost, JumpSpeed, LastPad, Wings, WingUsed;
         public int Health, StaggerUntil, Generation, SpawnWave, SpawnStart, SpawnUntil;
+        // For BellEye this tick holds the windup start, cooldown deadline, or defeat tick.
         public int FlyerAttackTick, FlyerTarget;
         public ArenaPieceKind Kind;
         public int CatchVx, CatchVy, MiracleTick, Ledge, Duck, Pressed, WallForce, PatrolX, PatrolY, ProtectedUntil;
         public int LiftVx, LiftVy, LiftTicks;
         public int DodgeDirX, DodgeDirY, WallRetainedVx, WallRetentionTicks;
+        public int DodgeBuffer;
         public int WallSlideTicks, WallSlideDir;
         public int LedgeGraceTicks, LedgeGraceDir, LedgeJumpDir;
+        public int LedgeJumpSupport; // One-based dynamic tile slot while hopping onto a moving ledge.
     }
     public struct Arrow
     {
         // 0 = free, 1 = flying, 2 = resting, 3 = pending hit.
         public int Mode, Owner, X, Y, Vx, Vy, Age, Cleared, Wrapped, Harmless, Rest, PendingTarget, PendingUntil, Ricochet, PickupDelay;
         public int DeflectUntil, HitMask, SeekTarget, OwnerGeneration;
+        public int ImpactHoldUntil;
         // One-based tile slot. Zero means the arrow has no moving support.
         public int SupportTile, SupportOffsetX, SupportOffsetY;
     }
@@ -172,7 +176,10 @@ public sealed partial class CoopWorld : IMovementWorld
                 continue;
             if (IsFlyer(Actors[id].Kind))
             {
-                if (Actors[id].Kind != ArenaPieceKind.Flyer || !StepFlyerAttack(id))
+                bool bellEye = Actors[id].Kind == ArenaPieceKind.BellEye;
+                bool pushed = bellEye && StepBellEyePush(id);
+                bool attacking = bellEye ? StepBellEyeAttack(id) : StepFlyerAttack(id);
+                if (!attacking && !pushed)
                     MoveFlyer(id, seed);
                 continue;
             }
@@ -219,10 +226,21 @@ public sealed partial class CoopWorld : IMovementWorld
         ref Actor a = ref Actors[id];
         if (ActionTick < a.StaggerUntil)
             return;
-        FlightTuning patrol = a.Kind == ArenaPieceKind.Flyer ? Tuning.Enemies.Flyer : Tuning.Enemies.Flying5;
+        FlightTuning patrol = a.Kind == ArenaPieceKind.Flyer ? Tuning.Enemies.Flyer : Tuning.Enemies.BellEye;
         uint noiseId = (uint)(id - PlayerCapacity + 3);
-        int x = a.PatrolX + (42 * Noise((uint)patrol.HorizontalPatrolPeriodTicks, noiseId, seed) / IntegerValueNoise.Scale - 21) * Scale;
-        int y = a.PatrolY + (10 * Noise((uint)patrol.VerticalPatrolPeriodTicks, noiseId, seed ^ 0x431CB983) / IntegerValueNoise.Scale - 5) * Scale;
+        int x, y;
+        if (a.Kind == ArenaPieceKind.BellEye)
+        {
+            // Use fixed-point samples and separate channels, keyed by slot and spawn generation.
+            uint patrolSeed = unchecked(seed ^ ((uint)a.Generation * 0x9E3779B9u));
+            x = a.PatrolX + PatrolOffset(12, (uint)patrol.HorizontalPatrolPeriodTicks, noiseId, patrolSeed);
+            y = a.PatrolY + PatrolOffset(5, (uint)patrol.VerticalPatrolPeriodTicks, noiseId, patrolSeed ^ 0x431CB983);
+        }
+        else
+        {
+            x = a.PatrolX + (42 * Noise((uint)patrol.HorizontalPatrolPeriodTicks, noiseId, seed) / IntegerValueNoise.Scale - 21) * Scale;
+            y = a.PatrolY + (10 * Noise((uint)patrol.VerticalPatrolPeriodTicks, noiseId, seed ^ 0x431CB983) / IntegerValueNoise.Scale - 5) * Scale;
+        }
         int speed = SpeedPerTick(patrol.MovementSpeedPixelsPerSecond);
         x = Approach(a.X, x, speed);
         y = Approach(a.Y, y, speed);
@@ -236,6 +254,9 @@ public sealed partial class CoopWorld : IMovementWorld
         else if (!BodyAt(id, a.X, y))
             a.Y = y;
     }
+
+    private int PatrolOffset(int amplitude, uint period, uint id, uint seed) =>
+        amplitude * Scale * (2 * Noise(period, id, seed) - IntegerValueNoise.Scale) / IntegerValueNoise.Scale;
 
     private IMovementWorld MovementWorld => this;
 

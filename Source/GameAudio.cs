@@ -68,6 +68,7 @@ internal sealed class GameAudio : IDisposable
                 WorldSound.Bow or WorldSound.Terrain or WorldSound.Pickup or WorldSound.Tink or
                     WorldSound.Dash or WorldSound.Jump => VariedPitch(tuning.PitchVariationPercent),
                 WorldSound.Catch => ComboPitch(catchChain, tuning),
+                WorldSound.Hit when (sounds & WorldSound.BellEyeWeakHit) != 0 => .24f,
                 WorldSound.Hit => ComboPitch(killChain, tuning),
                 _ => 0
             };

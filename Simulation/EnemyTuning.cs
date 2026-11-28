@@ -4,7 +4,7 @@ public sealed class EnemyTuning
 {
     public ArcherTuning Archer { get; init; } = new();
     public FlyerTuning Flyer { get; init; } = new();
-    public Flying5Tuning Flying5 { get; init; } = new();
+    public BellEyeTuning BellEye { get; init; } = new();
 }
 
 public sealed class ArcherTuning
@@ -40,10 +40,13 @@ public sealed class FlyerTuning : FlightTuning
     public int ShootingRangePixels { get; init; } = 120;
 }
 
-public sealed class Flying5Tuning : FlightTuning
+public sealed class BellEyeTuning : FlightTuning
 {
     public int Health { get; init; } = 5;
     public int StaggerTicks { get; init; } = 6;
+    public int ShootingRangePixels { get; init; } = 120;
+    public int BulletSpeedPixelsPerSecond { get; init; } = 165;
+    public int CooldownTicks { get; init; } = 90;
     public override int DefeatTicks { get; init; } = 17;
     public override int DefeatTravelPixels { get; init; } = 5;
     public override int DefeatFallPixels { get; init; } = 12;

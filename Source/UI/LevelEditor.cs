@@ -55,7 +55,7 @@ internal sealed class LevelEditor(LevelFile file)
             case ArenaPieceKind.Player4:
             case ArenaPieceKind.Archer:
             case ArenaPieceKind.Flyer:
-            case ArenaPieceKind.Flying5: x += 5; width = height = 1; break;
+            case ArenaPieceKind.BellEye: x += 5; width = height = 1; break;
         }
 
         bool horizontal = kind == ArenaPieceKind.MovingX;

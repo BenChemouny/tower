@@ -247,6 +247,36 @@ internal static class MovementChecks
         CheckLaunch(hyper, SpeedPerTick(T.Player.SuperJumpHorizontalSpeedPixelsPerSecond) * T.Player.HyperHorizontalSpeedPercent / 100, -SpeedPerTick(T.Player.SuperJumpVerticalSpeedPixelsPerSecond) * T.Player.HyperVerticalSpeedPercent / 100,
             "hyper uses buffered jump and leaves the slide");
 
+        int baseline = SpeedPerTick(T.Player.SuperJumpHorizontalSpeedPixelsPerSecond) * T.Player.HyperHorizontalSpeedPercent / 100;
+        int cap = SpeedPerTick(T.Player.HyperCarryCapPixelsPerSecond);
+        foreach (int incoming in new[] { -cap - S, cap - S / 4, cap + S })
+        {
+            var slide = At(70, 180, arena);
+            slide.Step(Right | Down | Dodge, 0);
+            slide.Actors[0].Vx = incoming;
+            ReplayStep(slide, Right | Jump, "hyper momentum carry");
+            CheckLaunch(slide, Math.Max(baseline, Math.Min(incoming, cap)),
+                -SpeedPerTick(T.Player.SuperJumpVerticalSpeedPixelsPerSecond) * T.Player.HyperVerticalSpeedPercent / 100,
+                "hyper carries faster forward velocity up to the cap");
+        }
+
+        int buffer = T.Player.DodgeBufferTicks;
+        if (buffer > 0)
+        {
+            foreach (int late in new[] { 0, 1 })
+            {
+                var buffered = At(70, 140, arena);
+                buffered.Actors[0].Cooldown = buffer + 1 + late;
+                ReplayStep(buffered, Right | Dodge, "dodge during cooldown");
+                Require(buffered.Actors[0].Dash == 0, "buffer cannot bypass cooldown");
+                for (int i = 1; i < buffer + late; i++)
+                    buffered.Step(0, 0);
+                ReplayStep(buffered, Left, "buffered dodge at cooldown expiry");
+                Require(late == 0 ? buffered.Actors[0].Dash > 0 && buffered.Actors[0].Vx < 0 : buffered.Actors[0].Dash == 0,
+                    "dodge uses launch direction on the last buffer tick or expires");
+            }
+        }
+
         int impactSpeed = SpeedPerTick(T.Player.RunSpeedPixelsPerSecond);
         CoopWorld HitWall()
         {
@@ -324,6 +354,31 @@ internal static class MovementChecks
 
         int ceilingLimit = T.Player.CeilingCornerCorrectionPixels;
         int dodgeCeilingLimit = T.Player.UpwardDodgeCeilingCornerCorrectionPixels;
+        foreach (var (limit, diagonal) in new[] { (dodgeLimit, true), (T.Player.JumpStepUpPixels, false) })
+        {
+            if (limit == 0)
+                continue;
+            foreach (int offset in new[] { limit, limit + 1 })
+            {
+                var world = At(70, 100, ArenaWith(new ArenaPiece(ArenaPieceKind.Solid, 100, 100 - offset, 10, 40)));
+                int startX = 100 * S - halfWidth;
+                world.Actors[0].X = startX;
+                if (!diagonal)
+                    world.Actors[0].Vy = -T.Player.JumpSpeed;
+                ReplayStep(world, diagonal ? Right | Up | Dodge : Right, "upward lip correction");
+                var actor = world.Actors[0];
+                Require(actor.Vy < 0 && (offset == limit ? actor.X > startX && actor.Vx > 0 : actor.X == startX && actor.Vx == 0),
+                    "short lip preserves both axes and tall lip falls back to blocking horizontal motion");
+            }
+        }
+        var blockedArena = new ArenaDefinition(ArenaWith(new ArenaPiece(ArenaPieceKind.Solid, 100, 99, 10, 40))
+            .Pieces.ToArray().Append(new ArenaPiece(ArenaPieceKind.Solid, 60, 80 - height, 40, 20)));
+        var blocked = At(70, 100, blockedArena);
+        blocked.Actors[0].X = 100 * S - halfWidth;
+        blocked.Actors[0].Vy = -T.Player.JumpSpeed;
+        ReplayStep(blocked, Right, "step-up blocked by headroom");
+        Require(blocked.Actors[0].X == 100 * S - halfWidth && blocked.Actors[0].Vx == 0,
+            "step-up falls back to a wall collision when the standing collider cannot shift");
         foreach (var (offset, dodge) in new[]
         {
             (ceilingLimit, false), (ceilingLimit + 1, false),
@@ -527,9 +582,65 @@ internal static class MovementChecks
             onTop.Actors[0].Y = onTop.Tiles[0].Y;
             ReplayStep(onTop, Jump, "crusher top jump");
             ReplayStep(world, Right | Jump, "crusher ledge jump");
-            foreach (var jump in new[] { onTop, world })
-                Require(jump.Impacts.Any(impact => impact.Kind == ImpactKind.Jump && impact.Target == 0 &&
-                    impact.Vy == -T.Player.JumpSpeed - lift), "only a rising crusher boosts jump lift");
+            Require(onTop.Impacts.Any(impact => impact.Kind == ImpactKind.Jump && impact.Target == 0 &&
+                impact.Vy == -T.Player.JumpSpeed - lift), "only a rising crusher boosts a jump from its top");
+            Require(world.Actors[0].LedgeJumpSupport == 1 &&
+                world.Actors[0].Y - world.Tiles[0].Y ==
+                    T.Player.LedgeHangDepthPixels * S - T.Player.JumpSpeed + T.Player.HeldJumpGravity,
+                "ledge hop rises at the same speed relative to a rising or falling crusher");
+        }
+    }
+
+    private static void CheckMovingLedgeHop()
+    {
+        foreach (var kind in new[] { ArenaPieceKind.MovingX, ArenaPieceKind.MovingY })
+        foreach (bool flipped in new[] { false, true })
+        {
+            CoopWorld AtLedge(ArenaPiece platform)
+            {
+                var bounds = platform.StartBounds;
+                var arena = new ArenaDefinition(new[]
+                {
+                    new ArenaPiece(ArenaPieceKind.Player1, 40, 150, 1, 1),
+                    new ArenaPiece(ArenaPieceKind.Player2, 300, 150, 1, 1),
+                    platform
+                });
+                var world = At(arena: arena);
+                world.Actors[0].X = bounds.X * S - world.ActorWidth * S / 2;
+                world.Actors[0].Y = (bounds.Y + 4) * S;
+                world.Step(Right, 0);
+                Require(world.Actors[0].Ledge == 1, "ledge-hop fixture reaches a hang");
+                return world;
+            }
+
+            var platform = new ArenaPiece(kind, 100, 80, 70, 20, travel: 8, flipped: flipped);
+            var origin = platform.StartBounds;
+            var fixedWorld = AtLedge(new ArenaPiece(ArenaPieceKind.Solid, origin.X, origin.Y, 70, 20));
+            var moving = AtLedge(platform);
+            bool landed = false, movedPositive = false, movedNegative = false;
+            for (int tick = 0; tick < 60; tick++)
+            {
+                CoopInput input = tick == 0 ? Right | Jump : Right;
+                var before = moving.Tiles[0];
+                fixedWorld.Step(input, 0);
+                ReplayStep(moving, input, "moving ledge hop");
+                var fixedActor = fixedWorld.Actors[0];
+                var movingActor = moving.Actors[0];
+                var tile = moving.Tiles[0];
+                int displacement = kind == ArenaPieceKind.MovingX ? tile.X - before.X : tile.Y - before.Y;
+                movedPositive |= displacement > 0;
+                movedNegative |= displacement < 0;
+                Require(movingActor.X - tile.X == fixedActor.X - origin.X * S &&
+                    movingActor.Y - tile.Y == fixedActor.Y - origin.Y * S &&
+                    movingActor.Vx == fixedActor.Vx && movingActor.Vy == fixedActor.Vy,
+                    "moving ledge hop follows the static trajectory in platform coordinates");
+                if (fixedActor.Vy == 0 && fixedActor.Y >= (origin.Y - 1) * S && fixedActor.Y <= origin.Y * S)
+                {
+                    landed = true;
+                    break;
+                }
+            }
+            Require(landed && movedPositive && movedNegative, "tap hop lands on the platform after a direction reversal");
         }
     }
 
@@ -543,6 +654,7 @@ internal static class MovementChecks
         CheckWallSlideAndHang();
         CheckMovingWallContacts();
         CheckCrusherRiding();
+        CheckMovingLedgeHop();
         CheckGroundJumpBesideWall();
         if (T.Player.JumpBufferTicks == 6 && T.Player.FallSpeed >= 8 * T.Player.JumpGravity)
         {

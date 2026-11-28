@@ -1,6 +1,6 @@
 # Tower
 
-Tower is an online co-op archery prototype for two to four Steam players. The arena wraps on both axes. PvE rooms can spawn authored waves with any combination of Archers, Flyers, and Flying5 up to 12 active enemies. Each new wave starts after the previous one is defeated. Rooms without enemy markers start with just the player archers. The **s** button (or **F7**) can spawn an enemy in an open slot.
+Tower is an online co-op archery prototype for two to four Steam players. The arena wraps on both axes. PvE rooms can spawn authored waves with any combination of Archers, Flyers, and BellEyes up to 12 active enemies. Each new wave starts after the previous one is defeated. Rooms without enemy markers start with just the player archers. The **s** button (or **F7**) can spawn an enemy in an open slot.
 
 The current build includes Steam friends-only lobbies and invites, Direct UDP for local and LAN testing, a solo movement lab, and an in-game rollback diagnostics popup.
 
@@ -234,9 +234,11 @@ Edit [Config/enemies.json](Config/enemies.json) and restart Tower. Speeds are in
 | --- | --- |
 | Archer | Run speed, how often it checks for a dodge, and arrow shot interval |
 | Flyer | Flight speed, patrol periods, bullet speed, initial shot delay, retry interval when it has no target, shot interval, shooting frame duration, and range |
-| Flying5 | Flight speed and patrol periods |
+| BellEye | Flight speed, noise patrol periods, health, stagger, bullet speed, range, and cooldown |
 
-By default the Flyer shoots at 145 pixels per second within 120 pixels. Its shot interval is 120 ticks with up to 12 ticks of variation in either direction. Set `ShotIntervalVariationTicks` to 0 for a fixed interval. The shortest interval must exceed the six-frame animation. The Flyer checks its target again on frame four before firing. Terrain blocks sight along the same wrapped path used by projectiles. Dashing into a bullet destroys it without dealing damage or adding ammo. Enemy health and hit reactions are in `Config/enemies.json`. Peers and replay verification use the same enemy settings.
+By default the Flyer shoots at 145 pixels per second within 120 pixels. Its shot interval is 120 ticks with up to 12 ticks of variation in either direction. Set `ShotIntervalVariationTicks` to 0 for a fixed interval. The shortest interval must exceed the six-frame animation. The Flyer checks its target again on frame four before firing. Terrain blocks sight along the same wrapped path used by projectiles. Dashing into a bullet destroys it without dealing damage or adding ammo. Peers and replay verification use the same enemy settings.
+
+BellEye deflects arrows off its shell. Shoot upward through the exposed eye in the center of its underside to deal damage. BellEye fires three five-shot pulses when it has a player in range and sight, with a 90-tick cooldown after the last scheduled pulse by default. It commits to the aim direction at the start of windup and keeps it for the full volley.
 
 Edit [Config/gamefeel.json](Config/gamefeel.json) and restart Tower to tune hitstop, flashes, shake, squash and stretch, particles, and audio layers and pitch. It does not affect rollback checksums or replay compatibility. In **Debug Playground → Effects**, use **FX ON/OFF** to compare the presentation. With effects off, the base sound cues still play. The **Timing** tab contains the forecast and input delay controls.
 

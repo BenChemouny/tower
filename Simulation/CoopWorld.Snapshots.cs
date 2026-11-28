@@ -9,7 +9,7 @@ public sealed partial class CoopWorld
     public static readonly int StateSize = 4 + Marshal.SizeOf<Counters>() + Marshal.SizeOf<Actor>() * ActorCount
         + Marshal.SizeOf<Arrow>() * ArrowCapacity + Marshal.SizeOf<Bullet>() * BulletCapacity
         + Marshal.SizeOf<Tile>() * DynamicTileCount + sizeof(int) * (2 * PlayerCapacity + FeatherWords);
-    private const int StateVersion = 35;
+    public const int StateVersion = 42;
 
     public byte[] InitialSnapshot()
     {

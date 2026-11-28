@@ -17,6 +17,9 @@ public sealed record PlayerTuning
     public int ShieldRecoilLiftSpeed { get; init; } = 54;
     public int CatchStopTicks { get; init; }
     public int JumpBufferTicks { get; init; }
+    public int DodgeBufferTicks { get; init; } = 3;
+    public int JumpStepUpPixels { get; init; } = 2;
+    public int HyperCarryCapPixelsPerSecond { get; init; } = 420;
     public int CoyoteTicks { get; init; }
     public int DodgeCoyoteTicks { get; init; }
     public int DodgeTicks { get; init; }

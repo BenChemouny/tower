@@ -45,7 +45,7 @@ public sealed partial class CoopWorld
         }
         if (age == 0)
         {
-            actor.FlyerTarget = FindFlyerTarget(id, actor) + 1;
+            actor.FlyerTarget = FindVisiblePlayer(actor.X, FlyerEyeY(id, actor), tuning.ShootingRangePixels, out _, out _) + 1;
             if (actor.FlyerTarget == 0)
             {
                 actor.FlyerAttackTick = ActionTick + tuning.ReactionTicks;
@@ -57,49 +57,53 @@ public sealed partial class CoopWorld
         }
         if (age == FlyerReleaseFrame * tuning.ShootingFrameTicks && actor.FlyerTarget > 0)
         {
-            int eyeY = Wrap(actor.Y - ArrowOriginHeight(id, actor) * Scale, Height * Scale);
-            if (FlyerCanSee(actor.X, eyeY, actor.FlyerTarget - 1, out int dx, out int dy, out long distance))
+            int eyeY = FlyerEyeY(id, actor);
+            if (CanSeePlayer(actor.X, eyeY, actor.FlyerTarget - 1, tuning.ShootingRangePixels, out int dx, out int dy, out long distance))
             {
                 if (dx != 0)
                     actor.Facing = Math.Sign(dx);
-                FireBullet(actor.X, eyeY, dx, dy, distance);
+                FireBullet(actor.X, eyeY, dx, dy, distance, tuning.BulletSpeedPixelsPerSecond);
             }
         }
         return true;
     }
 
-    private int FindFlyerTarget(int id, Actor actor)
+    private int FlyerEyeY(int id, Actor actor) => Wrap(actor.Y - ArrowOriginHeight(id, actor) * Scale, Height * Scale);
+
+    private int FindVisiblePlayer(int x, int y, int rangePixels, out int aimX, out int aimY)
     {
-        int eyeY = Wrap(actor.Y - ArrowOriginHeight(id, actor) * Scale, Height * Scale);
         int target = -1;
+        aimX = aimY = 0;
         long best = long.MaxValue;
         for (int slot = 0; slot < PlayerCount; slot++)
-            if (FlyerCanSee(actor.X, eyeY, slot, out _, out _, out long distance) && distance < best)
+            if (CanSeePlayer(x, y, slot, rangePixels, out int dx, out int dy, out long distance) && distance < best)
             {
                 target = slot;
+                aimX = dx;
+                aimY = dy;
                 best = distance;
             }
         return target;
     }
 
-    private bool FlyerCanSee(int x, int y, int target, out int dx, out int dy, out long distance)
+    private bool CanSeePlayer(int x, int y, int target, int rangePixels, out int dx, out int dy, out long distance)
     {
         var player = Actors[target];
         dx = Difference(x, player.X, Width);
         dy = Difference(y, player.Y - ArrowOriginHeight(target, player) * Scale, Height);
         distance = (long)dx * dx + (long)dy * dy;
-        long range = Tuning.Enemies.Flyer.ShootingRangePixels * Scale;
+        long range = rangePixels * Scale;
         return IsTangible(target) && distance > 0 && distance <= range * range && ArrowPathClear(x, y, dx, dy, blocksOnGlass: true);
     }
 
-    private void FireBullet(int eyeX, int eyeY, int dx, int dy, long distance)
+    private void FireBullet(int eyeX, int eyeY, int dx, int dy, long distance, int speedPixelsPerSecond, int muzzleOffsetPixels = 4)
     {
         int slot = Array.FindIndex(Bullets, bullet => bullet.Expires == 0);
         if (slot < 0)
             return;
         long length = IntegerSquareRoot(distance);
-        int speed = SpeedPerTick(Tuning.Enemies.Flyer.BulletSpeedPixelsPerSecond);
-        int offset = (int)Math.Min(4 * Scale, length);
+        int speed = SpeedPerTick(speedPixelsPerSecond);
+        int offset = (int)Math.Min(muzzleOffsetPixels * Scale, length);
         int x = Wrap(eyeX + (int)(dx * (long)offset / length), Width * Scale);
         int y = Wrap(eyeY + (int)(dy * (long)offset / length), Height * Scale);
         Bullets[slot] = new Bullet { X = x, Y = y,

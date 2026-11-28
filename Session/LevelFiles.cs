@@ -29,8 +29,22 @@ internal static class LevelFiles
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = { new JsonStringEnumConverter() }
+        Converters = { new LevelPieceKindConverter(), new JsonStringEnumConverter() }
     };
+    private sealed class LevelPieceKindConverter : JsonConverter<ArenaPieceKind>
+    {
+        private static readonly JsonConverter<ArenaPieceKind> EnumConverter = (JsonConverter<ArenaPieceKind>)
+            new JsonStringEnumConverter<ArenaPieceKind>().CreateConverter(typeof(ArenaPieceKind), new JsonSerializerOptions());
+
+        public override ArenaPieceKind Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
+            reader.TokenType == JsonTokenType.String &&
+            string.Equals(reader.GetString(), "Flying5", StringComparison.OrdinalIgnoreCase)
+                ? ArenaPieceKind.BellEye : EnumConverter.Read(ref reader, type, options);
+
+        public override void Write(Utf8JsonWriter writer, ArenaPieceKind value, JsonSerializerOptions options) =>
+            EnumConverter.Write(writer, value, options);
+    }
+
     // Preserve existing Windows lobby hashes while making them independent of the host OS.
     private static readonly JsonSerializerOptions FingerprintJson = new(Json) { NewLine = "\r\n" };
 

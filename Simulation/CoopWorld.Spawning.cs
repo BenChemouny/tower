@@ -4,7 +4,7 @@ namespace Tower;
 
 public sealed partial class CoopWorld
 {
-    private const CoopInput SpawnCommands = CoopInput.SpawnArcher | CoopInput.SpawnFlyer | CoopInput.SpawnFlying5;
+    private const CoopInput SpawnCommands = CoopInput.SpawnArcher | CoopInput.SpawnFlyer | CoopInput.SpawnBellEye;
     private static readonly ArenaPoint[] SpawnLocations =
     {
         new(46, 75), new(72, 88), new(123, 80), new(165, 105),
@@ -12,14 +12,14 @@ public sealed partial class CoopWorld
         new(128, 201), new(230, 211)
     };
 
-    public bool HasSpawnSlot(CoopInput command) => command is CoopInput.SpawnArcher or CoopInput.SpawnFlyer or CoopInput.SpawnFlying5
+    public bool HasSpawnSlot(CoopInput command) => command is CoopInput.SpawnArcher or CoopInput.SpawnFlyer or CoopInput.SpawnBellEye
         && FindEnemySlot(SpawnKind(command)) >= 0;
 
     private static ArenaPieceKind SpawnKind(CoopInput command) => command switch
     {
         CoopInput.SpawnArcher => ArenaPieceKind.Archer,
         CoopInput.SpawnFlyer => ArenaPieceKind.Flyer,
-        _ => ArenaPieceKind.Flying5
+        _ => ArenaPieceKind.BellEye
     };
 
     private int FindEnemySlot(ArenaPieceKind kind)
@@ -28,15 +28,18 @@ public sealed partial class CoopWorld
         {
             ArenaPieceKind.Archer => GroundEnemy,
             ArenaPieceKind.Flyer => Actors[FirstFlyer].Respawn != int.MaxValue ? FirstFlyer + 1 : FirstFlyer,
-            _ => Flying5
+            _ => BellEye
         };
-        if (Actors[preferred].Respawn == int.MaxValue)
+        if (EnemySlotAvailable(preferred))
             return preferred;
         for (int id = PlayerCapacity; id < Actors.Length; id++)
-            if (Actors[id].Respawn == int.MaxValue)
+            if (EnemySlotAvailable(id))
                 return id;
         return -1;
     }
+
+    private bool EnemySlotAvailable(int id) =>
+        Actors[id].Respawn == int.MaxValue && BellEyeDeathFrame(Actors[id]) < 0;
 
     private void ApplySpawnInput(int player, CoopInput input)
     {
@@ -47,8 +50,8 @@ public sealed partial class CoopWorld
             SpawnEnemy(ArenaPieceKind.Archer, player);
         if ((pressed & CoopInput.SpawnFlyer) != 0)
             SpawnEnemy(ArenaPieceKind.Flyer, player);
-        if ((pressed & CoopInput.SpawnFlying5) != 0)
-            SpawnEnemy(ArenaPieceKind.Flying5, player);
+        if ((pressed & CoopInput.SpawnBellEye) != 0)
+            SpawnEnemy(ArenaPieceKind.BellEye, player);
     }
 
     private void SpawnEnemy(ArenaPieceKind kind, int player)
@@ -99,7 +102,7 @@ public sealed partial class CoopWorld
             if (spawn.Wave == Stats.Wave)
                 needed++;
         for (int id = PlayerCapacity; id < Actors.Length; id++)
-            if (Actors[id].Respawn == int.MaxValue)
+            if (EnemySlotAvailable(id))
                 free++;
         if (free < needed)
             return;
@@ -119,7 +122,7 @@ public sealed partial class CoopWorld
             Generation = Actors[id].Generation + 1, SpawnWave = wave, SpawnStart = Tick,
             SpawnUntil = wave == 0 ? Tick + DebugSpawnFadeTicks : Stats.WaveIntroUntil,
             Ammo = kind == ArenaPieceKind.Archer ? Tuning.Player.StartingArrows : 0,
-            Health = kind == ArenaPieceKind.Flying5 ? Tuning.Enemies.Flying5.Health : 1 };
+            Health = kind == ArenaPieceKind.BellEye ? Tuning.Enemies.BellEye.Health : 1 };
         ClearArrowHitHistory(id);
         foreach (ref var tile in Tiles.AsSpan())
             tile.HitMask &= ~(1 << id);

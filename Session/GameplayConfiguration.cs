@@ -9,7 +9,7 @@ internal static class GameplayConfiguration
 {
     public static GameplayTuning Current { get; } = Load();
     public static string Fingerprint { get; } =
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { CoopWorld.Width, CoopWorld.Height, Tuning = Current })));
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { CoopWorld.StateVersion, CoopWorld.Width, CoopWorld.Height, Tuning = Current })));
     internal static readonly byte[] FingerprintBytes = Convert.FromHexString(Fingerprint);
 
     private static GameplayTuning Load()
@@ -45,6 +45,8 @@ internal static class GameplayConfiguration
             player.ShieldRecoilPercent is < 0 or > 100 || player.ShieldRecoilLiftSpeed is < 0 or > 240 ||
             player.CatchStopTicks is < 1 or > 30 ||
             player.JumpBufferTicks is < 1 or > 60 || player.CoyoteTicks is < 1 or > 60 ||
+            player.DodgeBufferTicks is < 0 or > 60 || player.JumpStepUpPixels is < 0 or > 16 ||
+            player.HyperCarryCapPixelsPerSecond is < 0 or > 480 ||
             player.DodgeCoyoteTicks < player.CoyoteTicks || player.DodgeCoyoteTicks > 60 ||
             player.DodgeTicks is < 2 or > 60 || player.DodgeHoldTicks is < 0 or > 30 ||
             player.DodgeCooldownTicks is < 1 or > 120 || player.HitGraceTicks is < 1 or > 12 ||
@@ -95,9 +97,22 @@ internal static class GameplayConfiguration
         return tiles;
     }
 
+    private sealed class EnemySettings
+    {
+        public ArcherTuning Archer { get; init; } = new();
+        public FlyerTuning Flyer { get; init; } = new();
+        public BellEyeTuning BellEye { get; init; }
+        public BellEyeTuning Flying5 { get; init; }
+    }
+
     private static EnemyTuning LoadEnemies()
     {
-        var enemies = ConfigFile.Read<EnemyTuning>("enemies.json");
+        var settings = ConfigFile.Read<EnemySettings>("enemies.json");
+        var enemies = new EnemyTuning
+        {
+            Archer = settings.Archer, Flyer = settings.Flyer,
+            BellEye = settings.BellEye ?? settings.Flying5 ?? new BellEyeTuning()
+        };
         static bool ValidPatrol(FlightTuning patrol) => patrol != null &&
             patrol.MovementSpeedPixelsPerSecond is >= 0 and <= 240 &&
             patrol.HorizontalPatrolPeriodTicks is >= 1 and <= 3600 &&
@@ -109,8 +124,10 @@ internal static class GameplayConfiguration
             archer.MovementSpeedPixelsPerSecond is < 0 or > 240 ||
             archer.ReactionTicks is < 1 or > 600 || archer.ShotIntervalTicks is < 1 or > 3600 ||
             archer.DefeatTicks is < 0 or > 60 || archer.DefeatTravelPixels is < 0 or > 32 ||
-            !ValidPatrol(flyer) || enemies.Flying5 is not { } boss || !ValidPatrol(boss) ||
+            !ValidPatrol(flyer) || enemies.BellEye is not { } boss || !ValidPatrol(boss) ||
             boss.Health is < 1 or > 9 || boss.StaggerTicks is < 0 or > 60 ||
+            boss.ShootingRangePixels is < 1 or > 200 || boss.BulletSpeedPixelsPerSecond is < 1 or > 480 ||
+            boss.CooldownTicks is < CoopWorld.BellEyeShootTicks - CoopWorld.BellEyeLastPulse or > 3600 ||
             flyer.BulletSpeedPixelsPerSecond is < 1 or > 480 ||
             flyer.InitialShotDelayTicks is < 1 or > 3600 || flyer.ReactionTicks is < 1 or > 600 ||
             flyer.ShootingFrameTicks is < 1 or > 60 ||

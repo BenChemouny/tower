@@ -98,27 +98,19 @@ public sealed partial class CoopWorld
         return PlatformTravel(index, Math.Min(speed, remaining), down: false).Travel;
     }
 
-    private int FindCrusherLedge(int id, int direction, int lipY, int searchDistance)
+    private int FindMovingLedge(int id, int direction, int lipY, int searchDistance)
     {
         var actor = Actors[id];
         int probe = direction * Tuning.Player.LedgeSideProbePixels * Scale;
         for (int i = 0; i < Arena.Dynamic.Length; i++)
         {
             var tile = Tiles[i];
-            if (Arena.Dynamic[i].Kind == ArenaPieceKind.Crusher && tile.Y <= lipY &&
+            var kind = Arena.Dynamic[i].Kind;
+            if ((ArenaDefinition.IsMoving(kind) || kind == ArenaPieceKind.Crusher) && tile.Y <= lipY &&
                 lipY - tile.Y <= searchDistance && TouchesPlatformSide(i, tile, actor, BodyWidth(id), ActorHeight, probe))
                 return i;
         }
         return -1;
-    }
-
-    private int CrusherLedgeLift(int id, int direction)
-    {
-        int lipY = Actors[id].Y - LedgeHangDepth;
-        int index = FindCrusherLedge(id, direction, lipY + Scale, 2 * Scale);
-        return index >= 0 && Tiles[index].Crusher == CrusherPhase.Returning
-            ? -CrusherReturnTravel(index, Arena.Dynamic[index])
-            : 0;
     }
 
     private int MovingPlatformDestination(ArenaPiece definition)
@@ -296,8 +288,11 @@ public sealed partial class CoopWorld
                 bool clinging = carriesSideContacts && clingDirection != 0 &&
                     TouchesPlatformSide(index, previous, actor, width, height, clingDirection * Scale);
 
-                if (riding || clinging)
-                    TryPushActor(id, delta, horizontal, index, height, width);
+                // The hop is simulated relative to its ledge. Apply the tile's actual
+                // displacement each tick, including pauses and direction reversals.
+                bool ledgeHop = actor.LedgeJumpSupport == index + 1;
+                if ((riding || clinging || ledgeHop) && !TryPushActor(id, delta, horizontal, index, height, width) && ledgeHop)
+                    actor.LedgeJumpSupport = 0;
 
                 if (!TileOverlapsBody(index, actor.X, actor.Y, height, halfWidth) ||
                     (falling && actor.Y - height * Scale < oldBottom))
