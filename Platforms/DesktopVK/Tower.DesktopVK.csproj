@@ -13,7 +13,6 @@
     <NativeBridgeArtifacts Condition="'$(NativeBridgeArtifacts)' == ''">../../Native/artifacts</NativeBridgeArtifacts>
     <TowerWindows Condition="$(RuntimeIdentifier.StartsWith('win-')) Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Windows')))">true</TowerWindows>
     <TowerLinux Condition="$(RuntimeIdentifier.StartsWith('linux-')) Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Linux')))">true</TowerLinux>
-    <DefineConstants>$(DefineConstants);TOWER_DESKTOPVK</DefineConstants>
   </PropertyGroup>
   <PropertyGroup>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -59,9 +58,6 @@
     <None Include="$(NativeBridgeArtifacts)/*.so" Condition="'$(TowerLinux)' == 'true'"
           Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
-  <ItemGroup>
-  </ItemGroup>
-  <Import Project="..\..\Content\BuildContent.targets" />
   <!-- Generates Info.plist for a hand-packaged macOS .app bundle, when building for macOS. -->
   <Import Project="..\..\Resources\macOS\MacBundle.targets" Condition="$(RuntimeIdentifier.StartsWith('osx'))" />
 </Project>

@@ -1,7 +1,9 @@
 using System;
 using Steamworks;
+using Tower.Session.Netcode;
+using Tower.Simulation;
 
-namespace Tower;
+namespace Tower.Session.Steam;
 
 internal sealed class SteamDatagrams : IRollbackTransport
 {

@@ -1,8 +1,10 @@
 using System;
 using System.Linq;
 using Steamworks;
+using Tower.Session.Configuration;
+using Tower.Simulation;
 
-namespace Tower;
+namespace Tower.Session.Steam;
 
 // Steam owns discovery and membership. A locked start record gives GekkoNet
 // the same slot ordering and packet token on both clients.
@@ -10,7 +12,7 @@ internal sealed class SteamCoopLobby : IDisposable
 {
     // Bump when the simulation, map, snapshot schema or input mapping changes.
     private static readonly string Protocol =
-        $"tower-coop-55:{CoopWorld.StateSize}:{GameplayConfiguration.Fingerprint}:{Convert.ToHexString(NetworkProfile.Fingerprint)}";
+        $"tower-coop-59:{CoopWorld.StateSize}:{GameplayConfiguration.Fingerprint}:{Convert.ToHexString(NetworkProfile.Fingerprint)}";
     private const string ProtocolKey = "tower_protocol";
     private const string EpochKey = "tower_epoch";
     private const string LevelKey = "tower_level";

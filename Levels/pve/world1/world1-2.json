@@ -1,0 +1,58 @@
+[
+  {
+    "kind": "Solid",
+    "x": 0,
+    "y": 230,
+    "width": 420,
+    "height": 10,
+    "travel": 0
+  },
+  {
+    "kind": "Solid",
+    "x": 0,
+    "y": 0,
+    "width": 10,
+    "height": 230,
+    "travel": 0
+  },
+  {
+    "kind": "Solid",
+    "x": 10,
+    "y": 0,
+    "width": 410,
+    "height": 10,
+    "travel": 0
+  },
+  {
+    "kind": "Solid",
+    "x": 410,
+    "y": 10,
+    "width": 10,
+    "height": 220,
+    "travel": 0
+  },
+  {
+    "kind": "BellEye",
+    "x": 195,
+    "y": 150,
+    "width": 1,
+    "height": 1,
+    "travel": 0
+  },
+  {
+    "kind": "Player1",
+    "x": 335,
+    "y": 230,
+    "width": 1,
+    "height": 1,
+    "travel": 0
+  },
+  {
+    "kind": "Player2",
+    "x": 75,
+    "y": 230,
+    "width": 1,
+    "height": 1,
+    "travel": 0
+  }
+]

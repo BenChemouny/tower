@@ -56,7 +56,7 @@ def compare(a, b, minimum):
     return common
 
 
-def run(dll, out, name, ticks, managed, ready_check=False, wave_fixture=False):
+def run(dll, out, name, ticks, managed, ready_check=False, wave_fixture=False, peer_dll=None):
     rtt, jitter, loss, outage = PROFILES[name]
     rng = random.Random(66031)
     output = out / name
@@ -74,9 +74,9 @@ def run(dll, out, name, ticks, managed, ready_check=False, wave_fixture=False):
             selector.register(proxy, selectors.EVENT_READ, i)
         timer = time.monotonic()
         try:
-            for i in range(2):
+            for i, build in enumerate((dll, peer_dll or dll)):
                 remote_port = proxies[i].getsockname()[1]
-                args = ["dotnet", str(dll), "--test-peer", str(i), str(destinations[i][1]),
+                args = ["dotnet", str(build), "--test-peer", str(i), str(destinations[i][1]),
                         f"127.0.0.1:{remote_port}", str(ticks), str(output / f"peer{i}.replay")]
                 if wave_fixture:
                     args.append("--wave-fixture")
@@ -122,8 +122,8 @@ def run(dll, out, name, ticks, managed, ready_check=False, wave_fixture=False):
                     process.communicate()
 
     coverage = []
-    for i in range(2):
-        args = ["dotnet", str(dll), "--verify-replay", str(output / f"peer{i}.replay"),
+    for i, build in enumerate((dll, peer_dll or dll)):
+        args = ["dotnet", str(build), "--verify-replay", str(output / f"peer{i}.replay"),
                 str(output / f"peer{i}.frames")]
         if not wave_fixture:
             args.append("--require-coverage")
@@ -174,6 +174,8 @@ def run(dll, out, name, ticks, managed, ready_check=False, wave_fixture=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dll", type=Path, required=True)
+    parser.add_argument("--peer-dll", type=Path,
+                        help="optional Tower.dll from a second build for mixed-build parity")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--ticks", type=int, default=900)
     parser.add_argument("--profiles", nargs="+", choices=PROFILES, default=DEFAULT_PROFILES)
@@ -187,10 +189,14 @@ def main():
     if args.ticks < 300:
         parser.error("--ticks must be at least 300")
     args.out.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["dotnet", str(args.dll.resolve()), "--check-simulation"], check=True, timeout=20)
+    dll = args.dll.resolve()
+    peer_dll = args.peer_dll.resolve() if args.peer_dll else None
+    for build in dict.fromkeys((dll, peer_dll or dll)):
+        subprocess.run(["dotnet", str(build), "--check-simulation"], check=True, timeout=20)
     results = []
     for name in args.profiles:
-        result = run(args.dll.resolve(), args.out.resolve(), name, args.ticks, args.managed_adapter, args.ready_check, args.wave_fixture)
+        result = run(dll, args.out.resolve(), name, args.ticks, args.managed_adapter,
+                     args.ready_check, args.wave_fixture, peer_dll)
         print(json.dumps(result), flush=True)
         results.append(result)
         (args.out / "summary.json").write_text(json.dumps(results, indent=2) + "\n")

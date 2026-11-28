@@ -10,3 +10,5 @@ Content/obj
 .idea
 Session/obj
 Session/bin
+Tests/Tower.Headless.Tests/bin/
+Tests/Tower.Headless.Tests/obj/

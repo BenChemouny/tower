@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
+using Tower.Session.Configuration;
 
-namespace Tower;
+namespace Tower.Session.Steam;
 
 internal static class SteamLevelSelection
 {

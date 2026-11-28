@@ -21,14 +21,14 @@
     "DefeatTicks": 12,
     "DefeatTravelPixels": 8
   },
-  "Flying5": {
+  "BellEye": {
     "MovementSpeedPixelsPerSecond": 60,
     "HorizontalPatrolPeriodTicks": 102,
     "VerticalPatrolPeriodTicks": 73,
-    "DefeatFallPixels": 12,
     "Health": 5,
     "StaggerTicks": 6,
-    "DefeatTicks": 17,
-    "DefeatTravelPixels": 5
+    "ShootingRangePixels": 120,
+    "BulletSpeedPixelsPerSecond": 165,
+    "CooldownTicks": 90
   }
 }

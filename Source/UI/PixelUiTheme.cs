@@ -7,7 +7,7 @@ using Gum.Wireframe;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
-namespace Tower;
+namespace Tower.UI;
 
 internal sealed class PixelUiTheme : IDisposable
 {
@@ -37,8 +37,14 @@ internal sealed class PixelUiTheme : IDisposable
     public NineSliceRuntime Frame(int x, int y, int width, int height, Color color, bool recessed = false) =>
         new()
         {
-            X = x, Y = y, Width = width, Height = height, HasEvents = false,
-            Texture = recessed ? inset : frame, CustomFrameTextureCoordinateWidth = 8, Color = color
+            X = x,
+            Y = y,
+            Width = width,
+            Height = height,
+            HasEvents = false,
+            Texture = recessed ? inset : frame,
+            CustomFrameTextureCoordinateWidth = 8,
+            Color = color
         };
 
     public static void Font(TextRuntime text, string name = "Pixelify")

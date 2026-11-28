@@ -7,13 +7,15 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Platforms", "Platforms", "{
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tower.DesktopVK", "Platforms\DesktopVK\Tower.DesktopVK.csproj", "{B9864D24-A9B4-43EB-A157-7F78ACCE865C}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Content", "Content\Content.csproj", "{B9621393-608B-4554-A446-34B2AF2522DE}"
-EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Simulation", "Simulation", "{36E7FC26-247D-07CC-9F36-7068B8A9EA44}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tower.Simulation", "Simulation\Tower.Simulation.csproj", "{7964AFCB-4064-445C-BA84-51B970F41A92}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tower.Session", "Session\Tower.Session.csproj", "{0AE0BB28-0143-493B-B1C5-16238BC869D1}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tests", "Tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Tower.Headless.Tests", "Tests\Tower.Headless.Tests\Tower.Headless.Tests.csproj", "{BB3335EF-6208-4C3A-9A28-63A6C9141E39}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -37,18 +39,6 @@ Global
 		{B9864D24-A9B4-43EB-A157-7F78ACCE865C}.Release|x64.Build.0 = Release|Any CPU
 		{B9864D24-A9B4-43EB-A157-7F78ACCE865C}.Release|x86.ActiveCfg = Release|Any CPU
 		{B9864D24-A9B4-43EB-A157-7F78ACCE865C}.Release|x86.Build.0 = Release|Any CPU
-		{B9621393-608B-4554-A446-34B2AF2522DE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{B9621393-608B-4554-A446-34B2AF2522DE}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{B9621393-608B-4554-A446-34B2AF2522DE}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{B9621393-608B-4554-A446-34B2AF2522DE}.Debug|x64.Build.0 = Debug|Any CPU
-		{B9621393-608B-4554-A446-34B2AF2522DE}.Debug|x86.ActiveCfg = Debug|Any CPU
-		{B9621393-608B-4554-A446-34B2AF2522DE}.Debug|x86.Build.0 = Debug|Any CPU
-		{B9621393-608B-4554-A446-34B2AF2522DE}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{B9621393-608B-4554-A446-34B2AF2522DE}.Release|Any CPU.Build.0 = Release|Any CPU
-		{B9621393-608B-4554-A446-34B2AF2522DE}.Release|x64.ActiveCfg = Release|Any CPU
-		{B9621393-608B-4554-A446-34B2AF2522DE}.Release|x64.Build.0 = Release|Any CPU
-		{B9621393-608B-4554-A446-34B2AF2522DE}.Release|x86.ActiveCfg = Release|Any CPU
-		{B9621393-608B-4554-A446-34B2AF2522DE}.Release|x86.Build.0 = Release|Any CPU
 		{7964AFCB-4064-445C-BA84-51B970F41A92}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{7964AFCB-4064-445C-BA84-51B970F41A92}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{7964AFCB-4064-445C-BA84-51B970F41A92}.Debug|x64.ActiveCfg = Debug|Any CPU
@@ -73,6 +63,18 @@ Global
 		{0AE0BB28-0143-493B-B1C5-16238BC869D1}.Release|x64.Build.0 = Release|Any CPU
 		{0AE0BB28-0143-493B-B1C5-16238BC869D1}.Release|x86.ActiveCfg = Release|Any CPU
 		{0AE0BB28-0143-493B-B1C5-16238BC869D1}.Release|x86.Build.0 = Release|Any CPU
+		{BB3335EF-6208-4C3A-9A28-63A6C9141E39}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BB3335EF-6208-4C3A-9A28-63A6C9141E39}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BB3335EF-6208-4C3A-9A28-63A6C9141E39}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{BB3335EF-6208-4C3A-9A28-63A6C9141E39}.Debug|x64.Build.0 = Debug|Any CPU
+		{BB3335EF-6208-4C3A-9A28-63A6C9141E39}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{BB3335EF-6208-4C3A-9A28-63A6C9141E39}.Debug|x86.Build.0 = Debug|Any CPU
+		{BB3335EF-6208-4C3A-9A28-63A6C9141E39}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BB3335EF-6208-4C3A-9A28-63A6C9141E39}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BB3335EF-6208-4C3A-9A28-63A6C9141E39}.Release|x64.ActiveCfg = Release|Any CPU
+		{BB3335EF-6208-4C3A-9A28-63A6C9141E39}.Release|x64.Build.0 = Release|Any CPU
+		{BB3335EF-6208-4C3A-9A28-63A6C9141E39}.Release|x86.ActiveCfg = Release|Any CPU
+		{BB3335EF-6208-4C3A-9A28-63A6C9141E39}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -80,5 +82,6 @@ Global
 	GlobalSection(NestedProjects) = preSolution
 		{B9864D24-A9B4-43EB-A157-7F78ACCE865C} = {950371B6-93AC-495D-AA59-81874364DE45}
 		{7964AFCB-4064-445C-BA84-51B970F41A92} = {36E7FC26-247D-07CC-9F36-7068B8A9EA44}
+		{BB3335EF-6208-4C3A-9A28-63A6C9141E39} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal
