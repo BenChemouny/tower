@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
-using Tower;
+using Tower.App;
+using Tower.Diagnostics;
 
 if (args.Length > 0 && args[0] is "--test-peer" or "--verify-replay" or "--check-simulation" or "--check-steam")
     return CoopDiagnostics.Run(args);

@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using Steamworks;
 
-namespace Tower;
+namespace Tower.Session.Steam;
 
 internal static class SteamNative
 {

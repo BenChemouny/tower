@@ -1,8 +1,10 @@
 using System;
 using System.Linq;
 using Steamworks;
+using Tower.Session.Configuration;
+using Tower.Simulation;
 
-namespace Tower;
+namespace Tower.Session.Steam;
 
 // Steam owns discovery and membership. A locked start record gives GekkoNet
 // the same slot ordering and packet token on both clients.

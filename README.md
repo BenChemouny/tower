@@ -8,12 +8,14 @@ The current build includes Steam friends-only lobbies and invites, Direct UDP fo
 
 | Area | Entry points and responsibilities |
 | --- | --- |
-| [DesktopVK](Platforms/DesktopVK/) | The .NET 10 executable. [Game1](Source/Game1.cs) uses MonoGame’s native game loop, samples keyboard and controller input, and pumps Steam callbacks. [CoopLobby](Source/Coop/CoopLobby.cs) maps controls, routes screens, and handles presentation. |
-| [Simulation](Simulation/) | The engine-independent .NET Standard 2.1 library. [CoopWorld](Simulation/CoopWorld.cs) runs both solo and co-op at 60 ticks per second. Its partial class files separate movement, combat, terrain, and snapshots. The host loads and validates the [Config](Config/) files, then passes typed tuning to the world. |
-| [Session](Session/) | The engine-independent .NET 10 library. [SessionController](Session/SessionController.cs) owns practice, replay, and match advancement. [MatchSession](Session/MatchSession.cs) owns the ready check and online session. [GekkoSession](Session/GekkoSession.cs) connects the simulation to GekkoNet. Steam and Direct UDP provide packet transport. |
-| [Presentation](Source/UI/) | [TowerUi](Source/UI/TowerUi.cs) builds the menus and HUD. [ArenaView](Source/UI/ArenaView.cs) draws the arena. [RemoteArcherView](Source/Coop/RemoteArcherView.cs) smooths remote position corrections for display. |
-| [Native](Native/) and [Content](Content/) | The C++20 rollback bridge and the separate MonoGame asset build. |
-| [Tests](Tests/) | Headless peer tests, simulated network impairments, and a pre-refactor replay with reference hashes. |
+| [DesktopVK](Platforms/DesktopVK/) | The .NET 10 executable. [Game1](Source/App/Game1.cs) uses MonoGame’s native game loop, samples keyboard and controller input, and pumps Steam callbacks. [CoopLobby](Source/App/CoopLobby.cs) routes screens and session input. |
+| [Simulation](Simulation/) | The dependency-free .NET 10 library. [CoopWorld](Simulation/CoopWorld.cs) runs both solo and co-op at 60 ticks per second. Its modules cover movement, combat, terrain, enemies, and snapshots. The session validates the [Config](Config/) files and passes typed tuning to the world. |
+| [Session](Session/) | The engine-independent .NET 10 library. [SessionController](Session/Playback/SessionController.cs) owns practice, replay, and match advancement. [MatchSession](Session/Netcode/MatchSession.cs) owns the ready check and online session. [GekkoSession](Session/Netcode/GekkoSession.cs) connects the simulation to GekkoNet. Steam and Direct UDP provide packet transport. |
+| [Presentation](Source/Presentation/) | [TowerUi](Source/UI/TowerUi.cs) builds the menus and HUD. [ArenaView](Source/Presentation/ArenaView.cs) draws the arena. [RemoteArcherView](Source/Presentation/RemoteArcherView.cs) smooths remote position corrections for display. |
+| [Native](Native/) and [Assets](Content/Assets/) | The C++20 rollback bridge and arena assets copied by the desktop project. |
+| [Tests](Tests/) | Headless tests, simulated network impairments, and pre-refactor replays. |
+
+See [AGENTS.md](AGENTS.md) for the detailed module map, simulation invariants, and verification commands.
 
 The main menu and both lobbies use [Kenney nine-slice textures and bitmap fonts](UIAssets/Pixel/). Silkscreen is used for titles and Pixelify Sans for controls and labels. The build ships the atlases with their license files, so players can run it without installing fonts.
 
@@ -44,7 +46,6 @@ Solo steps the world directly. In co-op, GekkoNet supplies each tick’s inputs 
 | **Gum.MonoGame 2026.11.2.1** | In-game menus, lobby controls, HUD, and diagnostics. |
 | **GekkoNet** | Peer input prediction, rollback, confirmed frames, and replay. [CMake](Native/CMakeLists.txt) pins the native revision, and [the C++ bridge](Native/bridge.cpp) exposes it to C#. |
 | **Steamworks.NET.AnyCPU 2026.164.3** | Managed access to Steam lobbies, invitations, user identity, and direct or relayed gameplay datagrams. |
-| **MonoGame Content Pipeline** | Build-time asset processing. The [content project](Content/Content.csproj) references FreeType, MojoShader, BasisU, Crunch, DXC, FFmpeg, FFprobe, and Assimp through AssimpNetter and MonoGame packages. |
 | **Python standard library** | Starts test peers, proxies packets, and compares confirmed replay snapshots. |
 
 The [DesktopVK project file](Platforms/DesktopVK/Tower.DesktopVK.csproj) lists the direct runtime package references. FMOD, the earlier networking code, and the [old Monocle arena](Legacy/MonocleArena/) are references outside the active game build.
@@ -84,9 +85,9 @@ For three- and four-player layouts, use **P3 Spawn** and **P4 Spawn** under **Sp
 
 Each peer exchanges per-tick inputs and advances its own copy of the world. GekkoNet predicts missing inputs within the configured rollback window. If an input arrives and differs from the prediction, GekkoNet requests a prior snapshot and advances the world again with corrected inputs. If it reaches the prediction limit, simulation advancement can stall while it waits for inputs. The world snapshots include all active players, enemy slots and generations, wave progress, arrows, and terrain. Replay verification compares the serialized state of confirmed frames on both peers.
 
-[ReadyCheck](Session/ReadyCheck.cs) uses the same datagram route as gameplay. It exchanges measurements and profile acknowledgments before starting GekkoNet. Steam uses the highest profile reported across the roster. Steam checks the build protocol and simulation tuning in the lobby. The UDP ready check verifies the simulation settings and profiles before starting.
+[ReadyCheck](Session/Netcode/ReadyCheck.cs) uses the same datagram route as gameplay. It exchanges measurements and profile acknowledgments before starting GekkoNet. Steam uses the highest profile reported across the roster. Steam checks the build protocol and simulation tuning in the lobby. The UDP ready check verifies the simulation settings and profiles before starting.
 
-[Smoothing](Source/Coop/RemoteArcherView.cs) only affects the displayed position of the remote player in two-player matches. Ordinary movement displays immediately. When rollback changes the position at the same tick, the renderer applies a correction offset along the shortest wrapped path. The offset is capped at 24 pixels and retains 70% of its value each tick. The simulation continues to use the exact actor position for collisions. The diagnostics show RTT, jitter, stalls, rollback depth, and the active profile settings.
+[Smoothing](Source/Presentation/RemoteArcherView.cs) only affects the displayed position of the remote player in two-player matches. Ordinary movement displays immediately. When rollback changes the position at the same tick, the renderer applies a correction offset along the shortest wrapped path. The offset is capped at 24 pixels and retains 70% of its value each tick. The simulation continues to use the exact actor position for collisions. The diagnostics show RTT, jitter, stalls, rollback depth, and the active profile settings.
 
 ## Play with Steam friends
 

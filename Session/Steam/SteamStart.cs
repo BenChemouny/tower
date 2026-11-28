@@ -2,7 +2,9 @@ using System;
 using System.Globalization;
 using System.Linq;
 
-namespace Tower;
+using Tower.Simulation;
+
+namespace Tower.Session.Steam;
 
 internal readonly record struct SteamStart(Guid Token, ulong[] Roster)
 {
