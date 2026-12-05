@@ -15,6 +15,10 @@ public enum CoopInput : ushort
     ShootAlt = 128,
     DodgeAlt = 256,
     SpawnArcher = 512,
-    SpawnFlyer = 1024,
-    SpawnBellEye = 2048
+    SpawnFlyingEye = 1024,
+    SpawnBellEye = 2048,
+    DodgeLeftTrigger = 4096,
+    DodgeRightTrigger = 8192,
+    DodgeFace = 16384,
+    DodgeRightShift = 32768
 }

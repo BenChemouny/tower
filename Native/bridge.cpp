@@ -39,6 +39,7 @@ struct Status {
     int flags, desync_frame;
     uint32_t last_ping, rollbacks, max_rollback, stalls;
     float average_ping, jitter, frames_ahead;
+    int confirmed_frame;
 };
 
 // GekkoNet calls the adapter synchronously inside the tick. The pinned SDK
@@ -230,7 +231,7 @@ EXPORT void tower_event(Bridge* bridge, int index, GameEvent* output) {
     }
 }
 
-EXPORT void tower_status(Bridge* bridge, Status* output) {
+EXPORT void tower_status_v2(Bridge* bridge, Status* output) {
     *output = {};
     int count = 0;
     auto events = gekko_session_events(bridge->sdk, &count);
@@ -267,6 +268,7 @@ EXPORT void tower_status(Bridge* bridge, Status* output) {
     output->max_rollback = rollback.max_frames;
     output->stalls = rollback.total_stalls;
     output->frames_ahead = gekko_frames_ahead(bridge->sdk);
+    output->confirmed_frame = rollback.confirmed_frame;
 }
 
 EXPORT const unsigned char* tower_recording(Bridge* bridge, uint32_t* length) {

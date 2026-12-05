@@ -6,7 +6,7 @@ namespace Tower.Simulation;
 
 public sealed partial class CoopWorld
 {
-    private const CoopInput SpawnCommands = CoopInput.SpawnArcher | CoopInput.SpawnFlyer | CoopInput.SpawnBellEye;
+    private const CoopInput SpawnCommands = CoopInput.SpawnArcher | CoopInput.SpawnFlyingEye | CoopInput.SpawnBellEye;
     private static readonly ImmutableArray<ArenaPoint> SpawnLocations =
     [
         new(46, 75), new(72, 88), new(123, 80), new(165, 105),
@@ -14,13 +14,13 @@ public sealed partial class CoopWorld
         new(128, 201), new(230, 211)
     ];
 
-    public bool HasSpawnSlot(CoopInput command) => command is CoopInput.SpawnArcher or CoopInput.SpawnFlyer or CoopInput.SpawnBellEye
+    public bool HasSpawnSlot(CoopInput command) => command is CoopInput.SpawnArcher or CoopInput.SpawnFlyingEye or CoopInput.SpawnBellEye
         && FindEnemySlot(SpawnKind(command)) >= 0;
 
     private static ArenaPieceKind SpawnKind(CoopInput command) => command switch
     {
         CoopInput.SpawnArcher => ArenaPieceKind.Archer,
-        CoopInput.SpawnFlyer => ArenaPieceKind.Flyer,
+        CoopInput.SpawnFlyingEye => ArenaPieceKind.FlyingEye,
         _ => ArenaPieceKind.BellEye
     };
 
@@ -28,8 +28,8 @@ public sealed partial class CoopWorld
     {
         int preferred = kind switch
         {
-            ArenaPieceKind.Archer => GroundEnemy,
-            ArenaPieceKind.Flyer => actors[FirstFlyer].Respawn != int.MaxValue ? FirstFlyer + 1 : FirstFlyer,
+            ArenaPieceKind.Archer or ArenaPieceKind.ArmorArcher => GroundEnemy,
+            ArenaPieceKind.FlyingEye => actors[FirstFlyer].Respawn != int.MaxValue ? FirstFlyer + 1 : FirstFlyer,
             _ => BellEye
         };
         if (EnemySlotAvailable(preferred))
@@ -50,8 +50,8 @@ public sealed partial class CoopWorld
         previousSpawnInputs[player] = (int)commands;
         if ((pressed & CoopInput.SpawnArcher) != 0)
             SpawnEnemy(ArenaPieceKind.Archer, player);
-        if ((pressed & CoopInput.SpawnFlyer) != 0)
-            SpawnEnemy(ArenaPieceKind.Flyer, player);
+        if ((pressed & CoopInput.SpawnFlyingEye) != 0)
+            SpawnEnemy(ArenaPieceKind.FlyingEye, player);
         if ((pressed & CoopInput.SpawnBellEye) != 0)
             SpawnEnemy(ArenaPieceKind.BellEye, player);
     }
@@ -63,7 +63,7 @@ public sealed partial class CoopWorld
             return;
 
         int start = Noise(1, (uint)(id - PlayerCapacity + 2 + player * 6), 0xB13C65D1) % SpawnLocations.Length;
-        var (width, height) = kind == ArenaPieceKind.Archer
+        var (width, height) = ArenaDefinition.IsArcher(kind)
             ? (ActorWidth, ActorHeight) : ArenaDefinition.EnemySpawnSize(kind);
         for (int offset = 0; offset < SpawnLocations.Length; offset++)
         {
@@ -114,12 +114,13 @@ public sealed partial class CoopWorld
         foreach (var spawn in Arena.Enemies)
             if (spawn.Wave == counters.Wave - 1)
                 PlaceEnemy(FindEnemySlot(spawn.Kind), spawn.Kind,
-                    new ArenaPoint(spawn.Bounds.X, spawn.Bounds.Y), counters.Wave, spawn.SpawnFacing);
+                    new ArenaPoint(spawn.Bounds.X, spawn.Bounds.Y), counters.Wave, spawn.SpawnFacing, spawn.SpawnDelayTicks);
     }
 
-    private void PlaceEnemy(int id, ArenaPieceKind kind, ArenaPoint location, int wave, int facing = 1)
+    private void PlaceEnemy(int id, ArenaPieceKind kind, ArenaPoint location, int wave, int facing = 1, int delay = 0)
     {
         int x = location.X * Scale, y = location.Y * Scale;
+        // Reserve delayed slots with the rest of the wave. The existing snapshot stores both activation times.
         actors[id] = new Actor
         {
             X = x,
@@ -130,9 +131,9 @@ public sealed partial class CoopWorld
             Kind = kind,
             Generation = actors[id].Generation + 1,
             SpawnWave = wave,
-            SpawnStart = Tick,
-            SpawnUntil = wave == 0 ? Tick + DebugSpawnFadeTicks : counters.WaveIntroUntil,
-            Ammo = kind == ArenaPieceKind.Archer ? Tuning.Player.StartingArrows : 0,
+            SpawnStart = delay == 0 ? Tick : counters.WaveIntroUntil + delay,
+            SpawnUntil = wave == 0 ? Tick + DebugSpawnFadeTicks : counters.WaveIntroUntil + delay,
+            Ammo = ArenaDefinition.IsArcher(kind) ? Tuning.Player.StartingArrows : 0,
             Health = kind == ArenaPieceKind.BellEye ? Tuning.Enemies.BellEye.Health : 1
         };
         ClearArrowHitHistory(id);

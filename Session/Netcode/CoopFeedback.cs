@@ -20,7 +20,16 @@ internal sealed class CoopFeedback
 {
     // The prediction window is at most 18 ticks. Leave room for rewritten
     // frames and the newly advanced frame before playing stable ticks.
-    private readonly FeedbackFrame[] pending = new FeedbackFrame[32];
+    private const int Capacity = 32;
+    private readonly FeedbackFrame[] pending = new FeedbackFrame[Capacity];
+    // Primary and alternate fire can each launch an arrow on the same tick.
+    // Use launch order within that actor's tick; rollback can reassign arrow slots.
+    private struct PlayedActions
+    {
+        public WorldSound Singles;
+        public int BowReleases;
+    }
+    private readonly PlayedActions[] localActionsPlayed = new PlayedActions[Capacity];
     private int playedThrough;
 
     public void Record(FeedbackFrame frame)
@@ -29,21 +38,81 @@ internal sealed class CoopFeedback
             pending[frame.Tick % pending.Length] = frame;
     }
 
-    public void PlayThrough(int tick, Action<FeedbackFrame> play)
+    public void Present(int visibleTick, int confirmedTick, int localSlot, Action<FeedbackFrame> play)
     {
-        while (playedThrough < tick)
+        // Only inspect the final timeline after all loads and advances in the update.
+        for (int tick = playedThrough + 1; tick <= visibleTick; tick++)
         {
-            int index = ++playedThrough % pending.Length;
+            int index = tick % pending.Length;
             var frame = pending[index];
-            pending[index] = default;
-            if (frame.Sounds != WorldSound.None || frame.Impacts is { Length: > 0 })
-                play(frame);
+            bool confirmed = tick <= confirmedTick;
+            if (frame.Tick == tick)
+                PresentFrame(frame, confirmed, localSlot, ref localActionsPlayed[index], play);
+            if (confirmed)
+            {
+                playedThrough = tick;
+                pending[index] = default;
+                localActionsPlayed[index] = default;
+            }
         }
     }
+
+    private static void PresentFrame(FeedbackFrame frame, bool confirmed, int localSlot,
+        ref PlayedActions played, Action<FeedbackFrame> play)
+    {
+        int localReleases = 0;
+        WorldSound actionSounds = WorldSound.None;
+        foreach (var impact in frame.Impacts)
+        {
+            var sound = LocalActionSound(impact);
+            if (sound == WorldSound.None)
+                continue;
+            actionSounds |= sound;
+            if (impact.Target == localSlot)
+            {
+                if (sound == WorldSound.Bow)
+                {
+                    if (++localReleases <= played.BowReleases)
+                        continue;
+                    played.BowReleases = localReleases;
+                }
+                else
+                {
+                    if ((played.Singles & sound) != 0)
+                        continue;
+                    played.Singles |= sound;
+                }
+            }
+            else if (!confirmed)
+                continue;
+            play(new FeedbackFrame(frame.Tick, sound, [impact]));
+        }
+
+        if (!confirmed)
+            return;
+        if (actionSounds != WorldSound.None)
+            frame = frame with
+            {
+                Sounds = frame.Sounds & ~actionSounds,
+                Impacts = Array.FindAll(frame.Impacts, impact => LocalActionSound(impact) == WorldSound.None)
+            };
+        if (frame.Sounds != WorldSound.None || frame.Impacts.Length > 0)
+            play(frame);
+    }
+
+    // Other impacts (including catches) stay with their sounds in the confirmed batch.
+    private static WorldSound LocalActionSound(WorldImpact impact) => impact.Kind switch
+    {
+        ImpactKind.Jump or ImpactKind.WallJump => WorldSound.Jump,
+        ImpactKind.DodgeStart => WorldSound.Dash,
+        ImpactKind.BowRelease or ImpactKind.ArcherRelease => WorldSound.Bow,
+        _ => WorldSound.None
+    };
 
     public void Reset()
     {
         Array.Clear(pending);
+        Array.Clear(localActionsPlayed);
         playedThrough = 0;
     }
 }

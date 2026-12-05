@@ -35,7 +35,7 @@ internal sealed partial class TowerUi
     private readonly GumService gum = GumService.Default;
     private readonly ContainerRuntime canvas = new();
     private readonly ContainerRuntime main, steamPanel, udp, hud, diagnostics, practice, spawn;
-    private readonly ContainerRuntime tools, replayBrowser, replayControls, settings;
+    private readonly ContainerRuntime tools, replayBrowser, replayControls, movementLab, settings;
     private readonly TextRuntime steamStatus, steamMembers, steamCode, steamFriend, udpStatus, steamInitDetail;
     private readonly TextRuntime hudTitle, hudStatus, rightHudTitle, rightHudStatus, diagText;
     private readonly NineSliceRuntime diagnosticsFrame;
@@ -51,13 +51,14 @@ internal sealed partial class TowerUi
     private readonly List<FrameworkElement> settingsControls = new();
     private readonly Button integerScaling, aspectFitScaling, diagnosticsToggle;
     public ArenaScaling Scaling { get; private set; }
-    public bool UsesToolDock => EditingLevel || practice.Visible || replayControls.Visible;
+    public bool UsesToolDock => EditingLevel || practice.Visible || replayControls.Visible || movementLab.Visible;
     private readonly ReplayBrowser replayBrowserPanel;
     private readonly ReplayTimeline replayTimeline;
-    private readonly Button spawnToggle, spawnArcher, spawnFlyer, spawnBellEye;
+    private readonly Button spawnToggle, spawnArcher, spawnFlyingEye, spawnBellEye;
     private bool showDiagnostics, showSpawn;
     private bool showPractice = true;
     private readonly PlaygroundPanel playgroundPanel;
+    private readonly MovementLabPanel movementLabPanel;
 
     public TowerUi(Game1 game, CoopLobby flow, GameAudio audio)
     {
@@ -92,9 +93,10 @@ internal sealed partial class TowerUi
         Label(main, "Tab to focus   /   Enter to select   /   F3 Diagnostics", 72, 397, Muted);
 
         Header(tools, "TOOLS", "Practice and replay");
-        Action(tools, "DEBUG PLAYGROUND", 36, 126, 268, game.OpenPlayground);
-        Action(tools, "PLAY REPLAY", 36, 176, 268, () => replayBrowserPanel.Open(flow));
-        Action(tools, "LEVEL EDITOR", 36, 226, 268, OpenEditor);
+        Action(tools, "MOVEMENT LAB", 36, 126, 268, flow.OpenMovementLab);
+        Action(tools, "DEBUG PLAYGROUND", 36, 176, 268, game.OpenPlayground);
+        Action(tools, "PLAY REPLAY", 36, 226, 268, () => replayBrowserPanel.Open(flow));
+        Action(tools, "LEVEL EDITOR", 36, 276, 268, OpenEditor);
         Action(tools, "BACK", 36, 418, 100, flow.ReturnToMenu);
 
         Header(settings, "SETTINGS", "Arena scaling");
@@ -181,6 +183,10 @@ internal sealed partial class TowerUi
         practice.Width = CanvasWidth;
         playgroundPanel = new PlaygroundPanel(this, flow);
 
+        movementLab = Layer();
+        movementLab.Width = CanvasWidth;
+        movementLabPanel = new MovementLabPanel(this, flow);
+
         diagnostics = Layer();
         diagnosticsFrame = OverlayFrame(diagnostics, 306, 70, 318, 96);
         OverlayTitle(Label(diagnostics, "ROLLBACK DIAGNOSTICS", 316, 75, Mint));
@@ -190,9 +196,9 @@ internal sealed partial class TowerUi
         spawn = Layer();
         OverlayFrame(spawn, 398, 70, 226, 139);
         OverlayTitle(Label(spawn, "SPAWN", 410, 74, Mint));
-        spawnArcher = Action(spawn, "ARCHER", 410, 99, 202, () => flow.Session.RequestSpawn(CoopInput.SpawnArcher), height: 29);
-        spawnFlyer = Action(spawn, "FLYER", 410, 134, 202, () => flow.Session.RequestSpawn(CoopInput.SpawnFlyer), height: 29);
-        spawnBellEye = Action(spawn, "BELLEYE", 410, 169, 202, () => flow.Session.RequestSpawn(CoopInput.SpawnBellEye), height: 29);
+        spawnArcher = Action(spawn, "Archer", 410, 99, 202, () => flow.Session.RequestSpawn(CoopInput.SpawnArcher), height: 29);
+        spawnFlyingEye = Action(spawn, "Flying Eye", 410, 134, 202, () => flow.Session.RequestSpawn(CoopInput.SpawnFlyingEye), height: 29);
+        spawnBellEye = Action(spawn, "Bell Eye", 410, 169, 202, () => flow.Session.RequestSpawn(CoopInput.SpawnBellEye), height: 29);
         spawnToggle = Action(canvas, "s", 542, 10, 38, ToggleSpawn, height: 32);
         diagnosticsToggle = Action(canvas, "i", 586, 10, 38, ToggleDiagnostics, height: 32);
         Refresh(flow);
@@ -222,12 +228,14 @@ internal sealed partial class TowerUi
         if (editorPlaytest && !flow.Session.InPlayground)
         {
             editorPlaytest = false;
-            RefreshEditor();
+            workbench.Resume();
+            InvalidateLevelPreview();
         }
         arenaExit.Text = editorPlaytest ? "EDITOR" : "MENU";
+        RefreshOnlineLoadout(flow);
         bool inSolo = flow.Session.InPractice && !LevelScreenActive;
-        levelPicker.Visible = levelChosen != null;
-        levelEditorPage.Visible = EditingLevel;
+        loadoutPage.Visible = ShowingLoadout;
+        levelPicker.Visible = levelChosen != null && !ShowingLoadout;
         diagnosticsToggle.IsVisible = !LevelScreenActive;
         bool normal = !LevelScreenActive;
         main.Visible = normal && !inSolo && flow.MainMenu && flow.Submenu == MainSubmenu.None;
@@ -246,18 +254,19 @@ internal sealed partial class TowerUi
         hud.Visible = normal && (inSolo || flow.Session.Playing);
         rightHudTitle.Text = "";
         rightHudStatus.Text = "";
-        spawnToggle.IsVisible = hud.Visible && !flow.Session.InReplay;
+        spawnToggle.IsVisible = hud.Visible && !flow.Session.InReplay && flow.Session.Lab == null;
         if (!spawnToggle.IsVisible)
             showSpawn = false;
         spawn.Visible = showSpawn;
         if (showSpawn)
         {
             spawnArcher.IsEnabled = flow.Session.CanSpawn(CoopInput.SpawnArcher);
-            spawnFlyer.IsEnabled = flow.Session.CanSpawn(CoopInput.SpawnFlyer);
+            spawnFlyingEye.IsEnabled = flow.Session.CanSpawn(CoopInput.SpawnFlyingEye);
             spawnBellEye.IsEnabled = flow.Session.CanSpawn(CoopInput.SpawnBellEye);
         }
         diagnostics.Visible = normal && showDiagnostics;
         practice.Visible = normal && flow.Session.InPlayground && showPractice && !showDiagnostics;
+        movementLab.Visible = normal && flow.Session.Lab != null;
         replayControls.Visible = normal && flow.Session.InReplay;
         dockHud.Visible = UsesToolDock;
         liveHud.Visible = !UsesToolDock;
@@ -280,12 +289,21 @@ internal sealed partial class TowerUi
         else if (inSolo)
         {
             var actor = world.Actors[0];
-            hudTitle.Text = flow.Session.InPlayground ? "DEBUG\nPLAYGROUND" : "SOLO\nPRACTICE";
-            hudStatus.Text = $"Arrows {actor.Ammo}\n{SideStatus(actor)}\nHits {world.Stats.Hits}" + WaveStatus(world);
-            rightHudTitle.Text = flow.Session.PracticePaused ? "PAUSED" : "";
-            rightHudStatus.Text = flow.Session.Seeking ? "R Reset" : "R Reset\nSeek off";
-            if (practice.Visible)
-                playgroundPanel.Refresh(flow, world, actor);
+            if (movementLab.Visible)
+            {
+                hudTitle.Text = "MOVEMENT\nLAB";
+                hudStatus.Text = "";
+                movementLabPanel.Refresh(flow, world, actor);
+            }
+            else
+            {
+                hudTitle.Text = flow.Session.InPlayground ? "DEBUG\nPLAYGROUND" : "SOLO\nPRACTICE";
+                hudStatus.Text = $"Arrows {actor.Ammo}\n{SideStatus(actor)}\nHits {world.Stats.Hits}" + WaveStatus(world);
+                rightHudTitle.Text = flow.Session.PracticePaused ? "PAUSED" : "";
+                rightHudStatus.Text = flow.Session.Seeking ? "R Reset" : "R Reset\nSeek off";
+                if (practice.Visible)
+                    playgroundPanel.Refresh(flow, world, actor);
+            }
         }
         else if (flow.Session.Playing)
         {
@@ -354,7 +372,7 @@ internal sealed partial class TowerUi
         if (zoom <= 0)
             return;
         gum.Renderer.Camera.Zoom = zoom;
-        editorArena = EditingLevel && gameplay is { } editorLayout ? ArenaLayout.Arena(editorLayout, docked: true) : Rectangle.Empty;
+        if (EditingLevel) workbench.Layout(width, height);
         canvas.X = gameplay is { } layout ? layout.X / zoom : (width / zoom - CanvasWidth) / 2;
         canvas.Y = gameplay is { } bounds ? bounds.Y / zoom : (height / zoom - Height) / 2;
         diagnostics.X = CanvasWidth - PanelWidth;
@@ -368,12 +386,11 @@ internal sealed partial class TowerUi
     {
         const int left = 36, gap = 20;
         const int contentWidth = CanvasWidth - 2 * left;
-        const int toolWidth = (contentWidth - 2 * gap) / 3;
-        for (int i = 0; i < 3; i++)
-            PlaceButton((Button)toolControls[i], left + i * (toolWidth + gap), 128, toolWidth);
-
         const int columnWidth = (contentWidth - gap) / 2;
         const int second = left + columnWidth + gap;
+        for (int i = 0; i < 4; i++)
+            PlaceButton((Button)toolControls[i], i % 2 == 0 ? left : second, 128 + i / 2 * 54, columnWidth);
+
         PlaceButton(integerScaling, left, 126, columnWidth);
         PlaceButton(aspectFitScaling, second, 126, columnWidth);
         integerHelp.X = left;
@@ -401,19 +418,26 @@ internal sealed partial class TowerUi
 
     public void Update(GameTime gameTime, bool active)
     {
+        UpdatePortrait(gameTime.ElapsedGameTime);
         gum.Update(gameTime);
         theme.Update(gum.Cursor);
-        UpdateEditorPointer(active);
+        if (EditingLevel) workbench.Update(active);
         replayTimeline.UpdatePointer(active);
     }
 
-    public void Draw() => gum.Draw();
+    public void Draw()
+    {
+        if (EditingLevel) workbench.Draw();
+        else gum.Draw();
+    }
     public void Close()
     {
         gum.Uninitialize();
         theme.Dispose();
-        pickerTexture.Dispose();
-        editorTexture.Dispose();
+        foreach (var texture in loadoutTextures)
+            texture.Dispose();
+        workbench.Dispose();
+        levelPreview.Dispose();
     }
 
     private ContainerRuntime Layer()
@@ -517,8 +541,6 @@ internal sealed partial class TowerUi
             settingsControls.Add(button);
         else if (layer == levelPicker)
             levelControls.Add(button);
-        else if (layer == levelEditorPage)
-            editorControls.Add(button);
         else if (layer == steamPanel)
             steamControls.Add(button);
         return button;
@@ -546,7 +568,12 @@ internal sealed partial class TowerUi
     // Direct UDP already uses Tab to cycle its editable fields.
     public bool HandleMenuKeyboard(HostInput input)
     {
-        var controls = levelPicker.Visible ? levelControls : levelEditorPage.Visible ? editorControls : main.Visible ? menuControls : tools.Visible ? toolControls :
+        if (EditingLevel) return workbench.KeyboardInput(input);
+        if (ShowingLoadout)
+            return HandleLoadoutInput(input);
+        if (soloPicker && levelPicker.Visible && HandleSoloArenaPad(input))
+            return true;
+        var controls = levelPicker.Visible ? levelControls : main.Visible ? menuControls : tools.Visible ? toolControls :
             replayBrowser.Visible ? browserControls : settings.Visible ? settingsControls : steamPanel.Visible ? steamControls : null;
         if (controls == null)
             return false;

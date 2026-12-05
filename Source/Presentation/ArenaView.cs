@@ -2,6 +2,7 @@ using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
+using Tower.Session.Configuration;
 using Tower.Simulation;
 
 namespace Tower.Presentation;
@@ -11,14 +12,19 @@ internal enum ArenaDisplay { Sprites, Overlay, Hitboxes }
 internal sealed partial class ArenaView : IDisposable
 {
     private readonly SpriteBatch batch;
-    private readonly Texture2D pixel, ground, tintedGround, feather, flyer, bellEye, bullet, dust, jumpPad, oneWay, breakableCracks;
+    private readonly ArenaLightingRenderer lightingRenderer;
+    private readonly Texture2D gateLantern;
+    private readonly Texture2D pixel, feather, flyer, bellEye, bullet, dust;
+    private readonly Texture2D solidTerrain, oneWay, glassPane, jumpPad, horizontalPlatform, verticalPlatform, falling, breakable, crusher;
+    private readonly Texture2D[] backgrounds;
+    private readonly Color[] groundArt;
+    private ArenaDefinition solidTerrainArena;
     private readonly Texture2D[] arrowSprites;
     private const int FeatherFrameCount = 4, FeatherFrameTicks = 10;
     private const int FlyerCellSize = 32, FlyerFlightFrames = 6;
     private const int FlyerShootStart = 7;
     internal static readonly Color BulletColor = new(255, 128, 147);
-    internal static readonly Color MoonGlassColor = new(139, 173, 245);
-    internal static readonly Color CrusherColor = new(178, 78, 95);
+    internal static readonly Color MovementGhostColor = new(213, 176, 255);
     private static readonly Color Accent = new(98, 224, 198);
     private static readonly Color Peer = new(252, 197, 124);
     private static readonly Color ForecastBody = new(220, 174, 255);
@@ -26,62 +32,76 @@ internal sealed partial class ArenaView : IDisposable
     private static readonly Color ForecastPickup = new(166, 155, 247);
 
     public void Render(CoopWorld world, int localSlot, bool dark, Vector2? remotePosition, Matrix transform,
-        ArenaDisplay display, CoopWorld forecast, ArenaFeedback feedback)
+        ArenaDisplay display, CoopWorld forecast, ArenaFeedback feedback, CoopWorld demo, ArenaBackdrop backdrop, LightingScene scene = null, LightingView lighting = LightingView.Original)
     {
+        for (int i = 0; i < world.PlayerCount; i++)
+            if (PlayerLooks[i].HasValue)
+                playerMotion[i].Track(world, i);
+        if (solidTerrainArena != world.Arena)
+        {
+            solidTerrain.SetData(SolidTerrainArt.Bake(world.Arena.Solids, groundArt));
+            solidTerrainArena = world.Arena;
+        }
+        if (lighting != LightingView.Original)
+            lightingRenderer.Prepare(scene, world.Arena.Solids, world);
         batch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: transform);
-        DrawMatch(world, localSlot, dark, remotePosition, display, forecast, feedback);
+        batch.Draw(backgrounds[(int)backdrop], Vector2.Zero, Color.White);
+        if (lighting == LightingView.LightingOnly)
+            lightingRenderer.Draw(batch, lighting);
+        else
+            DrawMatch(world, localSlot, dark, remotePosition, display, forecast, feedback, demo, lighting);
         batch.End();
     }
 
     private void DrawMatch(CoopWorld world, int localSlot, bool dark, Vector2? remotePosition,
-        ArenaDisplay display, CoopWorld forecast, ArenaFeedback feedback)
+        ArenaDisplay display, CoopWorld forecast, ArenaFeedback feedback, CoopWorld demo, LightingView lighting)
     {
-        Box(0, 0, CoopWorld.Width, CoopWorld.Height, new Color(17, 15, 29));
-        Box(5, 36, 114, 204, new Color(25, 20, 40));
-        Box(CoopWorld.Width - 120, 36, 116, 204, new Color(25, 20, 40));
-        foreach (ArenaRect platform in world.Arena.Solids)
-            Platform(platform, ground, Color.White);
+        batch.Draw(solidTerrain, Vector2.Zero, Color.White);
         foreach (var platform in world.Arena.OneWays)
             DrawOneWay(platform);
-        foreach (var glass in world.Arena.MoonGlass)
-            DrawMoonGlass(glass);
+        foreach (var glass in world.Arena.Glass)
+            DrawGlass(glass);
         for (int i = 0; i < world.Arena.JumpPads.Length; i++)
             if (world.HasJumpPad(i))
                 DrawJumpPad(world.Arena.JumpPads[i].Bounds, feedback.JumpPadFrame(i));
-        int featherWidth = feather.Width / FeatherFrameCount;
         int featherFrame = world.Tick / FeatherFrameTicks % FeatherFrameCount;
-        var featherSource = new Rectangle(featherFrame * featherWidth, 0, featherWidth, feather.Height);
-        for (int i = 0; i < world.Arena.Wings.Length; i++)
-        {
-            if (!world.HasFeather(i))
-                continue;
-            var wings = world.Arena.Wings[i].Bounds;
-            batch.Draw(feather, new Vector2(wings.Center.X - featherWidth / 2, wings.Center.Y - feather.Height / 2),
-                featherSource, Color.White);
-        }
+        for (int i = 0; i < world.Arena.Feathers.Length; i++)
+            if (world.HasFeather(i))
+                DrawFeather(world.Arena.Feathers[i].Bounds, featherFrame);
         for (int i = 0; i < world.Arena.Dynamic.Length; i++)
         {
             var tile = world.Tiles[i];
             if (tile.Mode == 3)
                 continue;
             var kind = world.Arena.Dynamic[i].Kind;
-            bool warning = kind == ArenaPieceKind.Crusher && tile.Crusher == CoopWorld.CrusherPhase.Warning;
-            float pulse = warning ? CrusherWarningPulse(tile.Timer, world.Tuning.Tiles.Crusher.WarningTicks) : 0;
-            if (warning)
-                DrawCrusherWarning(world.CrusherLane(i), tile.Timer, pulse);
-            Color color = kind switch
+            var bounds = world.TileRect(i);
+            if (kind == ArenaPieceKind.Crusher && tile.Crusher == CoopWorld.CrusherPhase.Warning)
             {
-                ArenaPieceKind.Breakable => new Color(163, 105, 195),
-                ArenaPieceKind.Falling when tile.Mode == 1 && (tile.Timer / 3) % 2 == 0 => new Color(249, 178, 112),
-                ArenaPieceKind.Falling => new Color(182, 111, 66),
-                ArenaPieceKind.Crusher when warning => Color.Lerp(CrusherColor, new Color(255, 208, 124), .35f + .65f * pulse),
-                ArenaPieceKind.Crusher when tile.Crusher == CoopWorld.CrusherPhase.Slamming => new Color(250, 126, 102),
-                ArenaPieceKind.Crusher => CrusherColor,
-                _ => new Color(80, 127, 179)
+                float pulse = CrusherWarningPulse(tile.Timer, world.Tuning.Tiles.Crusher.WarningTicks);
+                DrawCrusherWarning(world.CrusherLane(i), tile.Timer, pulse);
+                DrawTiled(bounds, crusher);
+                DrawTiled(bounds, crusher, frame: 1, opacity: .35f + .65f * pulse);
+                continue;
+            }
+            int frame = kind switch
+            {
+                ArenaPieceKind.BreakableBlock => Math.Min(tile.BreakHits, 2),
+                ArenaPieceKind.FallingPlatform => tile.Mode == 1 && (tile.Timer / 3) % 2 == 0 ? 1 : 0,
+                ArenaPieceKind.Crusher => tile.Crusher == CoopWorld.CrusherPhase.Slamming ? 2 : 0,
+                _ => 0
             };
-            Platform(world.TileRect(i), tintedGround, color, kind == ArenaPieceKind.Breakable ? tile.BreakHits : 0);
+            DrawTiled(bounds, DynamicArt(kind), frame);
         }
 
+        if (lighting == LightingView.Final)
+            lightingRenderer.Draw(batch, lighting);
+        foreach (var prop in world.Arena.Pieces)
+        {
+            if (prop.Kind != ArenaPieceKind.GateLantern) continue;
+            var at = new Point(prop.Bounds.X, prop.Bounds.Y);
+            if (prop.MountSlot is int mount && !ArenaLightingRenderer.FollowPlatform(world, mount, ref at)) continue;
+            DrawLantern(at.X, at.Y);
+        }
         if (dark)
             Box(0, 0, CoopWorld.Width, CoopWorld.Height, Color.Black * .82f);
 
@@ -91,6 +111,8 @@ internal sealed partial class ArenaView : IDisposable
             DrawArrows(forecast, ArenaDisplay.Hitboxes, predicted: true);
             DrawBullets(forecast, ArenaDisplay.Hitboxes, predicted: true);
         }
+        if (demo != null)
+            DrawMovementGhost(demo);
         DrawActors(world, localSlot, remotePosition, display, feedback);
         DrawArrows(world, display, feedback);
         DrawBullets(world, display);
@@ -98,20 +120,49 @@ internal sealed partial class ArenaView : IDisposable
             DrawParticles(feedback);
     }
 
-    private void DrawMoonGlass(ArenaRect glass)
+    private void DrawLantern(int x, int y)
     {
-        Box(glass.X, glass.Y, glass.Width, glass.Height, MoonGlassColor * .22f);
-        var edge = MoonGlassColor * .8f;
-        Box(glass.Left, glass.Top, glass.Width, 1, edge);
-        Box(glass.Left, glass.Bottom - 1, glass.Width, 1, edge);
-        Box(glass.Left, glass.Top, 1, glass.Height, edge);
-        Box(glass.Right - 1, glass.Top, 1, glass.Height, edge);
-        for (int y = glass.Top + 3; y < glass.Bottom - 1; y += CoopWorld.TileSize)
-            for (int x = glass.Left + 3; x + 1 < glass.Right - 1; x += CoopWorld.TileSize)
-            {
-                Box(x + 1, y - 1, 1, 1, edge);
-                Box(x, y, 1, 1, edge);
-            }
+        for (int dy = -CoopWorld.Height; dy <= CoopWorld.Height; dy += CoopWorld.Height)
+        for (int dx = -CoopWorld.Width; dx <= CoopWorld.Width; dx += CoopWorld.Width)
+        {
+            var r = new Rectangle(x - 4 + dx, y - 12 + dy, gateLantern.Width, gateLantern.Height);
+            if (r.Right > 0 && r.Bottom > 0 && r.X < CoopWorld.Width && r.Y < CoopWorld.Height)
+                batch.Draw(gateLantern, r, Color.White);
+        }
+    }
+
+    private Texture2D DynamicArt(ArenaPieceKind kind) => kind switch
+    {
+        ArenaPieceKind.BreakableBlock => breakable,
+        ArenaPieceKind.FallingPlatform => falling,
+        ArenaPieceKind.Crusher => crusher,
+        ArenaPieceKind.VerticalPlatform => verticalPlatform,
+        ArenaPieceKind.HorizontalPlatform => horizontalPlatform,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind))
+    };
+
+    private void DrawFeather(ArenaRect bounds, int frame)
+    {
+        int width = feather.Width / FeatherFrameCount;
+        var source = new Rectangle(frame * width, 0, width, feather.Height);
+        batch.Draw(feather, new Vector2(bounds.Center.X - width / 2, bounds.Center.Y - feather.Height / 2),
+            source, Color.White);
+    }
+
+    private void DrawGlass(ArenaRect glass)
+    {
+        DrawTiled(glass, glassPane);
+        // Stretch a single texel from the perimeter swatch around the entire pane.
+        var edge = new Rectangle(CoopWorld.TileSize, 0, 1, 1);
+        batch.Draw(glassPane, new Rectangle(glass.Left, glass.Top, glass.Width, 1), edge, Color.White);
+        if (glass.Height > 1)
+            batch.Draw(glassPane, new Rectangle(glass.Left, glass.Bottom - 1, glass.Width, 1), edge, Color.White);
+        if (glass.Height > 2)
+        {
+            batch.Draw(glassPane, new Rectangle(glass.Left, glass.Top + 1, 1, glass.Height - 2), edge, Color.White);
+            if (glass.Width > 1)
+                batch.Draw(glassPane, new Rectangle(glass.Right - 1, glass.Top + 1, 1, glass.Height - 2), edge, Color.White);
+        }
     }
 
     private static float CrusherWarningPulse(int remaining, int duration)
@@ -182,21 +233,17 @@ internal sealed partial class ArenaView : IDisposable
         }
     }
 
-    private void Platform(ArenaRect platform, Texture2D art, Color tint, int cracks = 0)
+    private void DrawTiled(ArenaRect platform, Texture2D art, int frame = 0, float opacity = 1)
     {
+        var color = Color.White * opacity;
         for (int y = platform.Top; y < platform.Bottom; y += CoopWorld.TileSize)
             for (int x = platform.Left; x < platform.Right; x += CoopWorld.TileSize)
             {
                 int width = Math.Min(CoopWorld.TileSize, platform.Right - x);
                 int height = Math.Min(CoopWorld.TileSize, platform.Bottom - y);
-                var source = new Rectangle(0, 0, width, height);
+                var source = new Rectangle(frame * CoopWorld.TileSize, 0, width, height);
                 var destination = new Rectangle(x, y, width, height);
-                batch.Draw(art, destination, source, tint);
-                if (cracks > 0)
-                {
-                    source.X = (Math.Min(cracks, 2) - 1) * CoopWorld.TileSize;
-                    batch.Draw(breakableCracks, destination, source, Color.White);
-                }
+                batch.Draw(art, destination, source, color);
             }
     }
     private void Box(int x, int y, int w, int h, Color color) =>

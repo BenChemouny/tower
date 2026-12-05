@@ -1,7 +1,10 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 using Tower.Simulation;
 
@@ -10,15 +13,160 @@ namespace Tower.Session.Configuration;
 internal static class GameplayConfiguration
 {
     public static GameplayTuning Current { get; } = Load();
+    // Preserve the recorded trajectories from each previous movement tuning pass.
+    private static readonly GameplayTuning preArrowTuning = Current with
+    {
+        ExpandedArrowContact = false,
+        Arrows = Current.Arrows with
+        {
+            ArrowLaunchAssistRange = 28, ArrowLaunchAssistTurn = 128, ArrowSeekTurn = 32,
+            ArrowSeekingRange = 72, ArrowBurstTicks = 15
+        }
+    };
+    private static readonly GameplayTuning preSpawnShieldChange = preArrowTuning with { LegacySpawnShield = true };
+    private static readonly GameplayTuning preSecondMovementTuning = preSpawnShieldChange with
+    {
+        Player = Current.Player with
+        {
+            AirBoostDrag = 5,
+            HyperVerticalSpeedPercent = 80
+        }
+    };
+    private static readonly GameplayTuning preMovementTuning = preSecondMovementTuning with
+    {
+        Player = preSecondMovementTuning.Player with
+        {
+            HyperCarryCapPixelsPerSecond = 420,
+            DodgeSpeedRetentionPercent = 95,
+            GroundBoostDrag = 60,
+            SuperJumpHorizontalSpeedPixelsPerSecond = 260,
+            SuperJumpVerticalSpeedPixelsPerSecond = 105,
+            HyperVerticalSpeedPercent = 50
+        }
+    };
+    private static readonly GameplayTuning preDodgeJumpPriorityTuning = preMovementTuning with { DodgeJumpPriority = false };
+    private static readonly GameplayTuning preWallJumpTapBoostTuning = preDodgeJumpPriorityTuning with { WallJumpTapBoost = false };
+    private static readonly GameplayTuning preSlideJumpTuning = preWallJumpTapBoostTuning with { SlideJumpPriority = false };
+    private static readonly GameplayTuning preBellEyeArmorTuning = preSlideJumpTuning with { BellEyeArmorCycle = false };
+    private static readonly GameplayTuning preWallJumpFixTuning = preBellEyeArmorTuning with { WallJumpCancelsDash = false };
+    private static readonly GameplayTuning preDashShotTuning = preWallJumpFixTuning with { DashCancelShots = false };
+    internal static GameplayTuning LegacyReplayTuning { get; } = preDashShotTuning with { BellEyeAim = BellEyeAimMode.LockOnAcquisition };
+    private static readonly GameplayTuning pulseReplayTuning = preDashShotTuning with { BellEyeAim = BellEyeAimMode.TrackOnPulse };
+    private static readonly GameplayTuning shortestRouteReplayTuning = preDashShotTuning with { BellEyeAim = BellEyeAimMode.ShortestRoute };
+    internal sealed record GameplayFingerprint(int StateVersion, int Width, int Height,
+        [property: JsonPropertyOrder(1)] GameplayTuning Tuning)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? BellEyeTracksEachPulse { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? BellEyeTracksLastInRangePosition { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? BellEyeTracksContinuousRoute { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? DashCancelShots { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? WallJumpCancelsDash { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? SlideJumpPriority { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? WallJumpTapBoost { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? DodgeJumpPriority { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? UnshieldedPlayerSpawns { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? ExpandedArrowContact { get; init; }
+    }
+
+    private static readonly JsonTypeInfo<GameplayFingerprint> preBellEyeArmorJson = CreateFingerprintJson(beforeArmor: true);
+    private static readonly JsonTypeInfo<GameplayFingerprint> fingerprintJson = CreateFingerprintJson(beforeArmor: false);
+    private static readonly GameplayFingerprint fingerprintFields =
+        new(CoopWorld.StateVersion, CoopWorld.Width, CoopWorld.Height, preMovementTuning);
+    private static readonly GameplayFingerprint continuousRouteFields = fingerprintFields with
+    {
+        BellEyeTracksContinuousRoute = true
+    };
+    private static readonly GameplayFingerprint armorFields = continuousRouteFields with
+    {
+        DashCancelShots = Current.DashCancelShots, WallJumpCancelsDash = Current.WallJumpCancelsDash
+    };
+    private static readonly GameplayFingerprint slideJumpFields = armorFields with
+    {
+        SlideJumpPriority = Current.SlideJumpPriority
+    };
+    internal static string LegacyReplayFingerprint { get; } = HashFingerprint(fingerprintFields, preBellEyeArmorJson);
+    private static readonly string pulseReplayFingerprint =
+        HashFingerprint(fingerprintFields with { BellEyeTracksEachPulse = true }, preBellEyeArmorJson);
+    private static readonly string shortestRouteReplayFingerprint =
+        HashFingerprint(fingerprintFields with { BellEyeTracksLastInRangePosition = true }, preBellEyeArmorJson);
+    private static readonly string preDashShotFingerprint = HashFingerprint(continuousRouteFields, preBellEyeArmorJson);
+    private static readonly string preWallJumpFixFingerprint =
+        HashFingerprint(continuousRouteFields with { DashCancelShots = Current.DashCancelShots }, preBellEyeArmorJson);
+    private static readonly string preBellEyeArmorFingerprint = HashFingerprint(armorFields, preBellEyeArmorJson);
+    private static readonly string preSlideJumpFingerprint = HashFingerprint(armorFields, fingerprintJson);
+    private static readonly string preWallJumpTapBoostFingerprint = HashFingerprint(slideJumpFields, fingerprintJson);
+    private static readonly GameplayFingerprint wallJumpFields = slideJumpFields with { WallJumpTapBoost = Current.WallJumpTapBoost };
+    private static readonly string preDodgeJumpPriorityFingerprint = HashFingerprint(wallJumpFields, fingerprintJson);
+    private static readonly GameplayFingerprint dodgeJumpFields = wallJumpFields with { DodgeJumpPriority = Current.DodgeJumpPriority };
+    private static readonly string preMovementFingerprint = HashFingerprint(dodgeJumpFields, fingerprintJson);
+    private static readonly string preSecondMovementFingerprint =
+        HashFingerprint(dodgeJumpFields with { Tuning = preSecondMovementTuning }, fingerprintJson);
+    private static readonly string preSpawnShieldFingerprint =
+        HashFingerprint(dodgeJumpFields with { Tuning = preSpawnShieldChange }, fingerprintJson);
+    private static readonly string preArrowFingerprint =
+        HashFingerprint(dodgeJumpFields with { Tuning = preArrowTuning, UnshieldedPlayerSpawns = true }, fingerprintJson);
     public static string Fingerprint { get; } =
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { CoopWorld.StateVersion, CoopWorld.Width, CoopWorld.Height, Tuning = Current })));
+        HashFingerprint(dodgeJumpFields with { Tuning = Current, UnshieldedPlayerSpawns = true, ExpandedArrowContact = true }, fingerprintJson);
     private static readonly byte[] fingerprintBytes = Convert.FromHexString(Fingerprint);
     internal static ReadOnlySpan<byte> FingerprintBytes => fingerprintBytes;
 
+    internal static GameplayTuning ReplayTuning(string fingerprint) => fingerprint switch
+    {
+        var value when value == Fingerprint => Current,
+        var value when value == preArrowFingerprint => preArrowTuning,
+        var value when value == preSpawnShieldFingerprint => preSpawnShieldChange,
+        var value when value == preSecondMovementFingerprint => preSecondMovementTuning,
+        var value when value == preMovementFingerprint => preMovementTuning,
+        var value when value == preDodgeJumpPriorityFingerprint => preDodgeJumpPriorityTuning,
+        var value when value == preWallJumpTapBoostFingerprint => preWallJumpTapBoostTuning,
+        var value when value == preSlideJumpFingerprint => preSlideJumpTuning,
+        var value when value == preBellEyeArmorFingerprint => preBellEyeArmorTuning,
+        var value when value == preWallJumpFixFingerprint => preWallJumpFixTuning,
+        var value when value == preDashShotFingerprint => preDashShotTuning,
+        var value when value == shortestRouteReplayFingerprint => shortestRouteReplayTuning,
+        var value when value == pulseReplayFingerprint => pulseReplayTuning,
+        var value when value == LegacyReplayFingerprint => LegacyReplayTuning,
+        _ => throw new InvalidDataException("This replay requires the matching simulation build and settings.")
+    };
+
+    private static JsonTypeInfo<GameplayFingerprint> CreateFingerprintJson(bool beforeArmor)
+    {
+        // Fingerprints retain the original enemy key. Pre-armor replays also omit the eye recovery fields.
+        var options = new JsonSerializerOptions
+        {
+            TypeInfoResolver = ConfigJson.Default.WithAddedModifier(type =>
+            {
+                if (type.Type == typeof(EnemyTuning))
+                    type.Properties.Single(p => p.Name == nameof(EnemyTuning.FlyingEye)).Name = "Flyer";
+                if (!beforeArmor || type.Type != typeof(BellEyeTuning))
+                    return;
+                foreach (var property in type.Properties)
+                    if (property.Name is nameof(BellEyeTuning.EyeClosingTicks) or
+                        nameof(BellEyeTuning.EyeClosedTicks) or nameof(BellEyeTuning.EyeOpeningTicks))
+                        property.ShouldSerialize = static (_, _) => false;
+            })
+        };
+        options.MakeReadOnly();
+        return (JsonTypeInfo<GameplayFingerprint>)options.GetTypeInfo(typeof(GameplayFingerprint));
+    }
+
+    private static string HashFingerprint(GameplayFingerprint fingerprint, JsonTypeInfo<GameplayFingerprint> type) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(fingerprint, type)));
+
     private static GameplayTuning Load()
     {
-        var player = ConfigFile.Read<PlayerTuning>("player.json");
-        var arrows = ConfigFile.Read<ArrowTuning>("arrows.json");
+        var player = ConfigFile.Read("player.json", ConfigJson.Default.PlayerTuning, new PlayerTuning());
+        var arrows = ConfigFile.Read("arrows.json", ConfigJson.Default.ArrowTuning, new ArrowTuning());
 
         if (player.ActorWidthPixels is < 3 or > 20 ||
             player.ActorHeightPixels is < 3 or > 32 || player.ActorCrouchHeightPixels < 3 ||
@@ -76,7 +224,7 @@ internal static class GameplayConfiguration
             arrows.ArrowBurstTicks is < 1 or > 60 || arrows.ArrowGravity is < 60 or > 900 ||
             arrows.ArrowTerminalSpeed is < 60 or > 420 || arrows.ShooterGraceTicks is < 1 or > 60 ||
             arrows.ArrowSeekingRange is < 1 or > 120 || arrows.DeflectedFallDistance is < 1 or > 120 ||
-            arrows.ArrowLaunchAssistRange is < 0 or > 60 || arrows.ArrowLaunchAssistTurn is < 0 or > 256 ||
+            arrows.ArrowLaunchAssistRange is < 0 or > 60 || arrows.ArrowLaunchAssistTurn is < 0 or > 2200 ||
             arrows.ArrowSeekTurn is < 0 or > 64 || arrows.ArrowTinkRadiusPixels is < 1 or > 8 ||
             arrows.ArrowTinkBounceSpeed is < 15 or > 240 || arrows.ArrowShieldBounceSpeed is < 15 or > 240 ||
             arrows.ArrowShieldHopSpeed is < 1 or > 240 || arrows.ArrowTinkHopSpeed is < 1 or > 240 ||
@@ -91,7 +239,7 @@ internal static class GameplayConfiguration
 
     private static TileTuning LoadTiles()
     {
-        var tiles = ConfigFile.Read<TileTuning>("tiles.json");
+        var tiles = ConfigFile.Read("tiles.json", ConfigJson.Default.TileTuning, new TileTuning());
         if (tiles.PadJumpSpeed is < 1 or > 2048 || tiles.Crusher is not { } crusher ||
             crusher.WarningTicks is < 0 or > 600 || crusher.HoldTicks is < 1 or > 600 ||
             crusher.ResetTicks is < 1 or > 600 || crusher.SlamSpeedPixelsPerSecond is < 1 or > 720 ||
@@ -100,21 +248,25 @@ internal static class GameplayConfiguration
         return tiles;
     }
 
-    private sealed class EnemySettings
+    internal sealed class EnemySettings
     {
         public ArcherTuning Archer { get; init; } = new();
-        public FlyerTuning Flyer { get; init; } = new();
+        public FlyingEyeTuning FlyingEye { get; init; }
+        public FlyingEyeTuning Flyer { get; init; }
         public BellEyeTuning BellEye { get; init; }
         public BellEyeTuning Flying5 { get; init; }
     }
 
     private static EnemyTuning LoadEnemies()
     {
-        var settings = ConfigFile.Read<EnemySettings>("enemies.json");
+        // Fill nested defaults only for supplied sections so an absent new name cannot mask its legacy alias.
+        var settings = ConfigFile.Read("enemies.json", ConfigJson.Default.EnemySettings,
+            new EnemySettings { FlyingEye = new(), Flyer = new(), BellEye = new(), Flying5 = new() },
+            [nameof(EnemySettings.FlyingEye), nameof(EnemySettings.Flyer), nameof(EnemySettings.BellEye), nameof(EnemySettings.Flying5)]);
         var enemies = new EnemyTuning
         {
             Archer = settings.Archer,
-            Flyer = settings.Flyer,
+            FlyingEye = settings.FlyingEye ?? settings.Flyer ?? new FlyingEyeTuning(),
             BellEye = settings.BellEye ?? settings.Flying5 ?? new BellEyeTuning()
         };
         static bool ValidPatrol(FlightTuning patrol) => patrol != null &&
@@ -124,12 +276,14 @@ internal static class GameplayConfiguration
             patrol.DefeatTicks is >= 0 and <= 60 &&
             patrol.DefeatTravelPixels is >= 0 and <= 32 && patrol.DefeatFallPixels is >= 0 and <= 32;
 
-        if (enemies.Archer is not { } archer || enemies.Flyer is not { } flyer ||
+        if (enemies.Archer is not { } archer || enemies.FlyingEye is not { } flyer ||
             archer.MovementSpeedPixelsPerSecond is < 0 or > 240 ||
             archer.ReactionTicks is < 1 or > 600 || archer.ShotIntervalTicks is < 1 or > 3600 ||
             archer.DefeatTicks is < 0 or > 60 || archer.DefeatTravelPixels is < 0 or > 32 ||
             !ValidPatrol(flyer) || enemies.BellEye is not { } boss || !ValidPatrol(boss) ||
             boss.Health is < 1 or > 9 || boss.StaggerTicks is < 0 or > 60 ||
+            boss.EyeClosingTicks is < 1 or > 600 || boss.EyeClosedTicks is < 0 or > 600 ||
+            boss.EyeOpeningTicks is < 1 or > 600 ||
             boss.ShootingRangePixels is < 1 or > 200 || boss.BulletSpeedPixelsPerSecond is < 1 or > 480 ||
             boss.CooldownTicks is < CoopWorld.BellEyeShootTicks - CoopWorld.BellEyeLastPulse or > 3600 ||
             flyer.BulletSpeedPixelsPerSecond is < 1 or > 480 ||

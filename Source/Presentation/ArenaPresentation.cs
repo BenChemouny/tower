@@ -1,29 +1,28 @@
-using System;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using Tower.Session.Configuration;
 using Tower.Session.Netcode;
 using Tower.Simulation;
 
 namespace Tower.Presentation;
 
-internal sealed class ArenaPresentation(GraphicsDevice device, GameAudio audio) : IDisposable
+internal sealed class ArenaPresentation(ArenaView view, GameAudio audio)
 {
-    private readonly ArenaView view = new(device);
     private readonly ArenaFeedback feedback = new(GameFeelTuning.Current, GameplayConfiguration.Current);
     private readonly RemoteArcherView remote = new();
 
+    public void SetPlayerAppearance(int slot, PlayerAppearance? appearance) => view.PlayerLooks[slot] = appearance;
     public Point Shake => feedback.Shake;
 
     public void Present(FeedbackFrame frame, CoopWorld live, bool enhanced)
     {
+        feedback.TrackArcherReleases(frame);
         if (enhanced)
             feedback.Apply(frame, live);
         audio.Play(frame.Sounds, feedback.KillChain, feedback.CatchChain, enhanced);
     }
 
     public void Advance() => feedback.Advance();
-    public void ApplyMotion(CoopWorld world) => feedback.ApplyMotion(world.Impacts);
+    public void ApplyMotion(CoopWorld world) => feedback.ApplyMotion(world.Impacts, jumps: false);
     public void ResetEffects() => feedback.Reset();
     public void ResetRemote() => remote.Reset();
 
@@ -40,8 +39,7 @@ internal sealed class ArenaPresentation(GraphicsDevice device, GameAudio audio) 
         display != ArenaDisplay.Hitboxes && feedback.TryGetHeldPose(id, out var pose) ? pose : world.Actors[id];
 
     public void Render(CoopWorld world, int localSlot, bool dark, bool showRemote, Matrix transform,
-        ArenaDisplay display, CoopWorld forecast) =>
-        view.Render(world, localSlot, dark, showRemote ? remote.Position : null, transform, display, forecast, feedback);
-
-    public void Dispose() => view.Dispose();
+        ArenaDisplay display, CoopWorld forecast, CoopWorld demo, LevelFile level, LightingView lighting = LightingView.Final) =>
+        view.Render(world, localSlot, dark, showRemote ? remote.Position : null, transform, display, forecast,
+            feedback, demo, level?.Background ?? ArenaBackdrop.CumulusBlue, level?.Lighting, level?.Lighting != null ? lighting : LightingView.Original);
 }

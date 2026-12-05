@@ -187,7 +187,7 @@ internal sealed partial class TowerUi
             return input.ToString()
                 .Replace(", ", "\n")
                 .Replace("SpawnArcher", "+Archer")
-                .Replace("SpawnFlyer", "+Flyer")
+                .Replace("SpawnFlyingEye", "+Flying Eye")
                 .Replace("SpawnBellEye", "+BellEye");
         }
     }

@@ -11,17 +11,17 @@ internal static class MovementChecks
     // Geometry for the movement and terrain interaction fixtures.
     internal static ArenaDefinition FixtureArena { get; } = new ArenaDefinition(new ArenaPiece[]
     {
-        new(ArenaPieceKind.Player1, 46, 100, 1, 1), new(ArenaPieceKind.Player2, 93, 100, 1, 1),
-        new(ArenaPieceKind.Solid, 0, 60, 30, 10), new(ArenaPieceKind.Solid, 80, 50, 30, 10),
-        new(ArenaPieceKind.Solid, 140, 60, 40, 10), new(ArenaPieceKind.Solid, 210, 50, 40, 10),
-        new(ArenaPieceKind.Solid, 280, 60, 40, 10), new(ArenaPieceKind.Solid, 0, 120, 30, 10),
-        new(ArenaPieceKind.Solid, 70, 100, 40, 10), new(ArenaPieceKind.Solid, 190, 100, 80, 10),
-        new(ArenaPieceKind.Solid, 280, 120, 40, 10), new(ArenaPieceKind.Solid, 140, 130, 40, 10),
-        new(ArenaPieceKind.Solid, 20, 180, 60, 10), new(ArenaPieceKind.Solid, 90, 160, 30, 10),
-        new(ArenaPieceKind.Solid, 190, 160, 40, 10), new(ArenaPieceKind.Solid, 240, 180, 60, 10),
-        new(ArenaPieceKind.OneWay, 140, 210, 40, 10), new(ArenaPieceKind.JumpPad, 240, 97, 20, 3),
-        new(ArenaPieceKind.Falling, 30, 100, 30, 10), new(ArenaPieceKind.Breakable, 110, 80, 10, 30),
-        new(ArenaPieceKind.MovingX, 34, 146, 20, 10, 32), new(ArenaPieceKind.MovingY, 150, 150, 20, 10, 40)
+        new(ArenaPieceKind.Player1Spawn, 46, 100, 1, 1), new(ArenaPieceKind.Player2Spawn, 93, 100, 1, 1),
+        new(ArenaPieceKind.SolidBlock, 0, 60, 30, 10), new(ArenaPieceKind.SolidBlock, 80, 50, 30, 10),
+        new(ArenaPieceKind.SolidBlock, 140, 60, 40, 10), new(ArenaPieceKind.SolidBlock, 210, 50, 40, 10),
+        new(ArenaPieceKind.SolidBlock, 280, 60, 40, 10), new(ArenaPieceKind.SolidBlock, 0, 120, 30, 10),
+        new(ArenaPieceKind.SolidBlock, 70, 100, 40, 10), new(ArenaPieceKind.SolidBlock, 190, 100, 80, 10),
+        new(ArenaPieceKind.SolidBlock, 280, 120, 40, 10), new(ArenaPieceKind.SolidBlock, 140, 130, 40, 10),
+        new(ArenaPieceKind.SolidBlock, 20, 180, 60, 10), new(ArenaPieceKind.SolidBlock, 90, 160, 30, 10),
+        new(ArenaPieceKind.SolidBlock, 190, 160, 40, 10), new(ArenaPieceKind.SolidBlock, 240, 180, 60, 10),
+        new(ArenaPieceKind.OneWayPlatform, 140, 210, 40, 10), new(ArenaPieceKind.JumpPad, 240, 97, 20, 3),
+        new(ArenaPieceKind.FallingPlatform, 30, 100, 30, 10), new(ArenaPieceKind.BreakableBlock, 110, 80, 10, 30),
+        new(ArenaPieceKind.HorizontalPlatform, 34, 146, 20, 10, 32), new(ArenaPieceKind.VerticalPlatform, 150, 150, 20, 10, 40)
     });
 
     private static GameplayTuning T => GameplayConfiguration.Current;
@@ -46,17 +46,17 @@ internal static class MovementChecks
 
     private static void CheckMovementCurves()
     {
-        var floor = new ArenaPiece(ArenaPieceKind.Solid, 0, 180, CoopWorld.Width, 10);
+        var floor = new ArenaPiece(ArenaPieceKind.SolidBlock, 0, 180, CoopWorld.Width, 10);
         CoopWorld Lane(bool lowCeiling = false)
         {
             var pieces = new[]
             {
-                new ArenaPiece(ArenaPieceKind.Player1, 50, 180, 1, 1),
-                new ArenaPiece(ArenaPieceKind.Player2, 250, 180, 1, 1),
+                new ArenaPiece(ArenaPieceKind.Player1Spawn, 50, 180, 1, 1),
+                new ArenaPiece(ArenaPieceKind.Player2Spawn, 250, 180, 1, 1),
                 floor
             };
             var arena = new ArenaDefinition(lowCeiling
-                ? pieces.Append(new ArenaPiece(ArenaPieceKind.Solid, 57, 164, 50, 4))
+                ? pieces.Append(new ArenaPiece(ArenaPieceKind.SolidBlock, 57, 164, 50, 4))
                 : pieces);
             return At(50, 180, arena);
         }
@@ -141,9 +141,9 @@ internal static class MovementChecks
     {
         var arena = new ArenaDefinition(new[]
         {
-            new ArenaPiece(ArenaPieceKind.Player1, 45, 100, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Player2, 250, 100, 1, 1),
-            new ArenaPiece(ArenaPieceKind.MovingX, 40, 100, 30, 10, travel: 20)
+            new ArenaPiece(ArenaPieceKind.Player1Spawn, 45, 100, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2Spawn, 250, 100, 1, 1),
+            new ArenaPiece(ArenaPieceKind.HorizontalPlatform, 40, 100, 30, 10, travel: 20)
         });
         int runSpeed = SpeedPerTick(T.Player.RunSpeedPixelsPerSecond);
         void WalkOff(CoopWorld playerWorld)
@@ -206,10 +206,10 @@ internal static class MovementChecks
     {
         var arena = new ArenaDefinition(new[]
         {
-            new ArenaPiece(ArenaPieceKind.Player1, 70, 180, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Player2, 250, 180, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Solid, 0, 180, CoopWorld.Width, 10),
-            new ArenaPiece(ArenaPieceKind.Breakable, 160, 70, 10, 55)
+            new ArenaPiece(ArenaPieceKind.Player1Spawn, 70, 180, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2Spawn, 250, 180, 1, 1),
+            new ArenaPiece(ArenaPieceKind.SolidBlock, 0, 180, CoopWorld.Width, 10),
+            new ArenaPiece(ArenaPieceKind.BreakableBlock, 160, 70, 10, 55)
         });
         int diagonal = T.Player.DodgeSpeed * 181 / 256;
         int fast = T.Player.DodgeSpeed + S;
@@ -330,8 +330,8 @@ internal static class MovementChecks
     {
         ArenaDefinition ArenaWith(ArenaPiece obstacle) => new(new[]
         {
-            new ArenaPiece(ArenaPieceKind.Player1, 70, 100, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Player2, 250, 100, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player1Spawn, 70, 100, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2Spawn, 250, 100, 1, 1),
             obstacle
         });
 
@@ -342,7 +342,7 @@ internal static class MovementChecks
         {
             int top = offset < 0 ? 100 + offset : 70 - height;
             int bottom = offset < 0 ? 140 : 100 - height + offset;
-            var world = At(70, 100, ArenaWith(new ArenaPiece(ArenaPieceKind.Solid, 100, top, 10, bottom - top)));
+            var world = At(70, 100, ArenaWith(new ArenaPiece(ArenaPieceKind.SolidBlock, 100, top, 10, bottom - top)));
             int startX = 100 * S - halfWidth;
             world.FixtureActors[0].X = startX;
             ReplayStep(world, Right | Dodge, "horizontal dodge corner");
@@ -362,7 +362,7 @@ internal static class MovementChecks
                 continue;
             foreach (int offset in new[] { limit, limit + 1 })
             {
-                var world = At(70, 100, ArenaWith(new ArenaPiece(ArenaPieceKind.Solid, 100, 100 - offset, 10, 40)));
+                var world = At(70, 100, ArenaWith(new ArenaPiece(ArenaPieceKind.SolidBlock, 100, 100 - offset, 10, 40)));
                 int startX = 100 * S - halfWidth;
                 world.FixtureActors[0].X = startX;
                 if (!diagonal)
@@ -373,8 +373,8 @@ internal static class MovementChecks
                     "short lip preserves both axes and tall lip falls back to blocking horizontal motion");
             }
         }
-        var blockedArena = new ArenaDefinition(ArenaWith(new ArenaPiece(ArenaPieceKind.Solid, 100, 99, 10, 40))
-            .Pieces.ToArray().Append(new ArenaPiece(ArenaPieceKind.Solid, 60, 80 - height, 40, 20)));
+        var blockedArena = new ArenaDefinition(ArenaWith(new ArenaPiece(ArenaPieceKind.SolidBlock, 100, 99, 10, 40))
+            .Pieces.ToArray().Append(new ArenaPiece(ArenaPieceKind.SolidBlock, 60, 80 - height, 40, 20)));
         var blocked = At(70, 100, blockedArena);
         blocked.FixtureActors[0].X = 100 * S - halfWidth;
         blocked.FixtureActors[0].Vy = -T.Player.JumpSpeed;
@@ -387,7 +387,7 @@ internal static class MovementChecks
             (dodgeCeilingLimit, true), (dodgeCeilingLimit + 1, true)
         })
         {
-            var arena = ArenaWith(new ArenaPiece(ArenaPieceKind.Solid, 60, 70, 40, 10));
+            var arena = ArenaWith(new ArenaPiece(ArenaPieceKind.SolidBlock, 60, 70, 40, 10));
             int startY = (80 + height) * S;
             int startX = (100 - offset) * S + halfWidth;
             var world = At(100, 80 + height, arena);
@@ -407,25 +407,42 @@ internal static class MovementChecks
     {
         var arena = new ArenaDefinition(new[]
         {
-            new ArenaPiece(ArenaPieceKind.Player1, 150, 120, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Player2, 250, 120, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Solid, 90, 40, 10, 140),
-            new ArenaPiece(ArenaPieceKind.Solid, 200, 40, 10, 140)
+            new ArenaPiece(ArenaPieceKind.Player1Spawn, 150, 120, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2Spawn, 250, 120, 1, 1),
+            new ArenaPiece(ArenaPieceKind.SolidBlock, 90, 40, 10, 140),
+            new ArenaPiece(ArenaPieceKind.SolidBlock, 200, 40, 10, 140)
         });
         int halfWidth = T.Player.ActorWidthPixels * S / 2;
         foreach (int away in new[] { -1, 1 })
-            foreach (bool upwardDodge in new[] { false, true })
+            foreach (var dodgeDirection in new[] { (CoopInput)0, Up, Up | (away > 0 ? Left : Right) })
             {
                 var world = At(150, 120, arena);
                 world.FixtureActors[0].X = away > 0 ? 100 * S + halfWidth : 200 * S - halfWidth;
-                if (upwardDodge)
-                    world.Step(Up | Dodge, 0);
+                if (dodgeDirection != 0)
+                {
+                    world.Step(dodgeDirection | Dodge, 0);
+                    // Jump on the last moving dash tick, one tick before the old cutoff.
+                    world.FixtureActors[0].DashStarted = world.ActionTick - T.Player.DodgeTicks + 2;
+                }
 
+                bool upwardDodge = dodgeDirection == Up;
                 ReplayStep(world, Jump, upwardDodge ? "super wall jump" : "normal wall jump");
                 int vx = away * (upwardDodge ? SpeedPerTick(T.Player.SuperWallJumpHorizontalSpeedPixelsPerSecond) : T.Player.WallJumpSpeed);
                 int vy = -(upwardDodge ? SpeedPerTick(T.Player.SuperWallJumpVerticalSpeedPixelsPerSecond) : T.Player.JumpSpeed);
                 Require(world.Impacts.Any(impact => impact.Kind == ImpactKind.WallJump && impact.Target == 0 &&
                     impact.Vx == vx && impact.Vy == vy), "wall jump uses the expected launch velocity");
+                if (dodgeDirection != 0)
+                {
+                    Require(!CoopWorld.IsCatchProtected(world.Actors[0]), "wall jump ends the dash on launch");
+                    ReplayStep(world, Jump, "wall jump past dash expiry");
+                    Require(Math.Sign(world.Actors[0].Vx) == away && world.Actors[0].Vy < 0,
+                        "wall jump keeps both velocity components after the old cutoff");
+                    var launch = world.Actors[0];
+                    ReplayStep(world, Jump | DodgeAlt, "wall jump tap cancel");
+                    Require(world.SoloMovement == MovementAction.WallJumpCancel && world.Actors[0].Dash == 0 &&
+                        world.Actors[0].Vx * away > launch.Vx * away && world.Actors[0].Vy < launch.Vy &&
+                        world.Actors[0].DodgeBuffer == 0, "wall jump tap boosts the launch and consumes the dodge input");
+                }
             }
     }
 
@@ -433,9 +450,9 @@ internal static class MovementChecks
     {
         var arena = new ArenaDefinition(new[]
         {
-            new ArenaPiece(ArenaPieceKind.Player1, 90, 64, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Player2, 250, 180, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Solid, 100, 60, 100, 165)
+            new ArenaPiece(ArenaPieceKind.Player1Spawn, 90, 64, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2Spawn, 250, 180, 1, 1),
+            new ArenaPiece(ArenaPieceKind.SolidBlock, 100, 60, 100, 165)
         });
         int wallX = 100 * S - T.Player.ActorWidthPixels * S / 2;
         int startSpeed = (T.Player.WallSlideStartSpeedPixelsPerSecond * S + 30) / 60;
@@ -500,12 +517,12 @@ internal static class MovementChecks
 
     private static void CheckMovingWallContacts()
     {
-        foreach (var platform in new[] { ArenaPieceKind.MovingX, ArenaPieceKind.MovingY })
+        foreach (var platform in new[] { ArenaPieceKind.HorizontalPlatform, ArenaPieceKind.VerticalPlatform })
         {
             var arena = new ArenaDefinition(new[]
             {
-                new ArenaPiece(ArenaPieceKind.Player1, 70, 60, 1, 1),
-                new ArenaPiece(ArenaPieceKind.Player2, 250, 120, 1, 1),
+                new ArenaPiece(ArenaPieceKind.Player1Spawn, 70, 60, 1, 1),
+                new ArenaPiece(ArenaPieceKind.Player2Spawn, 250, 120, 1, 1),
                 new ArenaPiece(platform, 100, 60, 100, 100, travel: 20)
             });
             foreach (bool hanging in new[] { false, true })
@@ -519,8 +536,8 @@ internal static class MovementChecks
                     "player attaches to moving platform side");
                 ReplayStep(world, Right, "moving side carry");
                 var after = world.Actors[0];
-                Require(after.X - before.X == (platform == ArenaPieceKind.MovingX ? S : 0) &&
-                    after.Y - before.Y == (platform == ArenaPieceKind.MovingY ? S : 0) + after.Vy,
+                Require(after.X - before.X == (platform == ArenaPieceKind.HorizontalPlatform ? S : 0) &&
+                    after.Y - before.Y == (platform == ArenaPieceKind.VerticalPlatform ? S : 0) + after.Vy,
                     "moving platform carries slide or hang along its axis");
                 if (hanging)
                 {
@@ -536,10 +553,10 @@ internal static class MovementChecks
     {
         var arena = new ArenaDefinition(new[]
         {
-            new ArenaPiece(ArenaPieceKind.Player1, 105, 125, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Player2, 250, 125, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Breakable, 100, 125, 10, 30),
-            new ArenaPiece(ArenaPieceKind.Solid, 110, 105, 100, 10)
+            new ArenaPiece(ArenaPieceKind.Player1Spawn, 105, 125, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2Spawn, 250, 125, 1, 1),
+            new ArenaPiece(ArenaPieceKind.BreakableBlock, 100, 125, 10, 30),
+            new ArenaPiece(ArenaPieceKind.SolidBlock, 110, 105, 100, 10)
         });
         var world = At(105, 125, arena);
         world.FixtureActors[0].X = 110 * S - T.Player.ActorWidthPixels * S / 2;
@@ -553,8 +570,8 @@ internal static class MovementChecks
     {
         var arena = new ArenaDefinition(new[]
         {
-            new ArenaPiece(ArenaPieceKind.Player1, 40, 150, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Player2, 250, 150, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player1Spawn, 40, 150, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2Spawn, 250, 150, 1, 1),
             new ArenaPiece(ArenaPieceKind.Crusher, 100, 60, 60, 20, travel: 100)
         });
         foreach (var phase in new[] { CoopWorld.CrusherPhase.Returning, CoopWorld.CrusherPhase.Slamming })
@@ -595,7 +612,7 @@ internal static class MovementChecks
 
     private static void CheckMovingLedgeHop()
     {
-        foreach (var kind in new[] { ArenaPieceKind.MovingX, ArenaPieceKind.MovingY })
+        foreach (var kind in new[] { ArenaPieceKind.HorizontalPlatform, ArenaPieceKind.VerticalPlatform })
             foreach (bool flipped in new[] { false, true })
             {
                 CoopWorld AtLedge(ArenaPiece platform)
@@ -603,8 +620,8 @@ internal static class MovementChecks
                     var bounds = platform.StartBounds;
                     var arena = new ArenaDefinition(new[]
                     {
-                    new ArenaPiece(ArenaPieceKind.Player1, 40, 150, 1, 1),
-                    new ArenaPiece(ArenaPieceKind.Player2, 300, 150, 1, 1),
+                    new ArenaPiece(ArenaPieceKind.Player1Spawn, 40, 150, 1, 1),
+                    new ArenaPiece(ArenaPieceKind.Player2Spawn, 300, 150, 1, 1),
                     platform
                 });
                     var world = At(arena: arena);
@@ -617,7 +634,7 @@ internal static class MovementChecks
 
                 var platform = new ArenaPiece(kind, 100, 80, 70, 20, travel: 8, flipped: flipped);
                 var origin = platform.StartBounds;
-                var fixedWorld = AtLedge(new ArenaPiece(ArenaPieceKind.Solid, origin.X, origin.Y, 70, 20));
+                var fixedWorld = AtLedge(new ArenaPiece(ArenaPieceKind.SolidBlock, origin.X, origin.Y, 70, 20));
                 var moving = AtLedge(platform);
                 bool landed = false, movedPositive = false, movedNegative = false;
                 for (int tick = 0; tick < 60; tick++)
@@ -629,7 +646,7 @@ internal static class MovementChecks
                     var fixedActor = fixedWorld.Actors[0];
                     var movingActor = moving.Actors[0];
                     var tile = moving.Tiles[0];
-                    int displacement = kind == ArenaPieceKind.MovingX ? tile.X - before.X : tile.Y - before.Y;
+                    int displacement = kind == ArenaPieceKind.HorizontalPlatform ? tile.X - before.X : tile.Y - before.Y;
                     movedPositive |= displacement > 0;
                     movedNegative |= displacement < 0;
                     Require(movingActor.X - tile.X == fixedActor.X - origin.X * S &&
@@ -697,18 +714,25 @@ internal static class MovementChecks
         Require(super.Actors[0].Slide != 0 && super.Actors[0].Duck != 0, "slide has a reduced hitbox");
         super.Step(Right | Jump, 0);
         Require(super.Actors[0].Dash == 0 && super.Actors[0].Vy < 0, "slide jump-cancel");
-        var hyper = At();
-        hyper.Step(Right | Down | Dodge, 0);
-        hyper.Step(Right | DodgeAlt | Jump, 0);
-        Require(hyper.Actors[0].Vy < 0 && hyper.Actors[0].Vx > super.Actors[0].Vx, "hyper jump beats super jump speed");
+        var chord = At();
+        chord.Step(Right | Down | Dodge, 0);
+        ReplayStep(chord, Right | DodgeAlt | Jump, "slide jump and second dodge on the same tick");
+        Require(chord.Actors[0].Vx == super.Actors[0].Vx && chord.Actors[0].Vy == super.Actors[0].Vy,
+            "the slide jump wins the simultaneous input");
+        var skateJump = At();
+        skateJump.Step(Right | Down | Dodge, 0);
+        skateJump.Step(Right | Down | DodgeAlt, 0);
+        ReplayStep(skateJump, Right | Down | Jump, "slide tap cancel then jump");
+        Require(skateJump.Actors[0].Vy < chord.Actors[0].Vy && skateJump.Actors[0].Vx > chord.Actors[0].Vx,
+            "a separate tap cancel gives a faster, taller launch");
 
         world = At(275, 136);
         world.Step(Up | Dodge, 0);
         world.Step(Left | Jump, 0);
-        Require(world.Actors[0].Dash > 0 && world.Actors[0].Vx < 0 && world.Actors[0].Vy < 0,
-            "wall jump during dodge retains catch window");
+        Require(!CoopWorld.IsCatchProtected(world.Actors[0]) && world.Actors[0].Vx < 0 && world.Actors[0].Vy < 0 &&
+            world.Actors[0].Cooldown == T.Player.DodgeCooldownTicks, "wall jump cancels dodge and starts cooldown");
         world.Step(Left | Jump | DodgeAlt, 0);
-        Require(world.Actors[0].Dash == 0 && world.Actors[0].Vx < 0, "wall jump then tap cancel");
+        Require(world.Actors[0].Dash == 0 && world.Actors[0].Vx < 0, "wall jump cannot immediately start another dodge");
 
         world = At(250, 100);
         world.Step(Up | Dodge, 0);
@@ -725,7 +749,7 @@ internal static class MovementChecks
             "pad boost reports the specific pad that launched the actor");
 
         var wingsArena = new ArenaDefinition(FixtureArena.Pieces.ToArray()
-            .Append(new ArenaPiece(ArenaPieceKind.Wings, 150, 115, 15, 14)));
+            .Append(new ArenaPiece(ArenaPieceKind.Feather, 150, 115, 15, 14)));
         world = At(157, 124, wingsArena);
         world.Step(0, 0);
         world.Step(Jump, 0);
@@ -767,9 +791,9 @@ internal static class MovementChecks
 
         var floorOnly = new ArenaDefinition(new[]
         {
-            new ArenaPiece(ArenaPieceKind.Player1, 150, 180, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Player2, 250, 180, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Solid, 0, 180, CoopWorld.Width, 10)
+            new ArenaPiece(ArenaPieceKind.Player1Spawn, 150, 180, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2Spawn, 250, 180, 1, 1),
+            new ArenaPiece(ArenaPieceKind.SolidBlock, 0, 180, CoopWorld.Width, 10)
         });
         foreach (var direction in new[] { Up, Up | Right })
         {
@@ -799,7 +823,7 @@ internal static class MovementChecks
         var player = world.Actors[0];
         world.FixtureArrows[0] = new CoopWorld.Arrow { Mode = 1, Owner = 2, X = player.X, Y = player.Y - 5 * S, Vx = T.Arrows.ArrowLaunchSpeed * S / 60 };
         world.Step(0, 0);
-        Require(world.Arrows[0].Mode == 3 && world.Actors[0].Shield == 1, "a hit starts a twitch window");
+        Require(world.Arrows[0].Mode == 3 && world.Actors[0].Respawn == 0, "a hit starts a twitch window");
         for (int i = 1; i < T.Player.HitGraceTicks; i++)
             world.Step(0, 0);
         world.Step(Right | Dodge, 0);
@@ -823,7 +847,7 @@ internal static class MovementChecks
         world.Step(0, 0);
         for (int i = 0; i < T.Player.HitGraceTicks; i++) world.Step(0, 0);
         world.Step(Right | Dodge, 0);
-        Require(world.Stats.Catches == 0 && world.Actors[0].Shield == 0,
+        Require(world.Stats.Catches == 0 && world.Actors[0].Respawn != 0,
             "twitch catch one tick late cannot undo damage");
         Console.WriteLine("Advanced movement checks passed.");
     }

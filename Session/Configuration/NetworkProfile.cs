@@ -15,7 +15,8 @@ internal sealed record NetworkProfile(
     internal sealed record Configuration(NetworkProfile[] Profiles);
 
     private static readonly Configuration Settings = Load();
-    private static readonly byte[] Digest = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(Settings));
+    private static readonly byte[] Digest = SHA256.HashData(
+        JsonSerializer.SerializeToUtf8Bytes(Settings, ConfigJson.Default.Configuration));
     public static ReadOnlySpan<byte> Fingerprint => Digest;
     public static int Count => Settings.Profiles.Length;
 

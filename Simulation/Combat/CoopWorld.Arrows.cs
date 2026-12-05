@@ -67,7 +67,7 @@ public sealed partial class CoopWorld
                     a.SeekTarget = 0;
                 a.Vy = Math.Min(ArrowFallLimit, a.Vy + ArrowGravityStep);
             }
-            else if (a.Age > 1)
+            else if (a.Age > 1 || Tuning.ExpandedArrowContact)
                 ApplySeeking(ref a, seeking);
         }
 
@@ -91,7 +91,7 @@ public sealed partial class CoopWorld
                 {
                     if (TrySkimTerrain(ref a, x, y))
                         continue;
-                    if (supportTile != 0 && Arena.Dynamic[supportTile - 1].Kind == ArenaPieceKind.Breakable &&
+                    if (supportTile != 0 && Arena.Dynamic[supportTile - 1].Kind == ArenaPieceKind.BreakableBlock &&
                         ++tiles[supportTile - 1].BreakHits == 3)
                     {
                         int index = supportTile - 1;
@@ -179,7 +179,7 @@ public sealed partial class CoopWorld
     private int FindArrowTerrain(int x, int y, int previousY, bool blocksOnGlass = false)
     {
         if (blocksOnGlass)
-            foreach (var tile in Arena.MoonGlass)
+            foreach (var tile in Arena.Glass)
                 if (InRect(x, y, tile))
                     return 0;
         foreach (var tile in Arena.Solids)

@@ -1,0 +1,17 @@
+{
+  "pvP": false,
+  "wavesEnabled": false,
+  "pieces": [
+    { "kind": "Player1Spawn", "x": 26, "y": 215, "width": 1, "height": 1 },
+    { "kind": "Player2Spawn", "x": 402, "y": 215, "width": 1, "height": 1 },
+    { "kind": "SolidBlock", "x": 0, "y": 215, "width": 420, "height": 15 },
+    { "kind": "SolidBlock", "x": 118, "y": 154, "width": 50, "height": 10 },
+    { "kind": "OneWayPlatform", "x": 169, "y": 159, "width": 31, "height": 10 },
+    { "kind": "OneWayPlatform", "x": 172, "y": 174, "width": 48, "height": 10 },
+    { "kind": "SolidBlock", "x": 233, "y": 122, "width": 16, "height": 75 },
+    { "kind": "SolidBlock", "x": 270, "y": 165, "width": 62, "height": 12 },
+    { "kind": "SolidBlock", "x": 270, "y": 116, "width": 150, "height": 10 },
+    { "kind": "OneWayPlatform", "x": 72, "y": 88, "width": 30, "height": 10 },
+    { "kind": "OneWayPlatform", "x": 16, "y": 41, "width": 34, "height": 10 }
+  ]
+}

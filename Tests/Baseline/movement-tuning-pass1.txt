@@ -1,0 +1,47 @@
+Tower movement tuning, first pass
+
+Same 340 matched input samples across ten 34-tick scenarios at 60 Hz.
+Travel is net horizontal distance with wrap removed. Rise is measured from spawn height.
+Percentage gap = (Tower - TowerFall) / TowerFall × 100. Values use native game pixels.
+The ±75% band applies to the 17 measurements with a positive TowerFall baseline.
+
+Measurement                             TowerFall    Tower before            Tower after
+-------------------------------------------------------------------------------------------
+Horizontal dash travel                     35.00 px     63.91 px (+82.61%)    40.81 px (+16.61%)
+Horizontal tap cancel travel              136.00 px     79.31 px (-41.68%)   106.24 px (-21.88%)
+Slide then Jump travel                     93.00 px    151.02 px (+62.39%)   137.82 px (+48.19%)
+Slide then Jump rise                       36.00 px      2.62 px (-92.71%)    14.47 px (-59.81%)
+Slide then Jump and D2 travel              93.00 px    151.02 px (+62.39%)   137.82 px (+48.19%)
+Slide then Jump and D2 rise                36.00 px      2.62 px (-92.71%)    14.47 px (-59.81%)
+Slide then D2 then Jump travel            209.00 px    223.58 px ( +6.98%)   217.93 px ( +4.27%)
+Slide then D2 then Jump rise               36.00 px     21.56 px (-40.10%)    21.56 px (-40.10%)
+Ledge stored jump travel                   72.00 px    134.38 px (+86.64%)   101.41 px (+40.85%)
+Ledge stored jump rise                     33.00 px     11.25 px (-65.91%)    21.56 px (-34.66%)
+Buffered wave dash travel                  93.00 px    157.93 px (+69.81%)   150.20 px (+61.50%)
+Wall cancel at +1 tick travel              91.00 px    105.70 px (+16.15%)    98.45 px ( +8.19%)
+Wall cancel at +1 tick rise                44.00 px     46.97 px ( +6.76%)    42.89 px ( -2.51%)
+Wall cancel at +5 ticks travel             56.00 px     80.02 px (+42.90%)    80.02 px (+42.90%)
+Wall cancel at +5 ticks rise               29.00 px     29.12 px ( +0.43%)    29.12 px ( +0.43%)
+Wall Jump and D2 together travel          109.00 px    105.22 px ( -3.47%)    97.74 px (-10.33%)
+Wall Jump and D2 together rise             54.00 px     45.68 px (-15.42%)    41.45 px (-23.25%)
+
+Largest remaining gap is 61.50% for buffered wave-dash travel.
+The same wave-dash input launches Tower upward on tick 15 before and after tuning.
+The TowerFall trace has no upward launch in that sequence, so there is no launch-height percentage.
+At +5 ticks, TowerFall cancels the dodge and the Tower follow-up window has expired in both captures.
+
+Config/player.json settings
+Setting                                          Before     After
+-----------------------------------------------------------------
+HyperCarryCapPixelsPerSecond                        420       285
+DodgeSpeedRetentionPercent                           95        89
+GroundBoostDrag                                      60        22
+SuperJumpHorizontalSpeedPixelsPerSecond             260       195
+SuperJumpVerticalSpeedPixelsPerSecond               105       150
+HyperVerticalSpeedPercent                            50        80
+
+The Movement Lab slide roof moved from Y 180 to Y 169 for the taller low hop.
+The wave-dash ghost now waits for the landing slide to trigger before pressing Jump.
+
+Reference runner and archived before traces
+/home/bbo/Source/Monogame/Test/MovementComparison

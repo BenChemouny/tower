@@ -10,6 +10,7 @@ public sealed partial class CoopWorld
         ref Actor a = ref actors[target];
         if (!IsTangible(target))
             return;
+        a.WallJumpCancelTicks = 0;
         if (a.Kind == ArenaPieceKind.BellEye && !bellEyeWeakHit)
         {
             PushBellEye(target, vx, vy);
@@ -34,9 +35,18 @@ public sealed partial class CoopWorld
         {
             var tuning = Tuning.Enemies.BellEye;
             a.StaggerUntil = ActionTick + tuning.StaggerTicks + 1;
-            int afterHurt = ActionTick + Math.Max(BellEyeHurtTicks, tuning.CooldownTicks);
-            if (a.FlyerTarget == 0)
-                a.FlyerAttackTick = Math.Max(a.FlyerAttackTick, afterHurt);
+            if (Tuning.BellEyeArmorCycle)
+            {
+                if (BellEyeRecovery(a).Phase == BellEyeRecoveryPhase.Exposed)
+                    a.BellEyeRecoveryStart = ActionTick + 1;
+                int reopened = a.BellEyeRecoveryStart - 1 + tuning.EyeClosingTicks +
+                    tuning.EyeClosedTicks + tuning.EyeOpeningTicks;
+                a.FlyerAttackTick = Math.Max(a.FlyerTarget == 0 ? a.FlyerAttackTick : 0,
+                    Math.Max(reopened, ActionTick + tuning.CooldownTicks));
+                a.FlyerTarget = 0;
+            }
+            else if (a.FlyerTarget == 0)
+                a.FlyerAttackTick = Math.Max(a.FlyerAttackTick, ActionTick + Math.Max(BellEyeHurtTicks, tuning.CooldownTicks));
             ReportImpact(ImpactKind.EnemyHurt, target, a.X, a.Y, vx, vy, source);
             Sounds |= WorldSound.Hit;
         }
@@ -51,6 +61,7 @@ public sealed partial class CoopWorld
             vx, vy, source);
         Sounds |= WorldSound.Hit;
         actor.Shield = actor.Health = 0;
+        actor.WallJumpCancelTicks = 0;
         if (actor.Kind == ArenaPieceKind.BellEye)
         {
             actor.FlyerTarget = 0;

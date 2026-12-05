@@ -50,8 +50,12 @@ public sealed partial class CoopWorld
         distance = (long)dx * dx + (long)dy * dy;
         long dot = (long)dx * arrow.Vx + (long)dy * arrow.Vy;
         long cross = (long)dy * arrow.Vx - (long)dx * arrow.Vy;
+        // Tangent limits in fixed point: 65 degrees on release, 40 degrees in flight.
+        bool outsideCone = Tuning.ExpandedArrowContact
+            ? Math.Abs(cross) * 1024 > dot * (launching ? 2196 : 859)
+            : launching ? Math.Abs(cross) * 2 > dot : Math.Abs(cross) * 4 > dot * 3;
         if (distance > (long)range * range * Scale * Scale || dot <= 0 ||
-            (launching ? Math.Abs(cross) * 2 > dot : Math.Abs(cross) * 4 > dot * 3) ||
+            outsideCone ||
             !ArrowPathClear(arrow.X, arrow.Y, dx, dy))
             return false;
         turn = (int)Math.Clamp(cross * 1024 / dot, -turnCap, turnCap);

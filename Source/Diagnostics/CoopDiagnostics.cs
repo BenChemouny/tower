@@ -17,7 +17,12 @@ internal static partial class CoopDiagnostics
         try
         {
             if (args[0] == "--check-simulation")
+            {
                 CheckSimulation();
+                int wallJumpReplay = Array.IndexOf(args, "--wall-jump-replay");
+                if (wallJumpReplay >= 0)
+                    CheckWallJumpReplay(args[wallJumpReplay + 1]);
+            }
             else if (args[0] == "--check-steam")
                 return CheckSteam(args);
             else if (args[0] == "--verify-replay")
@@ -92,10 +97,13 @@ internal static partial class CoopDiagnostics
         CheckEnemyWaves();
         CheckFeatherPickup();
         CheckFlyerBullets();
-        CheckMoonGlassAndCrusher();
+        CheckGlassAndCrusher();
         CheckHostInput();
         CheckSoundTimeline();
+        CheckJumpAndCatchRollback();
+        CheckDodgeAndBowRollback();
         CheckArenaFeedback();
+        CheckArenaLightWrap();
         CheckPlaygroundTools();
         CheckArrowTuning();
         CheckArrowSupports();

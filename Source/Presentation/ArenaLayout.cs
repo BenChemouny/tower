@@ -28,6 +28,19 @@ internal static class ArenaLayout
         return new Rectangle((width - fittedWidth) / 2, (height - fittedHeight) / 2, fittedWidth, fittedHeight);
     }
 
+    public static Rectangle FitEditorArena(Rectangle available, Point center)
+    {
+        int zoom = Math.Min(available.Width / CoopWorld.Width, available.Height / CoopWorld.Height);
+        int aw = zoom * CoopWorld.Width, ah = zoom * CoopWorld.Height;
+        if (zoom == 0)
+        {
+            float fit = Math.Min(available.Width / (float)CoopWorld.Width, available.Height / (float)CoopWorld.Height);
+            aw = Math.Max(1, (int)(CoopWorld.Width * fit));
+            ah = Math.Max(1, (int)(CoopWorld.Height * fit));
+        }
+        return new Rectangle(center.X - aw / 2, center.Y - ah / 2, aw, ah);
+    }
+
     public static Rectangle Arena(Rectangle layout, bool docked)
     {
         float scale = layout.Height / (float)CanvasHeight;

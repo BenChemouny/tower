@@ -3,7 +3,8 @@ project(TowerGekko LANGUAGES CXX)
 include(FetchContent)
 FetchContent_Declare(gekkonet
     GIT_REPOSITORY https://github.com/HeatXD/GekkoNet.git
-    GIT_TAG 236f9fdc15d043502e1eef24eb975a17dffe98a8)
+    GIT_TAG 236f9fdc15d043502e1eef24eb975a17dffe98a8
+    PATCH_COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/apply-confirmed-frame.cmake)
 FetchContent_MakeAvailable(gekkonet)
 add_library(tower_gekko SHARED bridge.cpp)
 if(WIN32)

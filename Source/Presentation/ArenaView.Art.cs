@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Tower.Session.Configuration;
 using Tower.Simulation;
 
 namespace Tower.Presentation;
@@ -13,25 +14,57 @@ internal sealed partial class ArenaView
         batch = new SpriteBatch(device);
         pixel = new Texture2D(device, 1, 1);
         pixel.SetData(new[] { Color.White });
-        ground = LoadArt(device, "ground.png");
-        tintedGround = LoadArt(device, "ground_grey.png");
-        feather = LoadArt(device, "feather.png");
-        flyer = LoadArt(device, "flyer.png");
-        bellEye = LoadArt(device, "bell_eye.png");
-        bullet = LoadArt(device, "bullet.png");
+        backgrounds = Array.ConvertAll(Enum.GetValues<ArenaBackdrop>(),
+            backdrop => LoadArt(device, Path.Combine("Backgrounds", $"{backdrop}.png")));
+        gateLantern = LoadArt(device, "GateLantern.png", premultiplyAlpha: true);
+        lightingRenderer = new ArenaLightingRenderer(device);
+        groundArt = LoadGroundArt(device);
+        solidTerrain = new Texture2D(device, CoopWorld.Width, CoopWorld.Height);
+        oneWay = LoadArt(device, "OneWayPlatform.png", premultiplyAlpha: true);
+        glassPane = LoadArt(device, "Glass.png", premultiplyAlpha: true);
+        horizontalPlatform = LoadArt(device, "HorizontalPlatform.png");
+        verticalPlatform = LoadArt(device, "VerticalPlatform.png");
+        falling = LoadArt(device, "FallingPlatform.png");
+        breakable = LoadArt(device, "BreakableBlock.png");
+        crusher = LoadArt(device, "Crusher.png");
+        feather = LoadArt(device, "Feather.png");
+        flyer = LoadArt(device, "FlyingEye.png");
+        bellEye = LoadArt(device, "BellEye.png");
+        archerBody = LoadArt(device, "ArcherBody.png", true);
+        archerBow = LoadArt(device, "ArcherBow.png", true);
+        armorArcherBody = LoadArt(device, "ArmorArcherBody.png", true);
+        armorArcherBow = LoadArt(device, "ArmorArcherBow.png", true);
+        bullet = LoadArt(device, "Bullet.png");
         dust = LoadArt(device, "dust.png");
-        jumpPad = LoadArt(device, "jump_pad.png");
-        oneWay = MakeOneWaySprite(device);
-        breakableCracks = LoadArt(device, "breakable_cracks.png");
+        jumpPad = LoadArt(device, "JumpPad.png");
         arrowSprites = new Texture2D[CoopWorld.PlayerCapacity + 1];
         for (int owner = 0; owner < arrowSprites.Length; owner++)
             arrowSprites[owner] = MakeArrowSprite(device, ActorColor(owner));
     }
 
-    private static Texture2D LoadArt(GraphicsDevice device, string fileName)
+    private static Color[] LoadGroundArt(GraphicsDevice device)
+    {
+        int size = CoopWorld.TileSize;
+        var colors = new Color[size * size];
+        using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Content", "Arena", "SolidBlock.png"));
+        using var texture = Texture2D.FromStream(device, stream, rgba =>
+        {
+            if (rgba.Length != colors.Length * 4)
+                throw new InvalidDataException("SolidBlock.png must be a 10×10 RGBA tile.");
+            for (int i = 0; i < colors.Length; i++)
+                colors[i] = Color.FromNonPremultiplied(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3]);
+        });
+        if (texture.Width != size || texture.Height != size)
+            throw new InvalidDataException("SolidBlock.png must be a 10×10 RGBA tile.");
+        return colors;
+    }
+
+    private static Texture2D LoadArt(GraphicsDevice device, string fileName, bool premultiplyAlpha = false)
     {
         using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Content", "Arena", fileName));
-        return Texture2D.FromStream(device, stream);
+        return premultiplyAlpha
+            ? Texture2D.FromStream(device, stream, DefaultColorProcessors.PremultiplyAlpha)
+            : Texture2D.FromStream(device, stream);
     }
 
     private static Texture2D MakeArrowSprite(GraphicsDevice device, Color fletching)
@@ -62,44 +95,38 @@ internal sealed partial class ArenaView
         return texture;
     }
 
-    private static Texture2D MakeOneWaySprite(GraphicsDevice device)
-    {
-        const int width = CoopWorld.TileSize;
-        const int height = CoopWorld.TileSize / 2;
-        var pixels = new Color[width * height];
-        var edge = new Color(119, 208, 219);
-        var body = new Color(76, 153, 172);
-        for (int x = 0; x < width; x++)
-        {
-            pixels[x] = edge;
-            pixels[width + x] = body * .8f;
-            if (x != 3 && x != 7)
-                pixels[width * 2 + x] = body * .65f;
-            if (x % 2 == 1)
-                pixels[width * 3 + x] = body * .5f;
-            if (x == 1 || x == 5 || x == 9)
-                pixels[width * 4 + x] = body * .35f;
-        }
-
-        var texture = new Texture2D(device, width, height);
-        texture.SetData(pixels);
-        return texture;
-    }
-
     public void Dispose()
     {
+        foreach (var atlas in playerAtlases.Values)
+        {
+            atlas.Body.Dispose();
+            atlas.Weapon.Dispose();
+            atlas.Flash.Dispose();
+        }
         foreach (var sprite in arrowSprites)
             sprite.Dispose();
-        breakableCracks.Dispose();
+        foreach (var backdrop in backgrounds)
+            backdrop.Dispose();
+        lightingRenderer.Dispose();
+        gateLantern.Dispose();
+        crusher.Dispose();
+        breakable.Dispose();
+        falling.Dispose();
+        horizontalPlatform.Dispose();
+        verticalPlatform.Dispose();
+        glassPane.Dispose();
         oneWay.Dispose();
         jumpPad.Dispose();
         dust.Dispose();
         feather.Dispose();
         flyer.Dispose();
         bellEye.Dispose();
+        archerBody.Dispose();
+        archerBow.Dispose();
+        armorArcherBody.Dispose();
+        armorArcherBow.Dispose();
         bullet.Dispose();
-        tintedGround.Dispose();
-        ground.Dispose();
+        solidTerrain.Dispose();
         pixel.Dispose();
         batch.Dispose();
     }

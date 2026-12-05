@@ -3,7 +3,7 @@ namespace Tower.Simulation;
 public enum ImpactKind
 {
     Jump, Land, Catch, Tink, Shield, Defeat, WallJump, BreakableShatter, EnemyHurt, BulletImpact,
-    CrusherImpact, CrusherTravelStop
+    CrusherImpact, CrusherTravelStop, ArcherRelease, DodgeStart, BowRelease
 }
 
 // Fixed-point contact coordinates and optional actor poses for presentation.

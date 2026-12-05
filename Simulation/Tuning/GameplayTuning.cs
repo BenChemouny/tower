@@ -1,7 +1,24 @@
 namespace Tower.Simulation;
 
+internal enum BellEyeAimMode
+{
+    ContinuousRoute,
+    ShortestRoute,
+    TrackOnPulse,
+    LockOnAcquisition
+}
+
 public sealed record GameplayTuning
 {
+    internal BellEyeAimMode BellEyeAim { get; init; }
+    internal bool BellEyeArmorCycle { get; init; } = true;
+    internal bool DashCancelShots { get; init; } = true;
+    internal bool WallJumpCancelsDash { get; init; } = true;
+    internal bool SlideJumpPriority { get; init; } = true;
+    internal bool WallJumpTapBoost { get; init; } = true;
+    internal bool ExpandedArrowContact { get; init; } = true;
+    internal bool LegacySpawnShield { get; init; }
+    internal bool DodgeJumpPriority { get; init; } = true;
     public PlayerTuning Player { get; init; } = new();
     public ArrowTuning Arrows { get; init; } = new();
     public EnemyTuning Enemies { get; init; } = new();

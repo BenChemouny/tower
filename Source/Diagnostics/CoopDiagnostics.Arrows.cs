@@ -54,9 +54,9 @@ internal static partial class CoopDiagnostics
         foreach (bool solo in new[] { true, false })
         {
             var patrol = new CoopWorld(GameplayConfiguration.Current, solo);
-            patrol.Step(CoopInput.SpawnArcher | CoopInput.SpawnFlyer, 0);
+            patrol.Step(CoopInput.SpawnArcher | CoopInput.SpawnFlyingEye, 0);
             patrol.Step(0, 0);
-            patrol.Step(CoopInput.SpawnFlyer, 0);
+            patrol.Step(CoopInput.SpawnFlyingEye, 0);
             var first = patrol.Actors[CoopWorld.FirstFlyer];
             var second = patrol.Actors[CoopWorld.FirstFlyer + 1];
             while (patrol.Tick < 60)
@@ -117,13 +117,13 @@ internal static partial class CoopDiagnostics
 
         var miss = AtSeam();
         int fast = tuning.Arrows.ArrowLaunchSpeed * scale / 60;
-        ArrowAt(miss, halfDamage, 1, vy: -fast);
+        ArrowAt(miss, halfDamage + scale, 1, vy: -fast);
         miss.Step(0, 0);
         if (miss.Arrows[0].Mode != 1 || miss.Stats.Hits != 0)
             throw new InvalidOperationException("Arrow near miss registered damage.");
 
         var hit = AtSeam();
-        ArrowAt(hit, halfDamage - 1, 1, vy: -fast);
+        ArrowAt(hit, halfDamage + scale - 1, 1, vy: -fast);
         hit.Step(0, 0);
         if (hit.Arrows[0].Mode != 3)
             throw new InvalidOperationException("Arrow just inside the damage box did not register.");
@@ -182,7 +182,7 @@ internal static partial class CoopDiagnostics
         volleyRestored.Load(volley.InitialSnapshot());
         volley.Step(CoopInput.Dodge, 0);
         volleyRestored.Step(CoopInput.Dodge, 0);
-        if (volley.Stats.Catches != 1 || volley.Stats.Hits != 0 || volley.Actors[0].Shield != 1 ||
+        if (volley.Stats.Catches != 1 || volley.Stats.Hits != 0 || volley.Actors[0].Shield != 0 ||
             volley.Arrows[0].Mode != 0 || volley.Arrows[1].Ricochet != 1 ||
             !volley.InitialSnapshot().AsSpan().SequenceEqual(volleyRestored.InitialSnapshot()))
             throw new InvalidOperationException("A late catch did not safely resolve the rest of its pending volley.");
@@ -203,10 +203,11 @@ internal static partial class CoopDiagnostics
         var slow = AtSeam();
         ArrowAt(slow, halfPickup + tuning.Arrows.ArrowLengthPixels * scale / 2, 1, vx: 1);
         slow.Step(0, 0);
-        if (slow.Stats.Pickups != 1 || slow.Stats.Hits != 0 || slow.Actors[0].Shield != 1)
+        if (slow.Stats.Pickups != 1 || slow.Stats.Hits != 0 || slow.Actors[0].Shield != 0)
             throw new InvalidOperationException("A slow arrow could not be collected by its shaft.");
 
         var ricochet = AtSeam();
+        ricochet.FixtureActors[0].Shield = 1;
         ArrowAt(ricochet, 0, 1, vx: fast);
         for (int i = 0; i <= tuning.Player.HitGraceTicks; i++)
             ricochet.Step(0, 0);
@@ -231,7 +232,6 @@ internal static partial class CoopDiagnostics
         }
 
         var kill = AtSeam();
-        kill.FixtureActors[0].Shield = 0;
         ArrowAt(kill, 0, 1, vx: fast);
         for (int i = 0; i <= tuning.Player.HitGraceTicks; i++)
             kill.Step(0, 0);
@@ -253,6 +253,7 @@ internal static partial class CoopDiagnostics
                 var arena = new CoopWorld(tuning);
                 for (int i = CoopWorld.GroundEnemy; i < arena.Actors.Length; i++)
                     arena.FixtureActors[i].Respawn = int.MaxValue;
+                arena.FixtureActors[1].Shield = 1;
                 arena.FixtureActors[1].X = 215 * scale;
                 arena.FixtureActors[1].Y = 100 * scale;
                 arena.FixtureArrows[0] = new CoopWorld.Arrow
@@ -481,7 +482,7 @@ internal static partial class CoopDiagnostics
         // Use the same deflection state on a clear falling approach to a living target.
         var falling = Arena();
         falling.FixtureActors[0].Respawn = int.MaxValue;
-        falling.Step(CoopInput.SpawnFlyer, 0, seeking: false);
+        falling.Step(CoopInput.SpawnFlyingEye, 0, seeking: false);
         ref var flyer = ref falling.FixtureActors[CoopWorld.FirstFlyer];
         flyer.SpawnUntil = 0;
         flyer.X = flyer.PatrolX = 150 * s;
@@ -498,9 +499,9 @@ internal static partial class CoopDiagnostics
         Require(flyer.Respawn != 0, "a rearmed falling tink can kill");
 
         world = Arena();
-        world.Step(CoopInput.SpawnFlyer, 0, seeking: false);
+        world.Step(CoopInput.SpawnFlyingEye, 0, seeking: false);
         world.Step(0, 0, seeking: false);
-        world.Step(CoopInput.SpawnFlyer, 0, seeking: false);
+        world.Step(CoopInput.SpawnFlyingEye, 0, seeking: false);
         for (int id = CoopWorld.FirstFlyer; id < CoopWorld.BellEye; id++)
         {
             ref var light = ref world.FixtureActors[id];
@@ -561,23 +562,24 @@ internal static partial class CoopDiagnostics
         {
             var pieces = new List<ArenaPiece>
             {
-                new(ArenaPieceKind.Player1, startX, startY, 1, 1),
-                new(ArenaPieceKind.Player2, 250, 160, 1, 1)
+                new(ArenaPieceKind.Player1Spawn, startX, startY, 1, 1),
+                new(ArenaPieceKind.Player2Spawn, 250, 160, 1, 1)
             };
             if (obstacle is { } piece)
                 pieces.Add(piece);
             var world = new CoopWorld(tuning, solo: true, arena: new ArenaDefinition(pieces));
             world.FixtureActors[flyer] = new CoopWorld.Actor
-            { Kind = ArenaPieceKind.Flyer, X = targetX * scale, Y = targetY * scale, PatrolX = targetX * scale, PatrolY = targetY * scale };
+            { Kind = ArenaPieceKind.FlyingEye, X = targetX * scale, Y = targetY * scale, PatrolX = targetX * scale, PatrolY = targetY * scale };
             return world;
         }
 
         foreach (var (name, startX, startY, targetX, targetY, obstacle, expectedTurn) in new[]
         {
             ("open", 100, 90, 124, 97, (ArenaPiece?)null, 1),
-            ("solid wall", 100, 90, 124, 97, new ArenaPiece(ArenaPieceKind.Solid, 113, 78, 2, 20), 0),
-            ("one-way from above", 100, 90, 124, 98, new ArenaPiece(ArenaPieceKind.OneWay, 111, 85, 18, 3), 0),
-            ("one-way from below", 100, 90, 124, 79, new ArenaPiece(ArenaPieceKind.OneWay, 111, 77, 18, 3), -1),
+            ("wide release", 100, 90, 124, 104, (ArenaPiece?)null, 1),
+            ("solid wall", 100, 90, 124, 97, new ArenaPiece(ArenaPieceKind.SolidBlock, 113, 78, 2, 20), 0),
+            ("one-way from above", 100, 90, 124, 98, new ArenaPiece(ArenaPieceKind.OneWayPlatform, 111, 85, 18, 3), 0),
+            ("one-way from below", 100, 90, 124, 79, new ArenaPiece(ArenaPieceKind.OneWayPlatform, 111, 77, 18, 3), -1),
             ("horizontal wrap", CoopWorld.Width - 10, 90, 16, 97, (ArenaPiece?)null, 1),
             ("vertical wrap", 100, 6, 124, 10, (ArenaPiece?)null, 1)
         })
@@ -592,7 +594,7 @@ internal static partial class CoopDiagnostics
             enabled.Step(CoopInput.Right, 0);
             restored.Step(CoopInput.Right, 0);
             disabled.Step(CoopInput.Right, 0, seeking: false);
-            if (tuning.Arrows.ArrowLaunchAssistRange == 28 && tuning.Arrows.ArrowLaunchAssistTurn == 128)
+            if (tuning.Arrows.ArrowLaunchAssistRange == 36 && tuning.Arrows.ArrowLaunchAssistTurn == 2196)
                 Require(Math.Sign(enabled.Arrows[0].Vy) == expectedTurn, name + " launch correction");
             Require(enabled.Stats.Shots == 1 && disabled.Arrows[0].Vy == 0 &&
                 enabled.InitialSnapshot().AsSpan().SequenceEqual(restored.InitialSnapshot()),
@@ -607,16 +609,33 @@ internal static partial class CoopDiagnostics
                 Y = ((startY - 9 + CoopWorld.Height) % CoopWorld.Height) * scale
             };
             flight.Step(0, 0);
-            if (tuning.Arrows.ArrowBurstTicks > 1 && tuning.Arrows.ArrowSeekTurn == 32 && tuning.Arrows.ArrowSeekingRange == 72)
-                Require(Math.Sign(flight.Arrows[0].Vy) == expectedTurn, name + " early-flight steering");
+            if (tuning.Arrows.ArrowBurstTicks > 1 && tuning.Arrows.ArrowSeekTurn == 36 && tuning.Arrows.ArrowSeekingRange == 70)
+                Require(Math.Sign(flight.Arrows[0].Vy) == (name == "wide release" ? 0 : expectedTurn), name + " early-flight steering");
             Console.WriteLine($"Assist {name}: release Vy {enabled.Arrows[0].Vy / (double)scale:0.000}, " +
                 $"early-flight Vy {flight.Arrows[0].Vy / (double)scale:0.000} px/tick.");
         }
 
+        foreach (int halfPixelsAbove in new[] { -2, 1, 3, 5 })
+        {
+            var graze = Arena(30, 160, 100, null);
+            var patrol = Arena(30, 160, 100, null);
+            patrol.Step(0, 0, seeking: false);
+            var target = patrol.Actors[flyer];
+            int top = target.Y - patrol.BodyHeight(flyer, target) * scale;
+            graze.FixtureArrows[0] = new CoopWorld.Arrow
+            {
+                Mode = 1, Owner = 0, Cleared = 1, Vx = 3 * scale,
+                X = target.X - 7 * scale, Y = top - halfPixelsAbove * scale / 2
+            };
+            graze.Step(0, 0, seeking: false);
+            Require(graze.Stats.Hits == (halfPixelsAbove < 4 ? 1 : 0), "Flying Eye graze boundary");
+            Console.WriteLine($"Flying Eye graze {halfPixelsAbove / 2.0:+0.0;-0.0} px above body: hits {graze.Stats.Hits}");
+        }
+
         var versusPieces = new[]
         {
-            new ArenaPiece(ArenaPieceKind.Player1, 100, 90, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Player2, 124, 97, 1, 1)
+            new ArenaPiece(ArenaPieceKind.Player1Spawn, 100, 90, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2Spawn, 124, 97, 1, 1)
         };
         var pvp = new ArenaDefinition(versusPieces, pvp: true);
         var pve = new ArenaDefinition(versusPieces);
@@ -629,14 +648,14 @@ internal static partial class CoopDiagnostics
             var launch = new CoopWorld(tuning, arena: arena);
             launch.Step(aim, 0);
             launch.Step(CoopInput.Right, 0);
-            if (tuning.Arrows.ArrowLaunchAssistRange == 28 && tuning.Arrows.ArrowLaunchAssistTurn == 128)
+            if (tuning.Arrows.ArrowLaunchAssistRange == 36 && tuning.Arrows.ArrowLaunchAssistTurn == 2196)
                 Require((launch.Arrows[0].Vy > 0) == arena.PvP, "launch assist against another player follows level mode");
 
             var flight = new CoopWorld(tuning, arena: arena);
             flight.FixtureArrows[0] = new CoopWorld.Arrow
             { Mode = 1, X = 105 * scale, Y = 81 * scale, Vx = 3 * scale, Age = 1 };
             flight.Step(0, 0);
-            if (tuning.Arrows.ArrowBurstTicks > 1 && tuning.Arrows.ArrowSeekTurn == 32 && tuning.Arrows.ArrowSeekingRange == 72)
+            if (tuning.Arrows.ArrowBurstTicks > 1 && tuning.Arrows.ArrowSeekTurn == 36 && tuning.Arrows.ArrowSeekingRange == 70)
                 Require((flight.Arrows[0].SeekTarget == 2 && flight.Arrows[0].Vy > 0) == arena.PvP,
                     "early seeking against another player follows level mode");
         }

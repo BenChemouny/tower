@@ -2,7 +2,7 @@
   "pvP": true,
   "pieces": [
     {
-      "kind": "Player1",
+      "kind": "Player1Spawn",
       "x": 46,
       "y": 70,
       "width": 1,
@@ -10,7 +10,7 @@
       "travel": 0
     },
     {
-      "kind": "Player2",
+      "kind": "Player2Spawn",
       "x": 374,
       "y": 70,
       "width": 1,
@@ -18,7 +18,7 @@
       "travel": 0
     },
     {
-      "kind": "Solid",
+      "kind": "SolidBlock",
       "x": 10,
       "y": 70,
       "width": 70,
@@ -26,7 +26,7 @@
       "travel": 0
     },
     {
-      "kind": "Solid",
+      "kind": "SolidBlock",
       "x": 340,
       "y": 70,
       "width": 70,
@@ -34,7 +34,7 @@
       "travel": 0
     },
     {
-      "kind": "Solid",
+      "kind": "SolidBlock",
       "x": 0,
       "y": 170,
       "width": 70,
@@ -42,7 +42,7 @@
       "travel": 0
     },
     {
-      "kind": "Solid",
+      "kind": "SolidBlock",
       "x": 350,
       "y": 170,
       "width": 70,
@@ -50,7 +50,7 @@
       "travel": 0
     },
     {
-      "kind": "Solid",
+      "kind": "SolidBlock",
       "x": 140,
       "y": 105,
       "width": 140,
@@ -58,7 +58,7 @@
       "travel": 0
     },
     {
-      "kind": "Solid",
+      "kind": "SolidBlock",
       "x": 140,
       "y": 200,
       "width": 140,
@@ -66,7 +66,7 @@
       "travel": 0
     },
     {
-      "kind": "MovingY",
+      "kind": "VerticalPlatform",
       "x": 100,
       "y": 95,
       "width": 20,
@@ -74,7 +74,7 @@
       "travel": 100
     },
     {
-      "kind": "MovingY",
+      "kind": "VerticalPlatform",
       "x": 300,
       "y": 95,
       "width": 20,
@@ -82,7 +82,7 @@
       "travel": 100
     },
     {
-      "kind": "OneWay",
+      "kind": "OneWayPlatform",
       "x": 170,
       "y": 155,
       "width": 80,
@@ -90,7 +90,7 @@
       "travel": 0
     },
     {
-      "kind": "Breakable",
+      "kind": "BreakableBlock",
       "x": 130,
       "y": 125,
       "width": 10,
@@ -98,7 +98,7 @@
       "travel": 0
     },
     {
-      "kind": "Breakable",
+      "kind": "BreakableBlock",
       "x": 280,
       "y": 125,
       "width": 10,
@@ -106,7 +106,7 @@
       "travel": 0
     },
     {
-      "kind": "Falling",
+      "kind": "FallingPlatform",
       "x": 20,
       "y": 120,
       "width": 30,
@@ -122,7 +122,7 @@
       "travel": 0
     },
     {
-      "kind": "MoonGlass",
+      "kind": "Glass",
       "x": 0,
       "y": 30,
       "width": 10,
@@ -130,7 +130,7 @@
       "travel": 0
     },
     {
-      "kind": "MoonGlass",
+      "kind": "Glass",
       "x": 410,
       "y": 30,
       "width": 10,
@@ -146,7 +146,7 @@
       "travel": 50
     },
     {
-      "kind": "Falling",
+      "kind": "FallingPlatform",
       "x": 370,
       "y": 120,
       "width": 30,
@@ -154,7 +154,7 @@
       "travel": 0
     },
     {
-      "kind": "Wings",
+      "kind": "Feather",
       "x": 199,
       "y": 90,
       "width": 15,

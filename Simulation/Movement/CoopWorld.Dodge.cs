@@ -7,7 +7,13 @@ public sealed partial class CoopWorld
     private void StartDodge(int id, ref Actor a, bool ground, ref int dx, ref int dy)
     {
         a.DodgeBuffer = 0;
-        Sounds |= WorldSound.Dash;
+        a.SlideTapJump = false;
+        a.WallJumpCancelTicks = 0;
+        if (id < PlayerCapacity && Tuning.DashCancelShots)
+        {
+            ClearDashShot(ref a);
+            a.DashAimButtons = (CoopInput)a.Aiming;
+        }
         a.Aiming = 0;
         a.Dash = Tuning.Player.DodgeTicks;
         a.DashStarted = ActionTick;
@@ -16,6 +22,7 @@ public sealed partial class CoopWorld
         a.LedgeGraceTicks = a.LedgeJumpDir = a.LedgeJumpSupport = 0;
         bool slide = ground && dy > 0;
         a.Slide = slide ? 1 : 0;
+        ReportMovement(id, slide ? MovementAction.Slide : MovementAction.Dodge);
         if (slide)
         {
             a.Duck = 1;
@@ -34,13 +41,68 @@ public sealed partial class CoopWorld
         a.WallRetentionTicks = 0;
         if (ground && dy >= 0)
             a.Coyote = Tuning.Player.DodgeCoyoteTicks;
+        ReportDodgeStart(id, a);
         CatchPending(id);
     }
 
-    private void EndDodge(ref Actor a, bool preserve)
+    private void TapCancelDodge(int id, ref Actor a)
+    {
+        bool sliding = a.Slide != 0;
+        int multiplier = sliding ? Tuning.Player.SlideTapBoostPercent : Tuning.Player.TapBoostPercent;
+        a.Vx = a.Vx * multiplier / 100;
+        a.Vy = a.Vy * multiplier / 100;
+        EndDodge(ref a, true);
+        if (id < PlayerCapacity && Tuning.SlideJumpPriority)
+            a.SlideTapJump = sliding || a.DodgeDirX != 0 && a.DodgeDirY > 0;
+        ReportMovement(id, sliding ? MovementAction.SlideTapCancel : MovementAction.TapCancel);
+    }
+
+    private void ReportMovement(int id, MovementAction action)
+    {
+        if (Solo && id == 0)
+            SoloMovement = action;
+    }
+
+    private bool TryWallJumpCancel(int id, ref Actor a, bool dodgeEdge, bool ground)
+    {
+        if (a.WallJumpCancelTicks == 0)
+            return false;
+        if (ground || a.Vx == 0 || a.Vy >= 0)
+        {
+            a.WallJumpCancelTicks = 0;
+            return false;
+        }
+
+        a.WallJumpCancelTicks--;
+        if (!dodgeEdge)
+            return false;
+
+        // Use the speed of an early diagonal tap cancel, along the wall jump's launch direction.
+        int speed = Tuning.Player.DodgeSpeed * 181 / 256;
+        speed = speed * Tuning.Player.DodgeSpeedRetentionPercent / 100;
+        speed = speed * Tuning.Player.TapBoostPercent / 100;
+        a.Vx = Math.Sign(a.Vx) * Math.Max(Math.Abs(a.Vx), speed);
+        a.Vy = Math.Min(a.Vy, -speed);
+        a.WallJumpCancelTicks = a.DodgeBuffer = 0;
+        a.Boost = Tuning.Player.BoostTicks;
+        ReportDodgeStart(id, a);
+        ReportMovement(id, MovementAction.WallJumpCancel);
+        return true;
+    }
+
+    private void ReportDodgeStart(int id, Actor a)
+    {
+        Sounds |= WorldSound.Dash;
+        ReportImpact(ImpactKind.DodgeStart, id, a.X, a.Y, a.Vx, a.Vy);
+    }
+
+    private void EndDodge(ref Actor a, bool preserve, bool keepShot = false)
     {
         a.Dash = a.Slide = 0;
+        a.WallJumpCancelTicks = 0;
         a.Cooldown = Tuning.Player.DodgeCooldownTicks;
+        if (Tuning.DashCancelShots && !keepShot)
+            ClearDashShot(ref a);
         if (preserve)
             a.Boost = Tuning.Player.BoostTicks;
         else

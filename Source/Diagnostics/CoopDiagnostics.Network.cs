@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using Tower.Session.Configuration;
 using Tower.Session.Netcode;
@@ -17,6 +18,29 @@ namespace Tower.Diagnostics;
 
 internal static partial class CoopDiagnostics
 {
+    private sealed record PeerSummary(
+        [property: JsonPropertyName("slot")] int Slot, byte InputDelay, byte Prediction,
+        int? ReadyProfile, int? ReadyRtt, double? ReadyLossPercent,
+        [property: JsonPropertyName("tick")] int Tick, uint LastPing, float AveragePing,
+        float Jitter, int Wave, bool WavesCleared, uint Rollbacks, uint MaxRollback,
+        uint Stalls, double LongestStallMs);
+
+    private sealed record ReplaySummary(
+        [property: JsonPropertyName("verified")] int Verified,
+        [property: JsonPropertyName("platformArrowDrops")] int PlatformArrowDrops,
+        [property: JsonPropertyName("slideFrames")] int SlideFrames,
+        [property: JsonPropertyName("dashShotFrames")] int DashShotFrames,
+        int Wave, bool WavesCleared, int Hits, int Shots, int EnemyShots, int BrokenTiles,
+        int FallenTiles, int Wraps, int Respawns, int Stomps, int Catches, int Tinks,
+        int Pickups, int Crushed, int Spawned);
+
+    [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
+    [JsonSerializable(typeof(PeerSummary))]
+    [JsonSerializable(typeof(ReplaySummary))]
+    private sealed partial class DiagnosticsJson : JsonSerializerContext
+    {
+    }
+
     private static void CheckSteamLevelSelection()
     {
         var arena = ArenaDefinition.Default;
@@ -25,13 +49,14 @@ internal static partial class CoopDiagnostics
         var edited = pve with
         {
             Arena = new ArenaDefinition(arena.Pieces.ToArray()
-            .Append(new ArenaPiece(ArenaPieceKind.Solid, 40, 200, 10, 10)))
+            .Append(new ArenaPiece(ArenaPieceKind.SolidBlock, 40, 200, 10, 10)))
         };
         var guestCopy = pve with { Arena = LevelFiles.Decode(LevelFiles.Encode(arena)) };
         string host = SteamLevelSelection.Encode(pve);
         string lf = LevelFiles.Encode(arena).ReplaceLineEndings("\n");
         string crlf = lf.ReplaceLineEndings("\r\n");
-        byte[] windowsHash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(crlf));
+        // Captured from the default layout before the entity rename, using canonical Windows line endings.
+        byte[] windowsHash = Convert.FromHexString("6ADA3E5D63199FB71EDEF645FE268EB2005E2A15D417615990AD6BB167878025");
         if (!LevelFiles.Fingerprint(LevelFiles.Decode(lf)).AsSpan().SequenceEqual(windowsHash) ||
             !LevelFiles.Fingerprint(LevelFiles.Decode(crlf)).AsSpan().SequenceEqual(windowsHash))
             throw new InvalidOperationException("The level fingerprint must match the Windows wire format on every platform.");
@@ -157,6 +182,7 @@ internal static partial class CoopDiagnostics
         var clock = Stopwatch.StartNew();
         int updates = 0;
         double stalledSince = -1, longestStall = 0;
+        int confirmedTick = 0;
         while (session.World.Tick < ticks)
         {
             if (clock.Elapsed.TotalSeconds > ticks / 60.0 + 18)
@@ -168,12 +194,20 @@ internal static partial class CoopDiagnostics
                 continue;
             }
             int before = session.World.Tick;
-            // Let the first Flyer fire before the script tries to clear the waves.
+            // Let the first Flying Eye fire before the script tries to clear the waves.
             CoopInput input = waveFixture ? session.World.WaveIntroRemaining > 0 || before < 215 ? 0 : slot == 0
                 ? CoopInput.Right | (before % 18 < 6 ? CoopInput.Shoot : 0)
                 : (before + slot) % 29 == 0 ? CoopInput.Jump : 0
                 : Script(slot, before);
             session.Update(input);
+            if (session.Connected)
+            {
+                int nextConfirmed = session.ConfirmedTick;
+                if (nextConfirmed < confirmedTick || nextConfirmed > session.World.Tick ||
+                    session.World.Tick - nextConfirmed > session.Prediction + 1)
+                    throw new InvalidOperationException($"Invalid confirmation frontier {nextConfirmed} at tick {session.World.Tick}.");
+                confirmedTick = nextConfirmed;
+            }
             double now = clock.Elapsed.TotalMilliseconds;
             if (session.Connected && session.World.Tick == before)
             {
@@ -192,25 +226,11 @@ internal static partial class CoopDiagnostics
 
         File.WriteAllBytes(output, session.FinishRecording());
         var s = session.Stats;
-        Console.WriteLine(JsonSerializer.Serialize(new
-        {
-            slot,
-            session.InputDelay,
-            session.Prediction,
-            ReadyProfile = check?.ProfileIndex,
-            ReadyRtt = check?.Rtt,
-            ReadyLossPercent = check?.Lost / 2.0,
-            tick = session.World.Tick,
-            s.LastPing,
-            s.AveragePing,
-            s.Jitter,
-            session.World.Stats.Wave,
-            WavesCleared = session.World.WavesCleared,
-            s.Rollbacks,
-            s.MaxRollback,
-            s.Stalls,
-            LongestStallMs = Math.Round(longestStall, 1)
-        }));
+        var summary = new PeerSummary(slot, session.InputDelay, session.Prediction, check?.ProfileIndex,
+            check?.Rtt, check?.Lost / 2.0, session.World.Tick, s.LastPing, s.AveragePing, s.Jitter,
+            session.World.Stats.Wave, session.World.WavesCleared, s.Rollbacks, s.MaxRollback,
+            s.Stalls, Math.Round(longestStall, 1));
+        Console.WriteLine(JsonSerializer.Serialize(summary, DiagnosticsJson.Default.PeerSummary));
     }
 
     private static CoopInput Script(int slot, int tick)
@@ -222,7 +242,7 @@ internal static partial class CoopDiagnostics
             if (slot == 1 && tick == 0)
                 return CoopInput.Right | CoopInput.Down | CoopInput.Dodge;
             if (slot == 1 && tick == 25)
-                return CoopInput.SpawnFlyer;
+                return CoopInput.SpawnFlyingEye;
             if (slot == 1 && tick == 125)
                 return CoopInput.SpawnBellEye;
             // The first archer starts over the falling platform. Embed a shot before it releases.
@@ -248,7 +268,7 @@ internal static partial class CoopDiagnostics
         if (phase is 46 or 107)
             return direction | CoopInput.Dodge;
         if (phase is 47 or 108)
-            return direction | CoopInput.DodgeAlt | (phase == 47 ? CoopInput.Jump : 0);
+            return direction | CoopInput.Dodge | (phase == 47 ? CoopInput.DodgeRightTrigger | CoopInput.Jump : CoopInput.DodgeRightShift);
         return phase < 112 ? direction : 0;
     }
 
@@ -263,9 +283,10 @@ internal static partial class CoopDiagnostics
         using var replay = GekkoSession.Replay(bytes);
         using var log = new StreamWriter(output);
         int expectedFrame = 0;
-        int platformArrowDrops = 0, slideFrames = 0;
+        int platformArrowDrops = 0, slideFrames = 0, dashShotFrames = 0, previousShots = 0;
         var previousSupports = new int[CoopWorld.ArrowCapacity];
-        var confirmedWorld = new CoopWorld(GameplayConfiguration.Current, arena: replay.World.Arena, playerCount: replay.World.PlayerCount);
+        var confirmedWorld = new CoopWorld(replay.World.Tuning, arena: replay.World.Arena, playerCount: replay.World.PlayerCount);
+        var previousPlayers = confirmedWorld.Actors[..confirmedWorld.PlayerCount].ToArray();
         while (!replay.Finished)
         {
             replay.Update(0, (frame, state) =>
@@ -273,6 +294,20 @@ internal static partial class CoopDiagnostics
                 if (frame != expectedFrame++)
                     throw new InvalidOperationException($"Missing confirmed checksum before frame {frame}.");
                 confirmedWorld.Load(state);
+                if (confirmedWorld.Stats.Shots > previousShots)
+                    for (int slot = 0; slot < previousPlayers.Length; slot++)
+                    {
+                        var actor = confirmedWorld.Actors[slot];
+                        var before = previousPlayers[slot];
+                        if (before.Dash > 0 && actor.Dash == 0 && actor.Ammo < before.Ammo &&
+                            actor.Generation == before.Generation)
+                        {
+                            dashShotFrames++;
+                            break;
+                        }
+                    }
+                previousShots = confirmedWorld.Stats.Shots;
+                confirmedWorld.Actors[..confirmedWorld.PlayerCount].CopyTo(previousPlayers);
                 if (confirmedWorld.Actors[0].Slide != 0 || confirmedWorld.Actors[1].Slide != 0)
                     slideFrames++;
                 for (int i = 0; i < previousSupports.Length; i++)
@@ -293,31 +328,63 @@ internal static partial class CoopDiagnostics
                 throw new InvalidOperationException("Unexpectedly long replay.");
         }
         var s = confirmedWorld.Stats;
-        Console.WriteLine(JsonSerializer.Serialize(new
-        {
-            verified = expectedFrame,
-            platformArrowDrops,
-            slideFrames,
-            s.Wave,
-            confirmedWorld.WavesCleared,
-            s.Hits,
-            s.Shots,
-            s.EnemyShots,
-            s.BrokenTiles,
-            s.FallenTiles,
-            s.Wraps,
-            s.Respawns,
-            s.Stomps,
-            s.Catches,
-            s.Tinks,
-            s.Pickups,
-            s.Crushed,
-            s.Spawned
-        }));
+        var summary = new ReplaySummary(expectedFrame, platformArrowDrops, slideFrames, dashShotFrames,
+            s.Wave, confirmedWorld.WavesCleared, s.Hits, s.Shots, s.EnemyShots, s.BrokenTiles, s.FallenTiles,
+            s.Wraps, s.Respawns, s.Stomps, s.Catches, s.Tinks, s.Pickups, s.Crushed, s.Spawned);
+        Console.WriteLine(JsonSerializer.Serialize(summary, DiagnosticsJson.Default.ReplaySummary));
         if (expectedFrame == 0 || expectedFrame != confirmedWorld.Tick)
             throw new InvalidOperationException("Replay has no usable confirmed checksum history.");
         if (requireCoverage && (expectedFrame < 200 || s.Shots == 0 || s.Spawned < 2 ||
             s.BrokenTiles == 0 || s.FallenTiles == 0 || s.Wraps == 0 || platformArrowDrops == 0))
             throw new InvalidOperationException("Replay did not exercise the required co-op events.");
+    }
+
+    private static void CheckWallJumpReplay(string path)
+    {
+        var playback = new PracticeReplay.Playback(File.ReadAllBytes(path));
+        var fixedWorld = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: playback.World.Arena);
+        bool checkedStraight = false, checkedDiagonal = false;
+        while (playback.Position < playback.FrameCount)
+        {
+            var before = playback.World.Actors[0];
+            int dashAge = playback.World.ActionTick - before.DashStarted + 1;
+            if (before.Dash > 0)
+                fixedWorld.Load(playback.World.InitialSnapshot());
+            playback.Advance();
+            if (before.Dash == 0 || before.DodgeDirY >= 0 || dashAge >= fixedWorld.Tuning.Player.DodgeTicks ||
+                playback.World.Actors[0].Dash == 0)
+                continue;
+            var launch = playback.World.Impacts.SingleOrDefault(impact => impact.Kind == ImpactKind.WallJump && impact.Target == 0);
+            if (launch.Kind != ImpactKind.WallJump)
+                continue;
+
+            fixedWorld.Step(playback.AppliedInput, 0, playback.Seeking);
+            int launchTick = fixedWorld.Tick;
+            if (!fixedWorld.Impacts.Any(impact => impact.Kind == ImpactKind.WallJump && impact.Target == 0 &&
+                    impact.Vx == launch.Vx && impact.Vy == launch.Vy) ||
+                CoopWorld.IsCatchProtected(fixedWorld.Actors[0]) ||
+                fixedWorld.Actors[0].Cooldown != fixedWorld.Tuning.Player.DodgeCooldownTicks)
+                throw new InvalidOperationException($"Fixed wall jump at tick {launchTick} did not preserve its launch or cancel dodge.");
+
+            int untilExpiry = fixedWorld.Tuning.Player.DodgeTicks - dashAge;
+            for (int i = 0; i < untilExpiry; i++)
+            {
+                if (!playback.Advance())
+                    throw new InvalidOperationException("Replay ended before the original dash expiry.");
+                fixedWorld.Step(playback.AppliedInput, 0, playback.Seeking);
+            }
+
+            var old = playback.World.Actors[0];
+            var repaired = fixedWorld.Actors[0];
+            if (old.Vx != 0 || old.Vy < 0 || repaired.Dash != 0 ||
+                Math.Sign(repaired.Vx) != Math.Sign(launch.Vx) || repaired.Vy >= 0)
+                throw new InvalidOperationException($"Fixed wall jump at tick {launchTick} did not outlast the original dash.");
+            Console.WriteLine($"Wall jump at tick {launchTick}, dash age {dashAge}: " +
+                $"at old expiry velocity ({old.Vx}, {old.Vy}) -> ({repaired.Vx}, {repaired.Vy}) fixed units/tick.");
+            checkedStraight |= before.DodgeDirX == 0;
+            checkedDiagonal |= before.DodgeDirX != 0;
+        }
+        if (!checkedStraight || !checkedDiagonal)
+            throw new InvalidOperationException("Replay must reproduce both straight-up and diagonal dash wall jump cutoffs.");
     }
 }

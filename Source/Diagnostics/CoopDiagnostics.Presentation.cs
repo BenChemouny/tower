@@ -13,6 +13,26 @@ namespace Tower.Diagnostics;
 
 internal static partial class CoopDiagnostics
 {
+    private static void CheckArenaLightWrap()
+    {
+        const int width = CoopWorld.Width, height = CoopWorld.Height;
+        var source = new Point(3, 3);
+        var light = new LocalLight("#FFFFFF", 3, 3, 88);
+        var open = LightCutouts.Bake(light, source, []);
+        int ordinary = open[3 * width + 11];
+        if (ordinary <= 0 || open[3 * width + width - 5] != ordinary || open[(height - 5) * width + 3] != ordinary)
+            throw new InvalidOperationException("An open seam changed point light falloff.");
+
+        ArenaRect[] blockers = [new(0, 3, 1, 1), new(3, 0, 1, 1), new(0, 0, 1, 1)];
+        var cut = LightCutouts.Bake(light, source, blockers);
+        if (cut[3 * width + width - 5] != 0 || cut[(height - 5) * width + 3] != 0 ||
+            cut[(height - 5) * width + width - 5] != 0 || cut[3 * width + 11] != ordinary)
+            throw new InvalidOperationException("Projected shadows did not cross an arena seam.");
+        var area = LightCutouts.Bake(light with { Width = 7, Height = 3 }, source, []);
+        if (area[3 * width + 6] != 255 || area[3 * width + 11] <= ordinary)
+            throw new InvalidOperationException("Area falloff must start at the edge of the emitter.");
+    }
+
     private static void CheckPlaygroundTools()
     {
         var world = new CoopWorld(GameplayConfiguration.Current, solo: true);
@@ -58,13 +78,38 @@ internal static partial class CoopDiagnostics
                 throw new InvalidOperationException("The tool preview must fit between the side controls at the arena aspect ratio.");
         }
         Console.WriteLine("Live and tool-docked layouts fit the 420×240 arena at desktop and resized windows.");
+
+        const int tile = CoopWorld.TileSize, width = CoopWorld.Width, height = CoopWorld.Height;
+        var swatches = Enumerable.Range(0, tile).Select(row => new Color(25 * row, 0, 0)).ToArray();
+        var art = swatches.SelectMany(color => Enumerable.Repeat(color, tile)).ToArray();
+        var block = SolidTerrainArt.Bake(new[] { new ArenaRect(30, 30, 23, 24) }, art);
+        var joined = SolidTerrainArt.Bake(new[]
+        {
+            new ArenaRect(30, 30, 10, 24), new ArenaRect(40, 30, 13, 10),
+            new ArenaRect(40, 40, 13, 14), new ArenaRect(35, 45, 8, 5)
+        }, art);
+        if (!block.AsSpan().SequenceEqual(joined) ||
+            block[30 * width + 40] != swatches[0] || block[40 * width + 40].R < swatches[4].R ||
+            block[53 * width + 40] != swatches[5] || block[30 * width + 53] != Color.Transparent)
+            throw new InvalidOperationException("Joined, stacked, or partial solid tiles gained an interior edge.");
+
+        var wrapped = SolidTerrainArt.Bake(new[]
+        {
+            new ArenaRect(width - 10, 30, 10, 20), new ArenaRect(0, 30, 10, 20),
+            new ArenaRect(30, height - 10, 20, 10), new ArenaRect(30, 0, 20, 10)
+        }, art);
+        if (wrapped[30 * width + width - 1] != swatches[0] || wrapped[30 * width] != swatches[0] ||
+            wrapped[40] != swatches[4])
+            throw new InvalidOperationException("The solid terrain wrap seam gained a false edge.");
+        Console.WriteLine("Solid terrain autotiling passed joined blocks, partial tiles, and both wrap seams.");
     }
 
     private static void CheckHostInput()
     {
         var held = new KeyboardState(Keys.Right, Keys.Up, Keys.C, Keys.X, Keys.Z, Keys.Tab, Keys.RightShift);
         var keyboard = new HostInput(held, default, default, true);
-        var expected = new ArcherInput(new Vector2(1, -1), true, true, true, true, true);
+        var expected = CoopInput.Right | CoopInput.Up | CoopInput.Jump | CoopInput.Shoot | CoopInput.ShootAlt |
+            CoopInput.Dodge | CoopInput.DodgeRightShift;
         if (ArcherInput.Read(keyboard) != expected || !keyboard.Pressed(Keys.C) ||
             (keyboard with { PreviousKeyboard = held }).Pressed(Keys.C))
             throw new InvalidOperationException("Keyboard mapping or press edges changed.");
@@ -72,20 +117,30 @@ internal static partial class CoopDiagnostics
         if (ArcherInput.Read(inactive) != default || inactive.Pressed(Keys.C))
             throw new InvalidOperationException("An inactive window accepted gameplay input.");
 
-        var pad = new GamePadState(new Vector2(-.8f, .8f), Vector2.Zero, .8f, .8f,
-            Buttons.A | Buttons.X | Buttons.Y);
-        var controller = keyboard with { GamePad = pad };
-        if (ArcherInput.Read(controller) != expected with { Direction = new Vector2(-1, -1) })
+        var pad = new GamePadState(new Vector2(-.8f, .8f), Vector2.Zero, .2f, .2f,
+            Buttons.A | Buttons.X | Buttons.Y | Buttons.B);
+        var controller = new HostInput(default, default, pad, true);
+        expected = CoopInput.Left | CoopInput.Up | CoopInput.Jump | CoopInput.Shoot | CoopInput.ShootAlt |
+            CoopInput.DodgeLeftTrigger | CoopInput.DodgeRightTrigger | CoopInput.DodgeFace;
+        if (ArcherInput.Read(controller) != expected)
             throw new InvalidOperationException("Controller stick, triggers, or face button mapping changed.");
-        pad = new GamePadState(new Vector2(.1f, .1f), Vector2.Zero, .2f, .2f, Buttons.None);
-        if (ArcherInput.Read(controller with { GamePad = pad }) != default)
-            throw new InvalidOperationException("The controller dead zone or keyboard fallback changed.");
+        pad = new GamePadState(new Vector2(.1f, .1f), Vector2.Zero, .05f, .05f, Buttons.None);
+        if (ArcherInput.Read(controller with { GamePad = pad }) != default ||
+            ArcherInput.Read(keyboard with { GamePad = pad }) != ArcherInput.Read(keyboard))
+            throw new InvalidOperationException("Low trigger noise or a connected idle pad hid keyboard input.");
         pad = new GamePadState(new Vector2(-1, 0), Vector2.Zero, 0f, 0f,
             Buttons.DPadRight | Buttons.LeftShoulder | Buttons.RightShoulder);
-        expected = new ArcherInput(Vector2.UnitX, false, false, true, false, true);
+        expected = CoopInput.Right | CoopInput.Dodge | CoopInput.DodgeAlt;
         if (ArcherInput.Read(controller with { GamePad = pad }) != expected)
             throw new InvalidOperationException("D-pad priority or shoulder mapping changed.");
-        Console.WriteLine("Keyboard edges, focus, and controller mapping checks passed.");
+        var world = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: LevelFiles.LoadMovementLab());
+        var first = new GamePadState(Vector2.Zero, Vector2.Zero, 0, 0, Buttons.DPadRight | Buttons.LeftShoulder);
+        var second = new GamePadState(Vector2.Zero, Vector2.Zero, .2f, 0, Buttons.DPadRight | Buttons.LeftShoulder);
+        world.Step(ArcherInput.Read(controller with { GamePad = first }), 0);
+        world.Step(ArcherInput.Read(controller with { GamePad = second }), 0);
+        if (world.SoloMovement != MovementAction.TapCancel || (world.Actors[0].Pressed & (int)CoopInput.DodgeLeftTrigger) == 0)
+            throw new InvalidOperationException("A trigger tap was swallowed by an already held shoulder button.");
+        Console.WriteLine("Keyboard fallback, focus, and independent controller dodge edges passed.");
     }
 
     private static void CheckRemoteView()
@@ -129,20 +184,140 @@ internal static partial class CoopDiagnostics
         void Play(FeedbackFrame frame) { heard |= frame.Sounds; played++; visuals += frame.Impacts.Length; }
         sounds.Record(new FeedbackFrame(10, WorldSound.Tink, new[] { new WorldImpact(ImpactKind.Tink, 0, 0, 0, 0) }));
         sounds.Record(new FeedbackFrame(11, WorldSound.Terrain, Array.Empty<WorldImpact>()));
-        sounds.PlayThrough(9, Play);
+        sounds.Present(11, 9, 0, Play);
         sounds.Record(new FeedbackFrame(10, WorldSound.None, Array.Empty<WorldImpact>())); // The correction removes the predicted clash.
         sounds.Record(new FeedbackFrame(11, WorldSound.Shield, new[] { new WorldImpact(ImpactKind.Shield, 0, 0, 1, 0, 0) }));
-        sounds.PlayThrough(11, Play);
+        sounds.Present(11, 11, 0, Play);
         sounds.Record(new FeedbackFrame(11, WorldSound.Bow, Array.Empty<WorldImpact>()));
-        sounds.PlayThrough(11, Play);
+        sounds.Present(11, 11, 0, Play);
         if (heard != WorldSound.Shield || played != 1 || visuals != 1)
             throw new InvalidOperationException("Rollback presentation played a corrected or duplicate cue.");
         sounds.Reset();
         sounds.Record(new FeedbackFrame(1, WorldSound.Catch, Array.Empty<WorldImpact>()));
-        sounds.PlayThrough(1, Play);
+        sounds.Present(1, 1, 0, Play);
         if (heard != (WorldSound.Shield | WorldSound.Catch) || played != 2)
             throw new InvalidOperationException("The next match inherited the audio playback cursor.");
         Console.WriteLine("Rollback presentation corrections, duplicate suppression and match reset passed.");
+    }
+
+    private static void CheckJumpAndCatchRollback()
+    {
+        const int local = 1;
+        var world = new CoopWorld(GameplayConfiguration.Current);
+        var archer = world.Actors[0];
+        world.FixtureActors[local].Coyote = 3;
+        world.FixtureActors[0].Coyote = 3;
+        world.FixtureArrows[0] = new CoopWorld.Arrow
+        {
+            Mode = 1, Owner = 2, X = archer.X + 5 * CoopWorld.Scale, Y = archer.Y - 6 * CoopWorld.Scale,
+            Vx = world.Tuning.Arrows.ArrowLaunchSpeed * CoopWorld.Scale / 60
+        };
+        var original = world.InitialSnapshot();
+        var feel = new GameFeelTuning();
+        var effects = new ArenaFeedback(feel, world.Tuning);
+        var timeline = new CoopFeedback();
+        int[] jumpSounds = new int[2];
+        int catchSounds = 0;
+        void Play(FeedbackFrame frame)
+        {
+            effects.Apply(frame, world);
+            if (frame.Sounds.HasFlag(WorldSound.Jump))
+                jumpSounds[frame.Impacts.Single().Target]++;
+            if (frame.Sounds.HasFlag(WorldSound.Catch))
+                catchSounds++;
+        }
+
+        world.Step(CoopInput.Right | CoopInput.Dodge, CoopInput.Jump);
+        var predicted = FeedbackFrame.Capture(world);
+        if (!predicted.Sounds.HasFlag(WorldSound.Catch))
+            throw new InvalidOperationException("The predicted arrow missed the catch fixture.");
+        timeline.Record(predicted);
+        timeline.Present(1, 0, local, Play);
+        if (jumpSounds[local] != 1 || effects.Particles.Count != feel.JumpDustCount ||
+            catchSounds != 0 || effects.CatchChain != 0 || effects.Shake != Point.Zero || effects.TryGetHeldPose(0, out _))
+            throw new InvalidOperationException("Local takeoff and predicted catch used the wrong presentation timing.");
+
+        world.Load(original);
+        world.Step(CoopInput.Jump, CoopInput.Jump);
+        timeline.Record(FeedbackFrame.Capture(world));
+        timeline.Present(1, 0, local, Play);
+        if (jumpSounds[0] != 0 || effects.Particles.Count != feel.JumpDustCount)
+            throw new InvalidOperationException("Resimulation replayed a jump or exposed the remote jump early.");
+        timeline.Present(1, 1, local, Play);
+        timeline.Present(1, 1, local, Play);
+        if (jumpSounds[local] != 1 || jumpSounds[0] != 1 || catchSounds != 0 ||
+            effects.CatchChain != 0 || effects.TryGetHeldPose(0, out _) || effects.Shake != Point.Zero ||
+            effects.Particles.Count != 2 * feel.JumpDustCount || effects.Particles.Any(p => !p.Dust))
+            throw new InvalidOperationException("A rewritten catch left feedback or simultaneous jumps were lost or repeated.");
+
+        timeline.Reset();
+        effects.Reset();
+        world.Load(original);
+        world.Step(CoopInput.Right | CoopInput.Dodge, CoopInput.Jump);
+        timeline.Record(FeedbackFrame.Capture(world));
+        timeline.Present(1, 0, local, Play);
+        timeline.Record(predicted);
+        timeline.Present(1, 1, local, Play);
+        timeline.Present(1, 1, local, Play);
+        if (jumpSounds[local] != 2 || catchSounds != 1 || effects.CatchChain != 1 ||
+            !effects.TryGetHeldPose(0, out _) || effects.Particles.Count(p => !p.Dust) != feel.CatchSparkCount)
+            throw new InvalidOperationException("A confirmed catch failed to present exactly once.");
+        Console.WriteLine("Local jump replay, simultaneous remote takeoff, canceled catch and confirmed catch effects passed.");
+    }
+
+    private static void CheckDodgeAndBowRollback()
+    {
+        Check(ImpactKind.DodgeStart, WorldSound.Dash, CoopInput.Dodge | CoopInput.Right, 1);
+        Check(ImpactKind.BowRelease, WorldSound.Bow, 0, 2);
+
+        static void Check(ImpactKind kind, WorldSound sound, CoopInput input, int actionsPerPlayer)
+        {
+            const int local = 1;
+            var world = new CoopWorld(GameplayConfiguration.Current);
+            if (kind == ImpactKind.BowRelease)
+            {
+                const CoopInput aim = CoopInput.Shoot | CoopInput.ShootAlt;
+                world.Step(aim, aim);
+                if (world.Sounds.HasFlag(sound) || world.Impacts.Any(hit => hit.Kind == kind))
+                    throw new InvalidOperationException("Aiming played the bow release early.");
+            }
+
+            var saved = world.InitialSnapshot();
+            var timeline = new CoopFeedback();
+            var effects = new ArenaFeedback(new GameFeelTuning(), world.Tuning);
+            int[] heard = new int[2];
+            int particlesPerAction = kind == ImpactKind.DodgeStart ? 3 : 2;
+            void Play(FeedbackFrame frame)
+            {
+                if (frame.Sounds.HasFlag(sound))
+                {
+                    var impact = frame.Impacts.Single();
+                    if (impact.Kind != kind)
+                        throw new InvalidOperationException($"Missing visual cue for {sound}.");
+                    heard[impact.Target]++;
+                }
+                effects.Apply(frame, world);
+            }
+
+            world.Step(input, input);
+            int tick = world.Tick;
+            timeline.Record(FeedbackFrame.Capture(world));
+            timeline.Present(tick, tick - 1, local, Play);
+            if (heard[local] != actionsPerPlayer || heard[0] != 0 ||
+                effects.Particles.Count != actionsPerPlayer * particlesPerAction)
+                throw new InvalidOperationException($"Incorrect predicted sound or particles for {kind}.");
+
+            world.Load(saved);
+            world.Step(input, input);
+            timeline.Record(FeedbackFrame.Capture(world));
+            timeline.Present(tick, tick - 1, local, Play);
+            timeline.Present(tick, tick, local, Play);
+            timeline.Present(tick, tick, local, Play);
+            if (heard.Any(count => count != actionsPerPlayer) ||
+                effects.Particles.Count != 2 * actionsPerPlayer * particlesPerAction)
+                throw new InvalidOperationException($"Rollback lost or duplicated a {kind} cue.");
+        }
+        Console.WriteLine("Local dodge and dual bow releases paired sound and particles once across rollback.");
     }
 
     private static void CheckArenaFeedback()
@@ -176,10 +351,10 @@ internal static partial class CoopDiagnostics
         {
             var enemyFeedback = new ArenaFeedback(feel, gameplay);
             int duration = id == CoopWorld.GroundEnemy ? gameplay.Enemies.Archer.DefeatTicks :
-                gameplay.Enemies.Flyer.DefeatTicks;
+                gameplay.Enemies.FlyingEye.DefeatTicks;
             var enemyPose = pose;
             enemyPose.Kind = id == CoopWorld.GroundEnemy ? ArenaPieceKind.Archer :
-                ArenaPieceKind.Flyer;
+                ArenaPieceKind.FlyingEye;
             enemyFeedback.Apply(new FeedbackFrame(1, WorldSound.Hit,
                 new[] { new WorldImpact(ImpactKind.Defeat, pose.X, pose.Y, scale, 0, id, enemyPose) }), world);
             Require(enemyFeedback.TryGetEnemyDefeatPose(id, out _) == (duration > 0),

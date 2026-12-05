@@ -12,14 +12,14 @@ public sealed partial class CoopWorld
     public int FlyerAttackAge(Actor actor)
     {
         int age = ActionTick - actor.FlyerAttackTick;
-        int phaseTicks = Tuning.Enemies.Flyer.ShootingFrameTicks;
+        int phaseTicks = Tuning.Enemies.FlyingEye.ShootingFrameTicks;
         return actor.FlyerAttackTick > 0 && age >= 0 && age < FlyerAttackPhases * phaseTicks ? age : -1;
     }
 
     private bool StepFlyerAttack(int id)
     {
         ref Actor actor = ref actors[id];
-        var tuning = Tuning.Enemies.Flyer;
+        var tuning = Tuning.Enemies.FlyingEye;
         if (actor.FlyerAttackTick == 0)
             actor.FlyerAttackTick = ActionTick + tuning.InitialShotDelayTicks + (id - PlayerCapacity) * 3;
         if (ActionTick < actor.FlyerAttackTick)

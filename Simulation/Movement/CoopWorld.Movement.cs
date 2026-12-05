@@ -5,7 +5,9 @@ namespace Tower.Simulation;
 
 public sealed partial class CoopWorld
 {
-    private const CoopInput DodgeButtons = CoopInput.Dodge | CoopInput.DodgeAlt;
+    internal const CoopInput DodgeButtons = CoopInput.Dodge | CoopInput.DodgeAlt | CoopInput.DodgeLeftTrigger |
+        CoopInput.DodgeRightTrigger | CoopInput.DodgeFace | CoopInput.DodgeRightShift;
+    internal const int WallJumpCancelWindow = 4;
     private static int Axis(CoopInput input, CoopInput positive, CoopInput negative) =>
         (input.HasFlag(positive) ? 1 : 0) - (input.HasFlag(negative) ? 1 : 0);
 
@@ -45,8 +47,20 @@ public sealed partial class CoopWorld
         bool dodgeEdge = (pressed & DodgeButtons) != 0;
         int dx = Axis(input, CoopInput.Right, CoopInput.Left);
         int dy = Axis(input, CoopInput.Down, CoopInput.Up);
+        bool dashShots = player && Tuning.DashCancelShots;
+        if (dashShots)
+        {
+            AgeDashShot(ref a);
+            if (a.Dash > 0 || a.CatchStop > 0 || a.FollowupShotTicks > 0)
+                BufferDashShot(ref a, input, pressed, dx, dy);
+        }
         bool restoredWallSpeed = RestoreWallSpeed(id, ref a, dx);
+        a.Cooldown = Math.Max(0, a.Cooldown - 1);
+        if (a.SlideTapJump && (a.Cooldown == 0 || a.Boost == 0 ||
+            Tuning.Player.DodgeCooldownTicks - a.Cooldown > Tuning.Player.JumpBufferTicks))
+            a.SlideTapJump = false;
         bool dropping = dy > 0 && jumpHeld && a.Aiming == 0 &&
+            (!player || !Tuning.DodgeJumpPriority || a.Slide == 0 && !a.SlideTapJump) &&
             OnOneWay(a);
         int height = BodyHeight(id, a);
         bool ground = a.Vy >= 0 && (MovementWorld.BlocksActor(a.Y, a.X, a.Y + Scale, dropping, height) ||
@@ -66,8 +80,8 @@ public sealed partial class CoopWorld
             a.WingUsed = 0;
         }
         if (a.Wings == 0)
-            for (int i = 0; i < Arena.Wings.Length; i++)
-                if (HasFeather(i) && BodyOverlaps(a.X, a.Y, Arena.Wings[i].Bounds, height, BodyWidth(id) * Scale / 2))
+            for (int i = 0; i < Arena.Feathers.Length; i++)
+                if (HasFeather(i) && BodyOverlaps(a.X, a.Y, Arena.Feathers[i].Bounds, height, BodyWidth(id) * Scale / 2))
                 {
                     collectedWings[i / 32] |= 1 << (i % 32);
                     a.Wings = 1;
@@ -75,8 +89,8 @@ public sealed partial class CoopWorld
                     break;
                 }
 
-        a.Cooldown = Math.Max(0, a.Cooldown - 1);
-        if (player && dodgeEdge && a.Dash == 0 && a.Cooldown > 0)
+        bool wallJumpBoosted = player && TryWallJumpCancel(id, ref a, dodgeEdge, ground);
+        if (player && dodgeEdge && !wallJumpBoosted && a.Dash == 0 && a.Cooldown > 0)
             a.DodgeBuffer = Tuning.Player.DodgeBufferTicks + 1;
         if ((pressed & CoopInput.Jump) != 0)
             a.JumpBuffer = Tuning.Player.JumpBufferTicks + 1;
@@ -103,35 +117,51 @@ public sealed partial class CoopWorld
 
         if (dx != 0 && a.Aiming == 0 && a.Dash == 0)
             a.Facing = dx;
-        bool canceled = miracle;
+        bool canceled = miracle || wallJumpBoosted;
         bool jumpedDuringDodge = false;
+        bool resolveCancelOnLanding = false;
         if (a.Dash > 0 && ActionTick != a.DashStarted)
         {
-            if (dodgeEdge)
+            bool canDodgeJump = jumpCancel && (a.Duck == 0 ||
+                !MovementWorld.BlocksActor(a.Y, a.X, a.Y, false, ActorHeight));
+            bool movingDodge = ActionTick - a.DashStarted < Tuning.Player.DodgeTicks;
+            bool wallJumpChord = player && dodgeEdge && canDodgeJump && wall != 0 && movingDodge &&
+                Tuning.DodgeJumpPriority && Tuning.WallJumpTapBoost && Tuning.WallJumpCancelsDash;
+            bool preferSlideJump = player && Tuning.SlideJumpPriority && a.Slide != 0 &&
+                canDodgeJump && wall == 0 && CanDashJump(a, dropping);
+            if (dodgeEdge && !preferSlideJump && !wallJumpChord)
             {
-                int multiplier = a.Slide != 0 ? Tuning.Player.SlideTapBoostPercent : Tuning.Player.TapBoostPercent;
-                a.Vx = a.Vx * multiplier / 100;
-                a.Vy = a.Vy * multiplier / 100;
-                EndDodge(ref a, true);
+                // Let terrain contact decide whether a buffered chord belongs to a slide or to an air cancel.
+                resolveCancelOnLanding = player && Tuning.SlideJumpPriority && !dropping &&
+                    a.JumpBuffer > 0 && a.Slide == 0 && a.DodgeDirY > 0 && a.DodgeDirX != 0 && a.Vy > 0;
+                if (!resolveCancelOnLanding)
+                    TapCancelDodge(id, ref a);
                 canceled = true;
             }
-            else if (jumpCancel && (a.Duck == 0 || !MovementWorld.BlocksActor(a.Y, a.X, a.Y, false, ActorHeight)))
+            else if (canDodgeJump)
             {
                 if (wall != 0)
                 {
-                    bool superWall = player && a.DodgeDirX == 0 && a.DodgeDirY < 0 &&
-                        ActionTick - a.DashStarted < Tuning.Player.DodgeTicks;
+                    bool superWall = player && a.DodgeDirX == 0 && a.DodgeDirY < 0 && movingDodge;
                     Jump(id, ref a, dx, wall, false, superWall: superWall);
+                    if (player && Tuning.WallJumpCancelsDash)
+                    {
+                        EndDodge(ref a, true);
+                        if (movingDodge && Tuning.WallJumpTapBoost)
+                            a.WallJumpCancelTicks = WallJumpCancelWindow;
+                        if (wallJumpChord)
+                            wallJumpBoosted = TryWallJumpCancel(id, ref a, dodgeEdge: true, ground: false);
+                        canceled = true;
+                    }
                     a.Slide = a.Duck = 0;
                     jumpedDuringDodge = true;
                 }
                 else
                 {
-                    if (player && !dropping && a.DodgeDirX != 0 && a.DodgeDirY == 0 &&
-                        ActionTick - a.DashStarted < Tuning.Player.DodgeTicks &&
-                        (a.LastPad == 0 || !HasJumpPad(a.LastPad - 1)))
+                    if (player && CanDashJump(a, dropping))
                     {
-                        Jump(id, ref a, dx, 0, false, super: true);
+                        Jump(id, ref a, dx, 0, false, super: true,
+                            action: ground ? MovementAction.DashJump : MovementAction.StoredJump);
                         jumpedDuringDodge = true;
                     }
                     else
@@ -145,8 +175,23 @@ public sealed partial class CoopWorld
                 }
             }
         }
+        bool dashShotCanceled = false;
         if ((dodgeEdge || a.DodgeBuffer > 0) && !canceled && a.Dash == 0 && a.Cooldown == 0)
+        {
+            int shotX = dx, shotY = dy;
             StartDodge(id, ref a, ground, ref dx, ref dy);
+            if (dashShots)
+                BufferDashShot(ref a, input, pressed, shotX, shotY);
+        }
+        else if (dashShots && a.Dash > 0 && !canceled && !jumpedDuringDodge &&
+            ActionTick - a.DashStarted >= Math.Min(DashShotStartupTicks, Tuning.Player.DodgeTicks - 1) &&
+            ActionTick - a.DashStarted < Tuning.Player.DodgeTicks && TryDashShot(id, ref a, seeking))
+        {
+            EndDodge(ref a, true);
+            dashShotCanceled = true;
+        }
+        else if (dashShots && a.Dash == 0 && a.FollowupShotTicks > 0 && a.BufferedShotTicks > 0)
+            TryDashShot(id, ref a, seeking);
         else if (player && a.Dash == 0 && (!canceled || miracle))
             UpdateShot(id, ref a, input, before, dx, dy, seeking);
 
@@ -172,14 +217,15 @@ public sealed partial class CoopWorld
             return;
         }
 
-        if (a.Dash == 0)
+        if (a.Dash == 0 && !dashShotCanceled)
         {
+            bool crouchBlocked = a.Duck != 0 && MovementWorld.BlocksActor(a.Y, a.X, a.Y, false, ActorHeight);
+            bool liftFromSlideTap = a.SlideTapJump && a.JumpBuffer > 0 && a.Coyote > 0 && !dropping && !crouchBlocked;
             if (!jumpedDuringDodge)
-                a.Duck = (ground && dy > 0 && a.Aiming == 0) ||
-                    (a.Duck != 0 && MovementWorld.BlocksActor(a.Y, a.X, a.Y, false, ActorHeight)) ? 1 : 0;
+                a.Duck = (ground && dy > 0 && a.Aiming == 0 && !liftFromSlideTap) || crouchBlocked ? 1 : 0;
             int run = player ? SpeedPerTick(Tuning.Player.RunSpeedPixelsPerSecond) : SpeedPerTick(Tuning.Enemies.Archer.MovementSpeedPixelsPerSecond);
             int target = a.Aiming != 0 || a.Duck != 0 ? 0 : dx * run;
-            if (a.WallForce == 0 && !restoredWallSpeed && !jumpedDuringDodge && a.LedgeJumpDir == 0)
+            if (a.WallForce == 0 && !restoredWallSpeed && !jumpedDuringDodge && !wallJumpBoosted && a.LedgeJumpDir == 0)
             {
                 if (a.Boost > 0 && Math.Abs(a.Vx) > run)
                     a.Vx = Approach(a.Vx, target, ground ? Tuning.Player.GroundBoostDrag : Tuning.Player.AirBoostDrag);
@@ -229,8 +275,21 @@ public sealed partial class CoopWorld
         }
 
         MoveActorBody(id, ref a, dx, dy, dropping, ground);
+        if (a.WallJumpCancelTicks > 0 && (a.Vx == 0 || a.Vy >= 0))
+            a.WallJumpCancelTicks = 0;
+        if (resolveCancelOnLanding)
+        {
+            if (a.Slide != 0 && CanDashJump(a, dropping) && Wall(a, dx) == 0 &&
+                !MovementWorld.BlocksActor(a.Y, a.X, a.Y, false, ActorHeight))
+                Jump(id, ref a, dx, 0, false, super: true);
+            else
+                TapCancelDodge(id, ref a);
+        }
         AgeJumpWindows(ref a, ground);
     }
+
+    private bool CanDashJump(Actor a, bool dropping) => !dropping && a.DodgeDirX != 0 && a.DodgeDirY == 0 &&
+        ActionTick - a.DashStarted < Tuning.Player.DodgeTicks && (a.LastPad == 0 || !HasJumpPad(a.LastPad - 1));
 
     private void RefreshLiftMomentum(ref Actor a, int width, bool ground)
     {
@@ -269,14 +328,17 @@ public sealed partial class CoopWorld
         return 0;
     }
 
-    private void Jump(int id, ref Actor a, int dx, int wall, bool wing, bool super = false, bool superWall = false)
+    private void Jump(int id, ref Actor a, int dx, int wall, bool wing, bool super = false, bool superWall = false,
+        MovementAction action = MovementAction.None)
     {
         a.LedgeGraceTicks = a.LedgeJumpDir = a.LedgeJumpSupport = 0;
         bool hyper = super && a.Duck != 0;
         int incomingX = a.Vx;
         if (super)
         {
-            EndDodge(ref a, true);
+            EndDodge(ref a, true, keepShot: Tuning.DashCancelShots);
+            if (Tuning.DashCancelShots)
+                a.FollowupShotTicks = SuperShotFollowupTicks + 1;
             a.Duck = 0;
         }
         int jumpPad = !wing && a.Coyote > 0 && wall == 0 ? a.LastPad : 0;
@@ -319,7 +381,11 @@ public sealed partial class CoopWorld
         a.WallForce = wall == 0 ? 0 : Tuning.Player.WallForceTicks;
         if (wing) a.WingUsed = 1;
         a.Coyote = a.JumpBuffer = 0;
+        a.SlideTapJump = false;
+        a.WallJumpCancelTicks = 0;
         Sounds |= WorldSound.Jump;
+        ReportMovement(id, hyper ? MovementAction.SlideHop : action != MovementAction.None ? action :
+            superWall ? MovementAction.DashWallJump : wall != 0 ? MovementAction.WallJump : MovementAction.Jump);
         ReportImpact(wall == 0 ? ImpactKind.Jump : ImpactKind.WallJump, id, a.X, a.Y, a.Vx, a.Vy, jumpPad: jumpPad);
     }
 

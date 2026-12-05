@@ -3,6 +3,7 @@ using Gum.Forms.Controls;
 using Gum.GueDeriving;
 using Microsoft.Xna.Framework;
 using Tower.App;
+using Tower.Presentation;
 using Tower.Session.Playback;
 using Tower.Simulation;
 
@@ -17,6 +18,8 @@ internal sealed partial class TowerUi
         private readonly Button displayMode, pausePractice, stepPractice, startRecording, stopRecording;
         private readonly ContainerRuntime inspectTab, timingTab, effectsTab;
         private readonly Button inspectTabButton, timingTabButton, effectsTabButton, effectsToggle;
+        private readonly TextRuntime lightingLabel;
+        private readonly Button[] lightingButtons = new Button[3];
         private enum PlaygroundTab { Inspect, Timing, Effects }
         private PlaygroundTab selectedPlaygroundTab;
         private readonly TextRuntime practiceText, playgroundPose, replayStatus;
@@ -56,6 +59,12 @@ internal sealed partial class TowerUi
             ui.SidePanelText(effectsTab, "Off keeps base\nsound cues.", sideInset, 289, Muted);
             ui.SidePanelText(effectsTab, "Hitstop\nScreen shake\nSprite effects\nAudio layers\nand pitch", inspectX, 109, Mint);
 
+            lightingLabel = ui.SidePanelText(effectsTab, "LIGHTING", inspectX, 189, Mint);
+            string[] lightLabels = ["ORIGINAL", "LIGHT ONLY", "FINAL"];
+            foreach (var view in Enum.GetValues<LightingView>())
+                lightingButtons[(int)view] = ui.Action(effectsTab, lightLabels[(int)view], inspectX, 211 + 30 * (int)view,
+                    sideContent, () => flow.SelectLighting(view), height: 25);
+
             replayStatus = ui.SidePanelText(ui.practice, "", sideInset, 379, Amber);
             replayStatus.MaxNumberOfLines = 4;
             replayStatus.IsTruncatingWithEllipsisOnLastLine = true;
@@ -69,18 +78,27 @@ internal sealed partial class TowerUi
 
         public void Refresh(CoopLobby flow, CoopWorld world, CoopWorld.Actor actor)
         {
+            if (!ReferenceEquals(lastPracticeWorld, world))
+            {
+                lastPracticeWorld = world;
+                lastPracticeEdge = 0;
+                if (flow.InspectLighting)
+                    selectedPlaygroundTab = PlaygroundTab.Effects;
+            }
             inspectTab.Visible = selectedPlaygroundTab == PlaygroundTab.Inspect;
             timingTab.Visible = selectedPlaygroundTab == PlaygroundTab.Timing;
             effectsTab.Visible = selectedPlaygroundTab == PlaygroundTab.Effects;
             ButtonTint(inspectTabButton, inspectTab.Visible ? PixelUiTheme.Primary : PixelUiTheme.Button);
             ButtonTint(timingTabButton, timingTab.Visible ? PixelUiTheme.Primary : PixelUiTheme.Button);
             ButtonTint(effectsTabButton, effectsTab.Visible ? PixelUiTheme.Primary : PixelUiTheme.Button);
-            effectsToggle.Text = flow.PlaygroundEffects ? "FX ON" : "FX OFF";
-            if (!ReferenceEquals(lastPracticeWorld, world))
+            lightingLabel.Visible = flow.InspectLighting;
+            for (int i = 0; i < lightingButtons.Length; i++)
             {
-                lastPracticeWorld = world;
-                lastPracticeEdge = 0;
+                var button = lightingButtons[i];
+                button.IsVisible = flow.InspectLighting;
+                ButtonTint(button, (int)flow.Lighting == i ? PixelUiTheme.Primary : PixelUiTheme.Button);
             }
+            effectsToggle.Text = flow.PlaygroundEffects ? "FX ON" : "FX OFF";
             if (actor.Pressed != 0)
                 lastPracticeEdge = (CoopInput)actor.Pressed;
             int age = actor.Dash != 0 ? world.ActionTick - actor.DashStarted + 1 : 0;
@@ -90,7 +108,7 @@ internal sealed partial class TowerUi
             practiceText.Text = $"Tick {world.Tick}\n{move}\nDodge {age} / {actor.Cooldown}\n" +
                 $"VX {actor.Vx}\nVY {actor.Vy}\nCoyote {actor.Coyote}\n" +
                 $"Jump {actor.JumpBuffer} / {actor.JumpHold}\nCatch {actor.CatchStop}\n" +
-                $"Wings {actor.Wings} Pad {actor.LastPad}\nMiracle {actor.MiracleTick}\n" +
+                $"Feather {actor.Wings} Pad {actor.LastPad}\nMiracle {actor.MiracleTick}\n" +
                 $"Edge {(lastPracticeEdge == 0 ? "-" : Safe(lastPracticeEdge.ToString(), 10))}";
             var drawn = flow.DrawnPlaygroundPose;
             playgroundPose.Text = $"Sim {actor.X / (float)CoopWorld.Scale:0.0} {actor.Y / (float)CoopWorld.Scale:0.0}\n" +

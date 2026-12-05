@@ -14,13 +14,13 @@ internal static partial class CoopDiagnostics
     {
         var pieces = new[]
         {
-            new ArenaPiece(ArenaPieceKind.Player1, 40, 100, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Player2, 60, 100, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Solid, 0, 100, CoopWorld.Width, 10),
-            new ArenaPiece(ArenaPieceKind.Wings, 38, 86, 24, 14),
-            new ArenaPiece(ArenaPieceKind.Wings, 100, 86, 15, 14, wave: 1),
-            new ArenaPiece(ArenaPieceKind.Flyer, 130, 44, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Flyer, 140, 44, 1, 1, wave: 1)
+            new ArenaPiece(ArenaPieceKind.Player1Spawn, 40, 100, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2Spawn, 60, 100, 1, 1),
+            new ArenaPiece(ArenaPieceKind.SolidBlock, 0, 100, CoopWorld.Width, 10),
+            new ArenaPiece(ArenaPieceKind.Feather, 38, 86, 24, 14),
+            new ArenaPiece(ArenaPieceKind.Feather, 100, 86, 15, 14, wave: 1),
+            new ArenaPiece(ArenaPieceKind.FlyingEye, 130, 44, 1, 1),
+            new ArenaPiece(ArenaPieceKind.FlyingEye, 140, 44, 1, 1, wave: 1)
         };
         var disabled = new ArenaDefinition(pieces, pvp: true);
         var enabled = new ArenaDefinition(pieces, pvp: true, wavesEnabled: true);
@@ -73,18 +73,19 @@ internal static partial class CoopDiagnostics
         const int s = CoopWorld.Scale, flyer = CoopWorld.FirstFlyer;
         var arena = new ArenaDefinition(new[]
         {
-            new ArenaPiece(ArenaPieceKind.Player1, 100, 100, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Player2, 220, 100, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Solid, 0, 100, CoopWorld.Width, 10),
-            new ArenaPiece(ArenaPieceKind.Solid, 110, 80, 10, 20)
+            new ArenaPiece(ArenaPieceKind.Player1Spawn, 100, 100, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2Spawn, 220, 100, 1, 1),
+            new ArenaPiece(ArenaPieceKind.SolidBlock, 0, 100, CoopWorld.Width, 10),
+            new ArenaPiece(ArenaPieceKind.SolidBlock, 110, 80, 10, 20)
         });
         foreach (bool solo in new[] { true, false })
         {
             CoopWorld Create() => new(GameplayConfiguration.Current, solo, arena);
             var world = Create();
+            world.FixtureActors[0].Shield = 1;
             world.FixtureActors[flyer] = new CoopWorld.Actor
             {
-                Kind = ArenaPieceKind.Flyer,
+                Kind = ArenaPieceKind.FlyingEye,
                 X = 70 * s,
                 Y = 95 * s,
                 Health = 1,
@@ -95,19 +96,19 @@ internal static partial class CoopDiagnostics
             {
                 world.Step(0, 0);
                 if (world.FixtureBullets.Any(b => b.Expires != 0))
-                    throw new InvalidOperationException("A Flyer fired before the fourth shooting frame.");
+                    throw new InvalidOperationException("A Flying Eye fired before the fourth shooting frame.");
             }
             var saved = world.InitialSnapshot();
             world.Step(0, 0);
             var shot = world.FixtureBullets.Single(b => b.Expires != 0);
             if (EnemyAnimation.FlyerShotFrame(world, world.Actors[flyer]) != 3 || shot.X / s != 73 || shot.Y / s != 90 ||
                 shot.Vx <= 0 || world.FixtureArrows.Any(a => a.Mode != 0))
-                throw new InvalidOperationException("The fourth shooting frame did not release a bullet from the Flyer's eye.");
+                throw new InvalidOperationException("The fourth shooting frame did not release a bullet from the Flying Eye's eye.");
             var replayed = Create();
             replayed.Load(saved);
             replayed.Step(0, 0);
             if (!world.InitialSnapshot().AsSpan().SequenceEqual(replayed.InitialSnapshot()))
-                throw new InvalidOperationException("Rolling back a Flyer shot changed the bullet state.");
+                throw new InvalidOperationException("Rolling back a Flying Eye shot changed the bullet state.");
             for (int i = 0; i < 12; i++)
                 world.Step(0, 0);
             if (world.FixtureBullets.Any(b => b.Expires != 0) || world.Actors[0].Shield != 0 || world.Actors[0].Respawn != 0)
@@ -124,7 +125,7 @@ internal static partial class CoopDiagnostics
             int ammo = dash.Actors[0].Ammo;
             var incoming = dash.InitialSnapshot();
             dash.Step(CoopInput.Dodge | CoopInput.Right, 0);
-            if (dash.Bullets[0].Expires != 0 || dash.Actors[0].Shield != 1 || dash.Actors[0].Ammo != ammo ||
+            if (dash.Bullets[0].Expires != 0 || dash.Actors[0].Shield != 0 || dash.Actors[0].Ammo != ammo ||
                 dash.Stats.Hits != 0 || dash.Stats.Catches != 0 || dash.Stats.Pickups != 0)
                 throw new InvalidOperationException("Dashing did not destroy the bullet cleanly.");
             var destroyed = dash.InitialSnapshot();
@@ -167,7 +168,7 @@ internal static partial class CoopDiagnostics
         }
         CheckFlyerSightAndTuning(arena);
         CheckFlyerShotVariation();
-        Console.WriteLine("Flyer fourth-frame release, variable intervals, shield and terrain impacts, dash destruction, and rollback passed.");
+        Console.WriteLine("Flying Eye fourth-frame release, variable intervals, shield and terrain impacts, dash destruction, and rollback passed.");
     }
 
     private static void CheckBulletFeedback(FeedbackFrame wall, CoopWorld world)
@@ -186,13 +187,13 @@ internal static partial class CoopDiagnostics
             throw new InvalidOperationException("A dash did not report exactly one bullet impact.");
         view.ApplyMotion(dash.Impacts);
         timeline.Record(dash);
-        timeline.PlayThrough(0, Present);
+        timeline.Present(world.Tick, 0, 0, Present);
         if (PinkPixels() != 0)
             throw new InvalidOperationException("A predicted bullet burst played before confirmation.");
         world.Load(saved);
         world.Step(0, 0);
         timeline.Record(FeedbackFrame.Capture(world));
-        timeline.PlayThrough(dash.Tick, Present);
+        timeline.Present(world.Tick, dash.Tick, 0, Present);
         if (PinkPixels() != 0)
             throw new InvalidOperationException("A rolled-back bullet burst was still presented.");
 
@@ -201,14 +202,14 @@ internal static partial class CoopDiagnostics
         world.Load(saved);
         world.Step(CoopInput.Dodge | CoopInput.Right, 0);
         timeline.Record(FeedbackFrame.Capture(world));
-        timeline.PlayThrough(dash.Tick, Present);
+        timeline.Present(world.Tick, dash.Tick, 0, Present);
         timeline.Record(dash);
-        timeline.PlayThrough(dash.Tick, Present);
+        timeline.Present(world.Tick, dash.Tick, 0, Present);
         if (PinkPixels() != 5)
             throw new InvalidOperationException("A regenerated dash impact did not present exactly one pink burst.");
 
         timeline.Record(wall with { Tick = dash.Tick + 1 });
-        timeline.PlayThrough(dash.Tick + 1, Present);
+        timeline.Present(dash.Tick + 1, dash.Tick + 1, 0, Present);
         if (PinkPixels() != 10)
             throw new InvalidOperationException("A later bullet impact did not add its own burst.");
     }
@@ -220,7 +221,7 @@ internal static partial class CoopDiagnostics
         {
             Enemies = new EnemyTuning
             {
-                Flyer = new FlyerTuning
+                FlyingEye = new FlyingEyeTuning
                 {
                     MovementSpeedPixelsPerSecond = 0,
                     ShotIntervalTicks = interval,
@@ -231,16 +232,16 @@ internal static partial class CoopDiagnostics
         };
         var arena = new ArenaDefinition(new[]
         {
-            new ArenaPiece(ArenaPieceKind.Player1, 160, 180, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Player2, 250, 180, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Solid, 0, 180, CoopWorld.Width, 10)
+            new ArenaPiece(ArenaPieceKind.Player1Spawn, 160, 180, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2Spawn, 250, 180, 1, 1),
+            new ArenaPiece(ArenaPieceKind.SolidBlock, 0, 180, CoopWorld.Width, 10)
         });
         var world = new CoopWorld(tuning, arena: arena);
         const int first = CoopWorld.FirstFlyer;
         for (int i = 0; i < 2; i++)
             world.FixtureActors[first + i] = new CoopWorld.Actor
             {
-                Kind = ArenaPieceKind.Flyer,
+                Kind = ArenaPieceKind.FlyingEye,
                 Facing = 1,
                 Health = 1,
                 X = (110 + 14 * i) * s,
@@ -258,17 +259,17 @@ internal static partial class CoopDiagnostics
         int left = world.Actors[first].FlyerAttackTick, right = world.Actors[first + 1].FlyerAttackTick;
         if (left == right || new[] { left, right }.Any(tick => Math.Abs(tick - 1 - interval) > variation) ||
             !world.InitialSnapshot().AsSpan().SequenceEqual(restored.InitialSnapshot()))
-            throw new InvalidOperationException("Flyer intervals did not vary by spawn identity or survive restore.");
+            throw new InvalidOperationException("Flying Eye intervals did not vary by spawn identity or survive restore.");
         int before = world.Stats.EnemyShots;
         int release = Math.Min(left, right) + 3 * frameTicks;
         while (world.Tick < release - 1)
             world.Step(0, 0);
         if (world.Stats.EnemyShots != before)
-            throw new InvalidOperationException("A varied Flyer interval fired before its fourth frame.");
+            throw new InvalidOperationException("A varied Flying Eye interval fired before its fourth frame.");
         world.Step(0, 0);
         int shooter = left < right ? first : first + 1;
         if (world.Stats.EnemyShots != before + 1 || EnemyAnimation.FlyerShotFrame(world, world.Actors[shooter]) != 3)
-            throw new InvalidOperationException("A varied Flyer interval did not fire on its fourth frame.");
+            throw new InvalidOperationException("A varied Flying Eye interval did not fire on its fourth frame.");
     }
 
     private static void CheckFlyerSightAndTuning(ArenaDefinition arena)
@@ -280,7 +281,7 @@ internal static partial class CoopDiagnostics
             {
                 Enemies = new EnemyTuning
                 {
-                    Flyer = new FlyerTuning
+                    FlyingEye = new FlyingEyeTuning
                     {
                         BulletSpeedPixelsPerSecond = 90,
                         MovementSpeedPixelsPerSecond = 0,
@@ -296,7 +297,7 @@ internal static partial class CoopDiagnostics
             world.FixtureActors[0].X = targetX * s;
             world.FixtureActors[flyer] = new CoopWorld.Actor
             {
-                Kind = ArenaPieceKind.Flyer,
+                Kind = ArenaPieceKind.FlyingEye,
                 Facing = 1,
                 Health = 1,
                 X = 70 * s,
@@ -312,7 +313,7 @@ internal static partial class CoopDiagnostics
             {
                 scenario.Step(0, 0);
                 if (EnemyAnimation.FlyerShotFrame(scenario, scenario.Actors[flyer]) != -1 || scenario.Stats.EnemyShots != 0)
-                    throw new InvalidOperationException("A Flyer wound up for a blocked or out-of-range target.");
+                    throw new InvalidOperationException("A Flying Eye wound up for a blocked or out-of-range target.");
             }
         }
 
@@ -322,9 +323,10 @@ internal static partial class CoopDiagnostics
         while (blockedAtRelease.Tick < 7)
             blockedAtRelease.Step(0, 0);
         if (blockedAtRelease.Stats.EnemyShots != 0)
-            throw new InvalidOperationException("A Flyer fired after its target moved behind a wall.");
+            throw new InvalidOperationException("A Flying Eye fired after its target moved behind a wall.");
 
         var clear = Create(100, 80);
+        clear.FixtureActors[0].ProtectedUntil = 32;
         while (clear.Tick < 6) clear.Step(0, 0);
         if (clear.Stats.EnemyShots != 0)
             throw new InvalidOperationException("Custom shooting frames did not control the windup.");
@@ -333,33 +335,33 @@ internal static partial class CoopDiagnostics
             throw new InvalidOperationException("Custom frame or bullet speed was ignored.");
         while (clear.Tick < 30) clear.Step(0, 0);
         if (clear.Stats.EnemyShots != 1)
-            throw new InvalidOperationException("The Flyer fired again before its configured interval.");
+            throw new InvalidOperationException("The Flying Eye fired again before its configured interval.");
         clear.Step(0, 0);
         if (clear.Stats.EnemyShots != 2)
-            throw new InvalidOperationException("The Flyer did not fire again at its configured interval.");
+            throw new InvalidOperationException("The Flying Eye did not fire again at its configured interval.");
     }
 
     private static ArenaDefinition WaveFixture() => new(new[]
     {
-        new ArenaPiece(ArenaPieceKind.Player1, 40, 100, 1, 1, flipped: true),
-        new ArenaPiece(ArenaPieceKind.Player2, 240, 100, 1, 1, flipped: true),
-        new ArenaPiece(ArenaPieceKind.Solid, 0, 100, CoopWorld.Width, 10),
-        new ArenaPiece(ArenaPieceKind.Flyer, 68, 99, 1, 1, flipped: true),
-        new ArenaPiece(ArenaPieceKind.Flyer, 75, 98, 1, 1, wave: 1, flipped: true),
-        new ArenaPiece(ArenaPieceKind.Wings, 120, 86, 15, 14),
-        new ArenaPiece(ArenaPieceKind.Wings, 130, 86, 15, 14, wave: 1),
+        new ArenaPiece(ArenaPieceKind.Player1Spawn, 40, 100, 1, 1, flipped: true),
+        new ArenaPiece(ArenaPieceKind.Player2Spawn, 240, 100, 1, 1, flipped: true),
+        new ArenaPiece(ArenaPieceKind.SolidBlock, 0, 100, CoopWorld.Width, 10),
+        new ArenaPiece(ArenaPieceKind.FlyingEye, 68, 99, 1, 1, flipped: true),
+        new ArenaPiece(ArenaPieceKind.FlyingEye, 75, 98, 1, 1, wave: 1, flipped: true),
+        new ArenaPiece(ArenaPieceKind.Feather, 120, 86, 15, 14),
+        new ArenaPiece(ArenaPieceKind.Feather, 130, 86, 15, 14, wave: 1),
         new ArenaPiece(ArenaPieceKind.JumpPad, 190, 97, 20, 3),
         new ArenaPiece(ArenaPieceKind.JumpPad, 210, 97, 20, 3, wave: 1),
-        new ArenaPiece(ArenaPieceKind.MovingX, 270, 200, 10, 10, 20, flipped: true),
-        new ArenaPiece(ArenaPieceKind.MovingY, 290, 160, 10, 10, 20, flipped: true)
+        new ArenaPiece(ArenaPieceKind.HorizontalPlatform, 270, 200, 10, 10, 20, flipped: true),
+        new ArenaPiece(ArenaPieceKind.VerticalPlatform, 290, 160, 10, 10, 20, flipped: true)
     });
 
     private static void CheckSpawnFacing()
     {
         var pieces = WaveFixture().Pieces.ToArray().Concat(new[]
         {
-            new ArenaPiece(ArenaPieceKind.Player3, 200, 180, 1, 1, flipped: true),
-            new ArenaPiece(ArenaPieceKind.Player4, 100, 180, 1, 1, flipped: true),
+            new ArenaPiece(ArenaPieceKind.Player3Spawn, 200, 180, 1, 1, flipped: true),
+            new ArenaPiece(ArenaPieceKind.Player4Spawn, 100, 180, 1, 1, flipped: true),
             new ArenaPiece(ArenaPieceKind.Archer, 110, 85, 1, 1, flipped: true),
             new ArenaPiece(ArenaPieceKind.BellEye, 150, 80, 1, 1, flipped: true)
         });
@@ -405,7 +407,7 @@ internal static partial class CoopDiagnostics
         pieces.Add(new ArenaPiece(ArenaPieceKind.BellEye, 160, 80, 1, 1, wave: 1));
         var arena = LevelFiles.Decode(LevelFiles.Encode(new ArenaDefinition(pieces)));
         var world = new CoopWorld(tuning, arena: arena, playerCount: 4);
-        if (world.WaveEnemiesRemaining != CoopWorld.EnemyCapacity || world.HasSpawnSlot(CoopInput.SpawnFlyer) ||
+        if (world.WaveEnemiesRemaining != CoopWorld.EnemyCapacity || world.HasSpawnSlot(CoopInput.SpawnFlyingEye) ||
             world.FixtureActors.Take(4).Any(a => a.Respawn != 0 || a.Ammo != tuning.Player.StartingArrows) ||
             world.FixtureActors.Skip(4).Any(a => a.Kind != ArenaPieceKind.Archer))
             throw new InvalidOperationException("Wave did not fill the shared enemy pool with four active players.");
@@ -492,11 +494,11 @@ internal static partial class CoopDiagnostics
         var tuning = GameplayConfiguration.Current;
         var source = new ArenaDefinition(new ArenaPiece[]
         {
-            new(ArenaPieceKind.Player1, 40, 70, 1, 1),
-            new(ArenaPieceKind.Player2, 280, 70, 1, 1),
-            new(ArenaPieceKind.MovingY, 96, 85, 30, 10, 50),
-            new(ArenaPieceKind.Falling, 20, 70, 40, 10),
-            new(ArenaPieceKind.MovingY, 240, 75, 30, 10, 20)
+            new(ArenaPieceKind.Player1Spawn, 40, 70, 1, 1),
+            new(ArenaPieceKind.Player2Spawn, 280, 70, 1, 1),
+            new(ArenaPieceKind.VerticalPlatform, 96, 85, 30, 10, 50),
+            new(ArenaPieceKind.FallingPlatform, 20, 70, 40, 10),
+            new(ArenaPieceKind.VerticalPlatform, 240, 75, 30, 10, 20)
         });
         var loaded = LevelFiles.Decode(LevelFiles.Encode(source));
         var world = new CoopWorld(tuning, arena: loaded);
@@ -519,9 +521,9 @@ internal static partial class CoopDiagnostics
         var enemyLevel = new ArenaDefinition(source.Pieces.ToArray().Concat(new[]
         {
             new ArenaPiece(ArenaPieceKind.Archer, 55, 155, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Flyer, 65, 42, 1, 1),
+            new ArenaPiece(ArenaPieceKind.FlyingEye, 65, 42, 1, 1),
             new ArenaPiece(ArenaPieceKind.BellEye, 164, 50, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Flyer, 240, 42, 1, 1)
+            new ArenaPiece(ArenaPieceKind.FlyingEye, 240, 42, 1, 1)
         }));
         var savedEnemies = LevelFiles.Decode(LevelFiles.Encode(enemyLevel));
         foreach (bool solo in new[] { true, false })
@@ -559,14 +561,14 @@ internal static partial class CoopDiagnostics
         {
             var pieces = new List<ArenaPiece>
             {
-                new(ArenaPieceKind.Player1, playerX, floorY, 1, 1),
-                new(ArenaPieceKind.Player2, secondX, floorY, 1, 1),
-                new(ArenaPieceKind.Solid, 0, floorY, CoopWorld.Width, 10),
+                new(ArenaPieceKind.Player1Spawn, playerX, floorY, 1, 1),
+                new(ArenaPieceKind.Player2Spawn, secondX, floorY, 1, 1),
+                new(ArenaPieceKind.SolidBlock, 0, floorY, CoopWorld.Width, 10),
             };
             if (blocked)
-                pieces.Add(new ArenaPiece(ArenaPieceKind.MoonGlass, 100, 108, 120, 10));
+                pieces.Add(new ArenaPiece(ArenaPieceKind.Glass, 100, 108, 120, 10));
             if (walled)
-                pieces.Add(new ArenaPiece(ArenaPieceKind.Solid, bellX + 18, bellY - 50, 10, 60));
+                pieces.Add(new ArenaPiece(ArenaPieceKind.SolidBlock, bellX + 18, bellY - 50, 10, 60));
             var world = new CoopWorld(tuning, solo, new ArenaDefinition(pieces));
             world.FixtureActors[0].ProtectedUntil = world.FixtureActors[1].ProtectedUntil = int.MaxValue;
             world.FixtureActors[id] = new CoopWorld.Actor
@@ -638,6 +640,8 @@ internal static partial class CoopDiagnostics
 
             for (int hit = 1; hit <= bell.Health; hit++)
             {
+                while (world.BellEyeRecovery(enemy).Phase != CoopWorld.BellEyeRecoveryPhase.Exposed)
+                    world.Step(0, 0, seeking: false);
                 // Keep the eye fixed for a contact test, including an entry across the vertical seam.
                 enemy.Y = enemy.PatrolY = hit == 1 ? 0 : bellY * s;
                 enemy.X = enemy.PatrolX = bellX * s;
@@ -655,7 +659,9 @@ internal static partial class CoopDiagnostics
                     (defeated ? arrow.Vy != -4 * s : arrow.Vy <= 0) ||
                     (world.Sounds & WorldSound.BellEyeWeakHit) == 0 || arrow.ImpactHoldUntil != world.ActionTick + 3 ||
                     (world.Sounds & WorldSound.Shield) != 0 ||
-                    (defeated ? EnemyAnimation.BellEyeDeathFrame(world, enemy) != 0 : EnemyAnimation.BellEyeHurtFrame(world, enemy) != 0) ||
+                    (defeated ? EnemyAnimation.BellEyeDeathFrame(world, enemy) != 0 :
+                        world.BellEyeRecovery(enemy) != (CoopWorld.BellEyeRecoveryPhase.Closing, 0) ||
+                        !EnemyAnimation.BellEyePose(world, id, enemy).Flash) ||
                     !world.InitialSnapshot().AsSpan().SequenceEqual(restored.InitialSnapshot()))
                     throw new InvalidOperationException($"BellEye underside hit {hit} diverged or resolved incorrectly.");
             }
@@ -675,6 +681,62 @@ internal static partial class CoopDiagnostics
             }
         }
 
+        if (bell.Health >= 2)
+        {
+            var world = Create(true, 320);
+            world.Step(0, 0, seeking: false);
+            ref var enemy = ref world.FixtureActors[id];
+            enemy.FlyerAttackTick = world.ActionTick;
+            enemy.FlyerTarget = 1;
+            StrikeUnderside(world);
+            world.Step(0, 0, seeking: false);
+            int hitTick = world.ActionTick;
+            if (enemy.FlyerTarget != 0 || enemy.Health != bell.Health - 1)
+                throw new InvalidOperationException("BellEye did not interrupt its volley and start closing on hit.");
+
+            int openingStart = bell.EyeClosingTicks + bell.EyeClosedTicks;
+            int exposedAt = openingStart + bell.EyeOpeningTicks;
+            var restored = Create(true, 320);
+            restored.Load(world.InitialSnapshot());
+            for (int age = 1; age <= exposedAt; age++)
+            {
+                var expected = age < bell.EyeClosingTicks ? CoopWorld.BellEyeRecoveryPhase.Closing :
+                    age < openingStart ? CoopWorld.BellEyeRecoveryPhase.Armored :
+                    age < exposedAt ? CoopWorld.BellEyeRecoveryPhase.Opening : CoopWorld.BellEyeRecoveryPhase.Exposed;
+
+                if (age == 1 || age == bell.EyeClosingTicks || age == exposedAt - 1 || age == exposedAt)
+                {
+                    var shot = Create(true, 320);
+                    shot.Load(world.InitialSnapshot());
+                    StrikeUnderside(shot);
+                    shot.Step(0, 0, seeking: false);
+                    var target = shot.Actors[id];
+                    bool weak = expected is CoopWorld.BellEyeRecoveryPhase.Closing or CoopWorld.BellEyeRecoveryPhase.Exposed;
+                    if (target.Health != enemy.Health - (weak ? 1 : 0) ||
+                        (!weak && shot.Arrows[0].Ricochet != 4) ||
+                        (expected == CoopWorld.BellEyeRecoveryPhase.Closing &&
+                            target.BellEyeRecoveryStart != enemy.BellEyeRecoveryStart))
+                        throw new InvalidOperationException($"BellEye underside resolved incorrectly at recovery tick {age}.");
+                }
+
+                world.Step(0, 0, seeking: false);
+                restored.Step(0, 0, seeking: false);
+                if (world.ActionTick != hitTick + age || world.BellEyeRecovery(enemy).Phase != expected ||
+                    !world.InitialSnapshot().AsSpan().SequenceEqual(restored.InitialSnapshot()))
+                    throw new InvalidOperationException($"BellEye eye phase diverged at recovery tick {age}.");
+            }
+
+            static void StrikeUnderside(CoopWorld world)
+            {
+                ref var enemy = ref world.FixtureActors[id];
+                enemy.Vx = enemy.Vy = 0;
+                enemy.StaggerUntil = world.ActionTick + 2;
+                world.FixtureArrows[0] = new CoopWorld.Arrow
+                    { Mode = 1, Owner = 0, Cleared = 1, X = enemy.X, Y = enemy.Y + s, Vy = -4 * s };
+            }
+            Console.WriteLine("BellEye shutter boundaries, underside ricochets, volley interruption, and rollback passed.");
+        }
+
         foreach (var (entry, vx, side, weak) in new[]
         {
             (0, 0, false, true), (0, 4, false, true), (0, -4, false, true),
@@ -692,7 +754,7 @@ internal static partial class CoopDiagnostics
                 Mode = 1,
                 Cleared = 1,
                 X = x * s,
-                Y = (bellY + (side ? -8 : 1)) * s,
+                Y = (bellY + (side ? -8 : 2)) * s,
                 Vx = vx * s,
                 Vy = -4 * s
             };
@@ -753,8 +815,8 @@ internal static partial class CoopDiagnostics
         replayed.Load(checkpoint);
         for (int i = 0; i < 12; i++)
             replayed.Step(CoopInput.Right | CoopInput.Dodge, 0, seeking: false);
-        if (replayed.Stats.EnemyShots != 5 || !replayed.FixtureBullets.Any(b => b.Expires != 0 && b.Vx == 0))
-            throw new InvalidOperationException("BellEye changed its committed cone after predicted player movement.");
+        if (replayed.Stats.EnemyShots != 5 || replayed.FixtureBullets[0].Vx <= 0)
+            throw new InvalidOperationException("BellEye did not reaim after predicted player movement.");
         replayed.Load(checkpoint);
         while (clear.ActionTick < nextAttack)
         {
@@ -776,17 +838,51 @@ internal static partial class CoopDiagnostics
         if (clear.Actors[id].FlyerAttackTick != nextAttack || EnemyAnimation.BellEyeShootFrame(clear, clear.Actors[id]) != 0)
             throw new InvalidOperationException("BellEye did not reacquire after cooldown.");
 
-        var lostTarget = Create(false, bellX, secondX: 210);
+        var lostTarget = Create(false, bellX, secondX: 195);
         lostTarget.Step(0, 0, seeking: false);
-        lostTarget.FixtureActors[0].X = 320 * s;
         for (int age = 1; age <= CoopWorld.BellEyeLastPulse; age++)
         {
+            if (age == 20)
+                lostTarget.FixtureActors[0].X = 210 * s;
+            if (age == 21)
+                lostTarget.FixtureActors[0].X = 310 * s;
+            if (age == 49)
+                lostTarget.FixtureActors[0].X = 110 * s;
+            if (age == 50)
+                lostTarget.FixtureActors[0].X = 0;
+            if (age == 66)
+                lostTarget.FixtureActors[0].SpawnUntil = int.MaxValue;
             lostTarget.Step(0, 0, seeking: false);
             int pulses = age < 36 ? 0 : age < 51 ? 1 : age < 66 ? 2 : 3;
-            if (lostTarget.Stats.EnemyShots != pulses * 5 || lostTarget.Actors[id].FlyerTarget != 1 ||
-                lostTarget.FixtureBullets.Count(b => b.Born == lostTarget.ActionTick && b.Vx == 0) !=
-                    (age is 36 or 51 or 66 ? 1 : 0))
-                throw new InvalidOperationException("BellEye dropped or redirected a committed volley after losing its target.");
+            if (lostTarget.Stats.EnemyShots != pulses * 5 || lostTarget.Actors[id].FlyerTarget != 1)
+                throw new InvalidOperationException("BellEye dropped a committed volley or switched targets.");
+            if (age is 36 or 51 or 66)
+            {
+                var center = lostTarget.FixtureBullets.First(b => b.Born == lostTarget.ActionTick);
+                if (Math.Sign(center.Vx) != (age == 36 ? 1 : -1))
+                    throw new InvalidOperationException("BellEye did not fire toward its target's last in-range position.");
+            }
+        }
+
+        // Falling past half the arena height makes the shortest route flip upward.
+        var fallingTarget = Create(true, bellX);
+        fallingTarget.Step(0, 0, seeking: false);
+        int fallingWindup = fallingTarget.ActionTick;
+        for (int age = 1; age <= CoopWorld.BellEyeLastPulse; age++)
+        {
+            if (age >= 20)
+            {
+                ref var player = ref fallingTarget.FixtureActors[0];
+                player.Y = (200 + (age - 20) * 2) % CoopWorld.Height * s;
+                player.Vy = 0;
+            }
+            fallingTarget.Step(0, 0, seeking: false);
+            if (age is 36 or 51 or 66)
+            {
+                var rays = fallingTarget.FixtureBullets.Where(b => b.Born == fallingWindup + age).ToArray();
+                if (rays.Length != 5 || rays.Any(b => b.Vy <= 0))
+                    throw new InvalidOperationException("BellEye flipped its volley when the target fell past the wrap midpoint.");
+            }
         }
         Console.WriteLine("BellEye armor and shove, wrapped weak point, death, noise patrol, visibility, cone pulses, cooldown, and corrected rollback passed.");
     }

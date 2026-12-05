@@ -18,6 +18,17 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
 
     private readonly (CoopWorld.Actor Pose, Vector2 Travel, int Start, int Duration)[] enemyDefeats =
         new (CoopWorld.Actor, Vector2, int, int)[CoopWorld.ActorCount];
+    internal readonly record struct ArcherRelease(int Tick, int Generation, int X, int Y);
+    private readonly ArcherRelease[] releases = new ArcherRelease[CoopWorld.ActorCount];
+    public ArcherRelease LastArcherRelease(int id) => releases[id];
+
+    public void TrackArcherReleases(FeedbackFrame frame)
+    {
+        foreach (var hit in frame.Impacts)
+            if (hit.Kind == ImpactKind.ArcherRelease)
+                releases[hit.Target] = new(frame.Tick, hit.TargetPose.Generation, hit.Vx, hit.Vy);
+    }
+
     private readonly ActorEffect[] actors = new ActorEffect[CoopWorld.ActorCount];
     private readonly (CoopWorld.Arrow Pose, int Until)[] heldArrows = new (CoopWorld.Arrow, int)[CoopWorld.ArrowCapacity];
     private readonly List<Particle> particles = new();
@@ -68,14 +79,19 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
     public void Apply(FeedbackFrame frame, CoopWorld live = null)
     {
         KillChain = CatchChain = 0;
-        if (live == null)
-            ApplyMotion(frame.Impacts);
+        ApplyMotion(frame.Impacts, landings: live == null);
         foreach (var impact in frame.Impacts)
         {
             var direction = new Vector2(impact.Vx, impact.Vy);
             direction = direction == Vector2.Zero ? Vector2.UnitY : Vector2.Normalize(direction);
             switch (impact.Kind)
             {
+                case ImpactKind.DodgeStart when impact.Target < CoopWorld.PlayerCapacity:
+                    Burst(impact, -direction, ArenaView.ActorColor(impact.Target), 3, dust: true);
+                    break;
+                case ImpactKind.BowRelease:
+                    Burst(impact, direction, ArenaView.ActorColor(impact.Target), 2);
+                    break;
                 case ImpactKind.CrusherImpact:
                     CrusherDust(impact);
                     StartShake(Vector2.UnitY, tuning.CrusherShakePixels, tuning.CrusherShakeFrames);
@@ -132,11 +148,11 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
         }
     }
 
-    public void ApplyMotion(IReadOnlyList<WorldImpact> impacts)
+    public void ApplyMotion(IReadOnlyList<WorldImpact> impacts, bool jumps = true, bool landings = true)
     {
         foreach (var impact in impacts)
         {
-            if (impact.Kind is ImpactKind.Jump or ImpactKind.WallJump)
+            if (jumps && impact.Kind is (ImpactKind.Jump or ImpactKind.WallJump))
             {
                 Stretch(impact.Target, new Vector2(tuning.JumpScaleX, tuning.JumpScaleY), tuning.StretchFrames);
                 if (impact.JumpPad != 0)
@@ -146,7 +162,7 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
                 Burst(impact, direction, ArenaView.ActorColor(impact.Target, impact.TargetPose.Kind),
                     wallJump ? tuning.WallJumpDustCount : tuning.JumpDustCount, dust: true);
             }
-            else if (impact.Kind == ImpactKind.Land)
+            else if (landings && impact.Kind == ImpactKind.Land)
             {
                 Stretch(impact.Target, new Vector2(tuning.LandScaleX, tuning.LandScaleY), tuning.StretchFrames);
                 Burst(impact, -Vector2.UnitY, new Color(132, 126, 135), tuning.DustCount, dust: true);
@@ -276,11 +292,11 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
         int id = impact.Target;
         var (duration, distance) = impact.TargetPose.Kind switch
         {
-            ArenaPieceKind.Archer => (gameplay.Enemies.Archer.DefeatTicks, gameplay.Enemies.Archer.DefeatTravelPixels),
-            _ => (gameplay.Enemies.Flyer.DefeatTicks, gameplay.Enemies.Flyer.DefeatTravelPixels)
+            ArenaPieceKind.Archer or ArenaPieceKind.ArmorArcher => (gameplay.Enemies.Archer.DefeatTicks, gameplay.Enemies.Archer.DefeatTravelPixels),
+            _ => (gameplay.Enemies.FlyingEye.DefeatTicks, gameplay.Enemies.FlyingEye.DefeatTravelPixels)
         };
         var travel = direction * distance;
-        if (impact.TargetPose.Kind == ArenaPieceKind.Archer)
+        if (ArenaDefinition.IsArcher(impact.TargetPose.Kind))
             travel.Y = 0;
         enemyDefeats[id] = (impact.TargetPose, travel, tick, duration);
         actors[id].FlashUntil = tick + tuning.FlashFrames;
@@ -296,7 +312,7 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
         float progress = age / (float)effect.Duration;
         var offset = effect.Travel * (1 - (1 - progress) * (1 - progress));
         if (CoopWorld.IsFlyer(pose.Kind))
-            offset.Y += gameplay.Enemies.Flyer.DefeatFallPixels * progress * progress;
+            offset.Y += gameplay.Enemies.FlyingEye.DefeatFallPixels * progress * progress;
         pose.X += (int)(offset.X * CoopWorld.Scale);
         pose.Y += (int)(offset.Y * CoopWorld.Scale);
         pose.Aiming = pose.Dash = pose.Shield = pose.Health = pose.Ammo = 0;
@@ -324,6 +340,7 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
     {
         Array.Clear(actors);
         Array.Clear(enemyDefeats);
+        Array.Clear(releases);
         Array.Clear(heldArrows);
         particles.Clear();
         jumpPads.Clear();

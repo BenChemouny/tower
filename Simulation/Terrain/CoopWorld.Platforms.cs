@@ -16,7 +16,7 @@ public sealed partial class CoopWorld
         for (int i = 0; i < Arena.Dynamic.Length; i++)
         {
             ref Tile tile = ref tiles[i];
-            if (Arena.Dynamic[i].Kind == ArenaPieceKind.Falling && tile.Mode == 0 &&
+            if (Arena.Dynamic[i].Kind == ArenaPieceKind.FallingPlatform && tile.Mode == 0 &&
                 actor.Y <= tile.Y && nextY > tile.Y &&
                 OverlapsTileWidth(actor.X, tile.X, BodyWidth(id) * Scale / 2, TileWidth(i) * Scale))
             {
@@ -38,7 +38,7 @@ public sealed partial class CoopWorld
         {
             var definition = Arena.Dynamic[i];
             if (ArenaDefinition.IsMoving(definition.Kind))
-                MovePlatform(i, MovingPlatformDestination(definition), definition.Kind == ArenaPieceKind.MovingX);
+                MovePlatform(i, MovingPlatformDestination(definition), definition.Kind == ArenaPieceKind.HorizontalPlatform);
         }
 
         for (int i = 0; i < Arena.Dynamic.Length; i++)
@@ -50,7 +50,7 @@ public sealed partial class CoopWorld
                 StepCrusher(i, definition);
                 continue;
             }
-            if (definition.Kind != ArenaPieceKind.Falling)
+            if (definition.Kind != ArenaPieceKind.FallingPlatform)
                 continue;
             if (tile.Mode == 1 && --tile.Timer == 0)
             {
@@ -89,7 +89,7 @@ public sealed partial class CoopWorld
             if (definition.Kind == ArenaPieceKind.Crusher)
                 return (0, tile.Crusher == CrusherPhase.Returning ? -CrusherReturnTravel(i, definition) : 0);
             int destination = MovingPlatformDestination(definition);
-            return definition.Kind == ArenaPieceKind.MovingX
+            return definition.Kind == ArenaPieceKind.HorizontalPlatform
                 ? (destination - tile.X, 0)
                 : (0, destination - tile.Y);
         }
@@ -116,7 +116,7 @@ public sealed partial class CoopWorld
         int offset = PingPong(ActionTick, definition.Travel);
         if (definition.Flipped)
             offset = definition.Travel - offset;
-        int origin = definition.Kind == ArenaPieceKind.MovingX ? definition.Bounds.X : definition.Bounds.Y;
+        int origin = definition.Kind == ArenaPieceKind.HorizontalPlatform ? definition.Bounds.X : definition.Bounds.Y;
         return (origin + offset) * Scale;
     }
 
@@ -148,7 +148,7 @@ public sealed partial class CoopWorld
 
         foreach (var surface in Arena.Solids)
             CheckSurface(surface.X * Scale, surface.Y * Scale, surface.Width * Scale, surface.Height * Scale);
-        foreach (var surface in Arena.MoonGlass)
+        foreach (var surface in Arena.Glass)
             CheckSurface(surface.X * Scale, surface.Y * Scale, surface.Width * Scale, surface.Height * Scale);
         if (down)
             foreach (var surface in Arena.OneWays)

@@ -29,8 +29,23 @@ public sealed partial class CoopWorld
             var archer = Tuning.Enemies.Archer;
             if (ActionTick % archer.ReactionTicks == 0 && ArcherShouldDodge(id))
                 walker |= CoopInput.Dodge;
+            int untilShot = ArcherTicksUntilShot(id);
+            bool brace = actors[id].Kind == ArenaPieceKind.ArmorArcher && actors[id].Ammo > 0 &&
+                untilShot <= ArcherDrawTicks && ArcherAim(id) != (0, 0);
+            bool recovering = actors[id].Kind == ArenaPieceKind.ArmorArcher && ActionTick < actors[id].StaggerUntil;
+            if (brace || recovering)
+            {
+                walker &= CoopInput.Dodge;
+                jump = false;
+            }
             MoveActor(id, walker | (jump ? CoopInput.Jump : 0), seeking);
-            if ((ActionTick + (id - PlayerCapacity) * 11) % archer.ShotIntervalTicks == Math.Min(60, archer.ShotIntervalTicks - 1))
+            if (brace)
+            {
+                int facing = ArcherAim(id).X;
+                if (facing != 0)
+                    actors[id].Facing = facing;
+            }
+            if (untilShot == 0)
                 EnemyShot(id, seeking);
         }
     }
@@ -45,7 +60,7 @@ public sealed partial class CoopWorld
         ref Actor a = ref actors[id];
         if (ActionTick < a.StaggerUntil)
             return;
-        FlightTuning patrol = a.Kind == ArenaPieceKind.Flyer ? Tuning.Enemies.Flyer : Tuning.Enemies.BellEye;
+        FlightTuning patrol = a.Kind == ArenaPieceKind.FlyingEye ? Tuning.Enemies.FlyingEye : Tuning.Enemies.BellEye;
         uint noiseId = (uint)(id - PlayerCapacity + 3);
         int x, y;
         if (a.Kind == ArenaPieceKind.BellEye)
@@ -77,20 +92,41 @@ public sealed partial class CoopWorld
     private int PatrolOffset(int amplitude, uint period, uint id, uint seed) =>
         amplitude * Scale * (2 * Noise(period, id, seed) - IntegerValueNoise.Scale) / IntegerValueNoise.Scale;
 
+    public const int ArcherDrawTicks = 37, ArcherRecoveryTicks = 32;
+
+    public int ArcherTicksUntilShot(int id)
+    {
+        int period = Tuning.Enemies.Archer.ShotIntervalTicks;
+        int phase = (ActionTick + (id - PlayerCapacity) * 11) % period;
+        int remaining = Math.Min(60, period - 1) - phase;
+        return remaining < 0 ? remaining + period : remaining;
+    }
+
+    public (int X, int Y) ArcherAim(int id)
+    {
+        Actor a = actors[id];
+        int target = Nearest(a.X, a.Y, 0, PlayerCount);
+        if (target < 0)
+            return (0, 0);
+        int dx = Difference(a.X, actors[target].X, Width);
+        int dy = Difference(a.Y, actors[target].Y, Height);
+        return (Math.Abs(dx) * 2 < Math.Abs(dy) ? 0 : Math.Sign(dx),
+            Math.Abs(dy) * 2 < Math.Abs(dx) ? 0 : Math.Sign(dy));
+    }
+
     private void EnemyShot(int id, bool seeking)
     {
         Actor a = actors[id];
         if (!IsTangible(id) || a.Ammo == 0)
             return;
-        int target = Nearest(a.X, a.Y, 0, PlayerCount);
-        if (target < 0)
-            return;
-        int dx = Difference(a.X, actors[target].X, Width);
-        int dy = Difference(a.Y, actors[target].Y, Height);
-        int x = Math.Abs(dx) * 2 < Math.Abs(dy) ? 0 : Math.Sign(dx);
-        int y = Math.Abs(dy) * 2 < Math.Abs(dx) ? 0 : Math.Sign(dy);
+        var (x, y) = ArcherAim(id);
         if ((x != 0 || y != 0) && Fire(id, x, y, seeking))
+        {
             actors[id].Ammo--;
+            if (a.Kind == ArenaPieceKind.ArmorArcher)
+                actors[id].StaggerUntil = ActionTick + ArcherRecoveryTicks;
+            ReportImpact(ImpactKind.ArcherRelease, id, a.X, a.Y, x, y);
+        }
     }
 
     private int Nearest(int x, int y, int first, int end)

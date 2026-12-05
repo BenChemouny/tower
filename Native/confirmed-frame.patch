@@ -1,0 +1,26 @@
+--- a/GekkoLib/include/gekkonet.h
++++ b/GekkoLib/include/gekkonet.h
+@@ -192,6 +192,7 @@
+     float avg_frames;
+     unsigned int max_frames;
+     unsigned int total_stalls;
++    int confirmed_frame;
+ } GekkoRollbackStats;
+ 
+ // Public Facing API
+--- a/GekkoLib/src/game_session.cpp
++++ b/GekkoLib/src/game_session.cpp
+@@ -310,6 +310,13 @@
+         ? (f32)_rollback_stats.total_frames / (f32)_rollback_stats.count : 0.f;
+     stats->max_frames = _rollback_stats.max_frames;
+     stats->total_stalls = _rollback_stats.stalls;
++    stats->confirmed_frame = GameInput::NULL_FRAME;
++    if (_started) {
++        stats->confirmed_frame = std::min(GetConfirmedFrame(), _sync.GetCurrentFrame() - 1);
++        const Frame incorrect = _sync.GetMinIncorrectFrame();
++        if (incorrect != GameInput::NULL_FRAME)
++            stats->confirmed_frame = std::min(stats->confirmed_frame, incorrect - 1);
++    }
+ }
+ 
+ void Gekko::GameSession::NetworkPoll()

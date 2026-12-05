@@ -7,8 +7,15 @@ using Tower.Session.Configuration;
 namespace Tower.Presentation;
 
 // This file is read only by the host. It is outside gameplay fingerprints and rollback state.
-internal sealed record GameFeelTuning
+internal sealed partial record GameFeelTuning
 {
+    [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
+    [JsonSerializable(typeof(GameFeelTuning))]
+    private sealed partial class GameFeelJson : JsonSerializerContext
+    {
+    }
+
     public static GameFeelTuning Current { get; } = Load();
 
     public int CatchHoldFrames { get; init; } = 3;
@@ -47,8 +54,7 @@ internal sealed record GameFeelTuning
 
     public static GameFeelTuning Read(string path)
     {
-        var t = JsonSerializer.Deserialize<GameFeelTuning>(File.ReadAllText(path),
-            new JsonSerializerOptions { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow });
+        var t = ConfigFile.DeserializeWithDefaults(File.ReadAllText(path), GameFeelJson.Default.GameFeelTuning, new GameFeelTuning());
         if (t == null || !Duration(t.CatchHoldFrames) || !Duration(t.ClashHoldFrames) ||
             !Duration(t.DefeatHoldFrames) || !Duration(t.FlashFrames) || !Duration(t.LightShakeFrames) ||
             !Duration(t.DefeatShakeFrames) || !Duration(t.StretchFrames) ||

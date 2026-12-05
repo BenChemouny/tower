@@ -7,6 +7,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <RollForward>Major</RollForward>
     <PublishReadyToRun>false</PublishReadyToRun>
+    <PublishAot Condition="$(RuntimeIdentifier.StartsWith('linux-')) Or ('$(RuntimeIdentifier)' == 'win-x64' And $([MSBuild]::IsOSPlatform('Windows')))">true</PublishAot>
     <TieredCompilation>false</TieredCompilation>
     <MonoGamePlatform>DesktopVK</MonoGamePlatform>
     <RunWorkingDirectory>../..</RunWorkingDirectory>
@@ -43,9 +44,15 @@
   <ItemGroup>
     <None Include="../../Content/Assets/Arena/*.png" Link="Content/Arena/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../Content/Assets/Arena/Backgrounds/*.png" Link="Content/Arena/Backgrounds/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../Content/Assets/Players/*.png" Link="Content/Players/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../AudioAssets/*" Link="Content/Audio/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <None Include="../../UIAssets/Pixel/*" Link="Content/Ui/Pixel/%(Filename)%(Extension)"
+    <None Include="../../UIAssets/Workbench/*" Link="Content/Ui/Workbench/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../UIAssets/Pixel/**/*" Link="Content/Ui/Pixel/%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../Levels/**/*.json" Link="Levels/%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

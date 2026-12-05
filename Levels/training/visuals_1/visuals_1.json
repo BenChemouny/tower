@@ -1,0 +1,402 @@
+{
+  "pvP": false,
+  "pieces": [
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 0,
+      "width": 190,
+      "height": 10,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 230,
+      "y": 0,
+      "width": 190,
+      "height": 10,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 10,
+      "width": 30,
+      "height": 20,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 30,
+      "y": 10,
+      "width": 20,
+      "height": 10,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 370,
+      "y": 10,
+      "width": 20,
+      "height": 10,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 390,
+      "y": 10,
+      "width": 30,
+      "height": 20,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 30,
+      "width": 20,
+      "height": 70,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 400,
+      "y": 30,
+      "width": 20,
+      "height": 70,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 90,
+      "width": 50,
+      "height": 10,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 370,
+      "y": 90,
+      "width": 50,
+      "height": 10,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 150,
+      "width": 60,
+      "height": 20,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 360,
+      "y": 150,
+      "width": 60,
+      "height": 20,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 170,
+      "width": 20,
+      "height": 50,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 400,
+      "y": 170,
+      "width": 20,
+      "height": 50,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 220,
+      "width": 190,
+      "height": 20,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 230,
+      "y": 220,
+      "width": 190,
+      "height": 20,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 20,
+      "y": 210,
+      "width": 40,
+      "height": 10,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 360,
+      "y": 210,
+      "width": 40,
+      "height": 10,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 120,
+      "y": 190,
+      "width": 70,
+      "height": 30,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 230,
+      "y": 190,
+      "width": 70,
+      "height": 30,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 140,
+      "y": 180,
+      "width": 50,
+      "height": 10,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 230,
+      "y": 180,
+      "width": 50,
+      "height": 10,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 160,
+      "y": 170,
+      "width": 30,
+      "height": 10,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 230,
+      "y": 170,
+      "width": 30,
+      "height": 10,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 110,
+      "y": 100,
+      "width": 40,
+      "height": 10,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 120,
+      "y": 110,
+      "width": 30,
+      "height": 20,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 270,
+      "y": 80,
+      "width": 50,
+      "height": 10,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 270,
+      "y": 90,
+      "width": 30,
+      "height": 20,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 160,
+      "y": 10,
+      "width": 30,
+      "height": 20,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 230,
+      "y": 10,
+      "width": 30,
+      "height": 20,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 180,
+      "y": 30,
+      "width": 10,
+      "height": 10,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 230,
+      "y": 30,
+      "width": 10,
+      "height": 10,
+      "travel": 0
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 63,
+      "y": 130,
+      "width": 35,
+      "height": 6,
+      "travel": 0
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 322,
+      "y": 122,
+      "width": 35,
+      "height": 6,
+      "travel": 0
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 74,
+      "y": 177,
+      "width": 35,
+      "height": 6,
+      "travel": 0
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 315,
+      "y": 174,
+      "width": 35,
+      "height": 6,
+      "travel": 0
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 149,
+      "y": 67,
+      "width": 32,
+      "height": 6,
+      "travel": 0
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 243,
+      "y": 55,
+      "width": 29,
+      "height": 6,
+      "travel": 0
+    },
+    {
+      "kind": "JumpPad",
+      "x": 63,
+      "y": 217,
+      "width": 20,
+      "height": 3,
+      "travel": 0
+    },
+    {
+      "kind": "Player1Spawn",
+      "x": 32,
+      "y": 150,
+      "width": 1,
+      "height": 1,
+      "travel": 0
+    },
+    {
+      "kind": "Player2Spawn",
+      "x": 387,
+      "y": 150,
+      "width": 1,
+      "height": 1,
+      "travel": 0
+    },
+    {
+      "kind": "Player3Spawn",
+      "x": 151,
+      "y": 180,
+      "width": 1,
+      "height": 1,
+      "travel": 0
+    },
+    {
+      "kind": "Player4Spawn",
+      "x": 270,
+      "y": 180,
+      "width": 1,
+      "height": 1,
+      "travel": 0
+    },
+    {
+      "kind": "GateLantern",
+      "x": 20,
+      "y": 110,
+      "width": 1,
+      "height": 1,
+      "travel": 0,
+      "lights": [
+        {
+          "color": "#E39A51",
+          "x": 0,
+          "y": 0,
+          "radius": 68,
+          "width": 1,
+          "height": 1,
+          "castsShadows": true,
+          "intensity": 60
+        }
+      ]
+    },
+    {
+      "kind": "GateLantern",
+      "x": 398,
+      "y": 110,
+      "width": 1,
+      "height": 1,
+      "travel": 0,
+      "lights": [
+        {
+          "color": "#E39A51",
+          "x": 0,
+          "y": 0,
+          "radius": 68,
+          "width": 1,
+          "height": 1,
+          "castsShadows": true,
+          "intensity": 60
+        }
+      ]
+    }
+  ],
+  "wavesEnabled": false,
+  "background": "CrescentDrift",
+  "lighting": {
+    "ambient": "#0E122B",
+    "directional": {
+      "color": "#7597BF",
+      "towardX": -36,
+      "towardY": -60,
+      "intensity": 30
+    },
+    "lights": [],
+    "ambientIntensity": 100
+  }
+}

@@ -13,11 +13,11 @@ internal sealed partial class ArenaView
         float halfWidth = world.BodyWidth(id) / 2f;
         int height = world.BodyHeight(id, actor);
         int pad = world.Tuning.Arrows.ArrowPickupPaddingPixels;
-        int inset = CoopWorld.IsFlyer(actor.Kind) ? 0 : world.Tuning.Arrows.ArrowDamageInsetPixels;
+        int inset = world.ArrowDamageInset(id);
         Outline(simulated, -halfWidth - pad, -height - pad, (halfWidth + pad) * 2, height + pad * 2,
             predicted ? ForecastPickup : Color.LimeGreen);
         Outline(simulated, -halfWidth, -height, halfWidth * 2, height, predicted ? ForecastBody : Color.Cyan);
-        if (actor.Kind == ArenaPieceKind.BellEye)
+        if (actor.Kind == ArenaPieceKind.BellEye && world.BellEyeWeakSpotExposed(actor))
         {
             int bevel = CoopWorld.BellEyeWeakBevelPixels;
             int halfEye = CoopWorld.BellEyeWeakWidth / 2;
@@ -26,7 +26,7 @@ internal sealed partial class ArenaView
             Box((int)simulated.X - CoopWorld.BellEyeWeakWidth / 2, (int)simulated.Y - 1,
                 CoopWorld.BellEyeWeakWidth, 1, predicted ? ForecastDamage : Color.OrangeRed);
         }
-        else
+        else if (actor.Kind != ArenaPieceKind.BellEye)
             Outline(simulated, -halfWidth + inset, -height + inset, (halfWidth - inset) * 2, height - inset * 2,
                 predicted ? ForecastDamage : Color.OrangeRed);
         if (predicted)

@@ -26,6 +26,7 @@ internal struct GekkoNetworkStatus
     public int Flags, DesyncFrame;
     public uint LastPing, Rollbacks, MaxRollback, Stalls;
     public float AveragePing, Jitter, FramesAhead;
+    public int ConfirmedFrame;
 }
 
 internal static class GekkoNative
@@ -58,7 +59,7 @@ internal static class GekkoNative
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void tower_event(IntPtr session, int index, out GekkoGameEvent result);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
-    internal static extern void tower_status(IntPtr session, out GekkoNetworkStatus result);
+    internal static extern void tower_status_v2(IntPtr session, out GekkoNetworkStatus result);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr tower_recording(IntPtr session, out uint length);
 }

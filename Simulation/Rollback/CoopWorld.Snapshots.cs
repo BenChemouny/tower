@@ -50,6 +50,7 @@ public sealed partial class CoopWorld
         Read(previousSpawnInputs.AsSpan(), ref source);
         Read(introInputs.AsSpan(), ref source);
         Read(collectedWings.AsSpan(), ref source);
+        SoloMovement = MovementAction.None;
     }
 
     private static void Write<T>(ReadOnlySpan<T> data, ref Span<byte> destination) where T : unmanaged

@@ -1,6 +1,5 @@
 using System;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Tower.Input;
 using Tower.Presentation;
@@ -17,12 +16,16 @@ internal enum MainSubmenu { None, Tools, Replays, Settings }
 internal sealed class CoopLobby : IDisposable
 {
     private readonly ArenaPresentation presentation;
+    internal PlayerAppearance SelectedAppearance { get; set; }
     public SessionController Session { get; }
     private MatchSession Match => Session.Match;
     public string ReadyStatus => Match.ReadyStatus;
     public bool ManualUdp { get; private set; }
     public void ToggleManualUdp() => ManualUdp = !ManualUdp;
     private bool practiceDark;
+    public bool InspectLighting => Session.InPlayground && Session.SelectedLevel?.Lighting != null;
+    public LightingView Lighting { get; private set; } = LightingView.Final;
+    public void SelectLighting(LightingView lighting) => Lighting = lighting;
     public bool PlaygroundEffects { get; private set; } = true;
 
     public void TogglePlaygroundEffects()
@@ -106,7 +109,7 @@ internal sealed class CoopLobby : IDisposable
     {
         if (Session.InReplay)
             OpenSubmenu(MainSubmenu.Replays);
-        else if (Session.InPlayground)
+        else if (Session.InPlayground || Session.Lab != null)
             OpenSubmenu(MainSubmenu.Tools);
         else
             ReturnToMenu();
@@ -117,7 +120,17 @@ internal sealed class CoopLobby : IDisposable
         Session.OpenPractice(playground, level);
         MainMenu = false;
         Submenu = MainSubmenu.None;
-        Display = playground ? ArenaDisplay.Overlay : ArenaDisplay.Sprites;
+        Lighting = LightingView.Final;
+        Display = playground && !InspectLighting ? ArenaDisplay.Overlay : ArenaDisplay.Sprites;
+        practiceDark = false;
+    }
+
+    public void OpenMovementLab()
+    {
+        Session.OpenMovementLab();
+        MainMenu = false;
+        Submenu = MainSubmenu.None;
+        Display = ArenaDisplay.Sprites;
         practiceDark = false;
     }
 
@@ -153,9 +166,9 @@ internal sealed class CoopLobby : IDisposable
 
     public void SelectUdpField(int index) => field = index;
 
-    public CoopLobby(GraphicsDevice device, SteamCoopLobby steam, string recordingPath, GameAudio audio)
+    public CoopLobby(ArenaView view, SteamCoopLobby steam, string recordingPath, GameAudio audio)
     {
-        presentation = new ArenaPresentation(device, audio);
+        presentation = new ArenaPresentation(view, audio);
         Session = new SessionController(steam, recordingPath);
         Session.Feedback += Present;
         Session.OnlineAdvanced += presentation.ApplyMotion;
@@ -216,7 +229,7 @@ internal sealed class CoopLobby : IDisposable
             else
             {
                 CoopInput input = keys.IsActive && (!steamMode || !Match.SteamOverlayActive)
-                    ? ArcherInput.Read(keys).ToSimulationInput() : 0;
+                    ? ArcherInput.Read(keys) : 0;
                 Session.Update(input);
                 if (Session.Playing && Session.World.PlayerCount == 2 && SmoothRemoteCorrections)
                     presentation.UpdateRemote(Session.World.Actors[1 - Match.Slot], Match.RemoteCorrection);
@@ -277,7 +290,20 @@ internal sealed class CoopLobby : IDisposable
             if (keys.Pressed(Keys.F))
                 practiceDark = !practiceDark;
         }
-        if ((Session.InPlayground || Session.InReplay) && keys.Pressed(Keys.B))
+        if (Session.Lab is { } lab)
+        {
+            for (int i = 0; i < MovementLab.Stations.Length; i++)
+                if (keys.Pressed(Keys.D1 + i))
+                {
+                    Session.SelectMovementDrill((MovementLab.Drill)i);
+                    break;
+                }
+            if (keys.Pressed(Keys.T))
+                lab.FeedArrow();
+            if (keys.Pressed(Keys.G))
+                lab.ToggleGhostSpeed();
+        }
+        if ((Session.InPlayground || Session.InReplay || Session.Lab != null) && keys.Pressed(Keys.B))
             CycleDisplay();
         if (keys.Pressed(Keys.Enter))
             Session.TogglePracticePause();
@@ -286,7 +312,7 @@ internal sealed class CoopLobby : IDisposable
         else if (keys.Pressed(Keys.OemPeriod))
             Session.RequestPracticeStep();
 
-        Session.Update(Session.InReplay ? 0 : ArcherInput.Read(keys).ToSimulationInput());
+        Session.Update(Session.InReplay ? 0 : ArcherInput.Read(keys));
     }
 
     public void ToggleUdpSlot()
@@ -344,15 +370,24 @@ internal sealed class CoopLobby : IDisposable
         if (Session.Playing || Session.InPractice)
         {
             var forecast = Session.InPlayground && Display != ArenaDisplay.Sprites ? Session.Forecast() : null;
+            for (int i = 0; i < Session.World.PlayerCount; i++)
+            {
+                PlayerAppearance? appearance = null;
+                if (Session.Playing && Match.Loadout?[i] is { Stage: LoadoutStage.Ready } choice)
+                    appearance = new PlayerAppearance(choice.Character, choice.Weapon);
+                else if (i == 0 && Session.InPractice && (!Session.InPlayground || InspectLighting) && !Session.InReplay && Session.Lab == null)
+                    appearance = SelectedAppearance;
+                presentation.SetPlayerAppearance(i, appearance);
+            }
             presentation.Render(Session.World, Session.InPractice ? 0 : Match.Slot, Session.InPractice && practiceDark,
                 Session.Playing && Session.World.PlayerCount == 2 && SmoothRemoteCorrections, transform,
-                Session.InPlayground || Session.InReplay ? Display : ArenaDisplay.Sprites, forecast);
+                Session.InPlayground || Session.InReplay || Session.Lab != null ? Display : ArenaDisplay.Sprites,
+                forecast, Session.Lab?.Demo.World, Session.SelectedLevel, InspectLighting ? Lighting : LightingView.Final);
         }
     }
 
     public void Dispose()
     {
         Session.Dispose();
-        presentation.Dispose();
     }
 }

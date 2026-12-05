@@ -19,6 +19,30 @@ public sealed partial class CoopWorld
     public const int BellEyeDefeatTicks = 51;
     private const int BellEyeSightRetryTicks = 6, BellEyeMuzzleLiftPixels = 4;
 
+    public enum BellEyeRecoveryPhase { Exposed, Closing, Armored, Opening }
+
+    public (BellEyeRecoveryPhase Phase, int Age) BellEyeRecovery(Actor actor)
+    {
+        if (!Tuning.BellEyeArmorCycle || actor.Kind != ArenaPieceKind.BellEye ||
+            actor.Respawn != 0 || actor.BellEyeRecoveryStart == 0)
+            return (BellEyeRecoveryPhase.Exposed, 0);
+
+        var tuning = Tuning.Enemies.BellEye;
+        int age = ActionTick - (actor.BellEyeRecoveryStart - 1);
+        if (age < tuning.EyeClosingTicks)
+            return (BellEyeRecoveryPhase.Closing, age);
+        age -= tuning.EyeClosingTicks;
+        if (age < tuning.EyeClosedTicks)
+            return (BellEyeRecoveryPhase.Armored, age);
+        age -= tuning.EyeClosedTicks;
+        return age < tuning.EyeOpeningTicks
+            ? (BellEyeRecoveryPhase.Opening, age)
+            : (BellEyeRecoveryPhase.Exposed, 0);
+    }
+
+    public bool BellEyeWeakSpotExposed(Actor actor) =>
+        BellEyeRecovery(actor).Phase is BellEyeRecoveryPhase.Exposed or BellEyeRecoveryPhase.Closing;
+
     public int BellEyeDefeatAge(Actor actor)
     {
         int age = ActionTick - actor.FlyerAttackTick;
@@ -42,6 +66,7 @@ public sealed partial class CoopWorld
         }
 
         int eyeY = Wrap(actor.Y - BellEyeMuzzleLiftPixels * Scale, Height * Scale);
+        var aimMode = Tuning.BellEyeAim;
         if (actor.FlyerTarget == 0)
         {
             if (ActionTick < actor.StaggerUntil)
@@ -57,19 +82,80 @@ public sealed partial class CoopWorld
             actor.FlyerAttackTick = ActionTick;
             actor.AimX = dx;
             actor.AimY = dy;
+            if (aimMode == BellEyeAimMode.ContinuousRoute)
+            {
+                actor.BellEyeTargetDx = dx;
+                actor.BellEyeTargetDy = dy;
+                actor.BellEyePreviousMuzzleX = actor.X;
+                actor.BellEyePreviousMuzzleY = eyeY;
+            }
         }
 
         int pulseAge = ActionTick - actor.FlyerAttackTick - BellEyeFirstPulse;
-        if (pulseAge >= 0 && pulseAge <= BellEyeLastPulse - BellEyeFirstPulse &&
-            pulseAge % BellEyePulseInterval == 0)
-            FireBellEyePulse(actor, eyeY, tuning);
+        bool firePulse = pulseAge >= 0 && pulseAge <= BellEyeLastPulse - BellEyeFirstPulse &&
+            pulseAge % BellEyePulseInterval == 0;
+        int lockedTarget = actor.FlyerTarget - 1;
+        if (aimMode == BellEyeAimMode.ContinuousRoute)
+            TrackBellEyeAim(ref actor, eyeY, lockedTarget, tuning.ShootingRangePixels);
+        else if ((aimMode == BellEyeAimMode.ShortestRoute || firePulse && aimMode == BellEyeAimMode.TrackOnPulse) &&
+            IsTangible(lockedTarget))
+        {
+            bool rememberPosition = aimMode == BellEyeAimMode.ShortestRoute;
+            var player = actors[lockedTarget];
+            int targetY = Wrap(player.Y - ArrowOriginHeight(lockedTarget, player) * Scale, Height * Scale);
+            int dx = Difference(actor.X, player.X, Width);
+            int dy = Difference(eyeY, targetY, Height);
+            long distanceSquared = (long)dx * dx + (long)dy * dy;
+            long range = tuning.ShootingRangePixels * Scale;
+            if (distanceSquared > 0 && (!rememberPosition || distanceSquared <= range * range))
+            {
+                actor.AimX = rememberPosition ? player.X : dx;
+                actor.AimY = rememberPosition ? targetY : dy;
+            }
+        }
+        if (firePulse)
+        {
+            bool rememberPosition = aimMode == BellEyeAimMode.ShortestRoute;
+            int dx = rememberPosition ? Difference(actor.X, actor.AimX, Width) : actor.AimX;
+            int dy = rememberPosition ? Difference(eyeY, actor.AimY, Height) : actor.AimY;
+            if (dx != 0 || dy != 0)
+                FireBellEyePulse(actor, eyeY, dx, dy, tuning);
+        }
         return true;
     }
 
-    private void FireBellEyePulse(Actor actor, int eyeY, BellEyeTuning tuning)
+    private void TrackBellEyeAim(ref Actor actor, int eyeY, int target, int rangePixels)
     {
-        // The windup stores the wrapped aim vector in the rollback snapshot.
-        int dx = actor.AimX, dy = actor.AimY;
+        // Keep the last in-range point fixed in the arena if the muzzle moves.
+        int muzzleDx = Difference(actor.BellEyePreviousMuzzleX, actor.X, Width);
+        int muzzleDy = Difference(actor.BellEyePreviousMuzzleY, eyeY, Height);
+        actor.BellEyePreviousMuzzleX = actor.X;
+        actor.BellEyePreviousMuzzleY = eyeY;
+        actor.AimX -= muzzleDx;
+        actor.AimY -= muzzleDy;
+        actor.BellEyeTargetDx -= muzzleDx;
+        actor.BellEyeTargetDy -= muzzleDy;
+        if (!IsTangible(target))
+            return;
+
+        // Follow the image of the player selected at lock-on, even across a seam.
+        var player = actors[target];
+        int targetY = player.Y - ArrowOriginHeight(target, player) * Scale;
+        int dx = actor.BellEyeTargetDx + Difference(actor.X + actor.BellEyeTargetDx, player.X, Width);
+        int dy = actor.BellEyeTargetDy + Difference(eyeY + actor.BellEyeTargetDy, targetY, Height);
+        actor.BellEyeTargetDx = dx;
+        actor.BellEyeTargetDy = dy;
+        long distanceSquared = (long)dx * dx + (long)dy * dy;
+        long range = rangePixels * Scale;
+        if (distanceSquared > 0 && distanceSquared <= range * range)
+        {
+            actor.AimX = dx;
+            actor.AimY = dy;
+        }
+    }
+
+    private void FireBellEyePulse(Actor actor, int eyeY, int dx, int dy, BellEyeTuning tuning)
+    {
         // These tangents span about 44 degrees. Fire from the center outward,
         // keeping the center shot when the shared projectile pool is crowded.
         ReadOnlySpan<int> tangents = stackalloc int[] { 0, -76, 76, -155, 155 };
@@ -117,8 +203,11 @@ public sealed partial class CoopWorld
     private bool BellEyeWeakHit(int target, Arrow arrow, int previousX, int previousY)
     {
         var actor = actors[target];
-        int fromBottom = Difference(actor.Y, previousY, Height);
-        int below = Difference(actor.Y, arrow.Y, Height);
+        if (!BellEyeWeakSpotExposed(actor))
+            return false;
+        int leadingEdge = Tuning.ExpandedArrowContact ? Scale : 0;
+        int fromBottom = Difference(actor.Y, previousY, Height) - leadingEdge;
+        int below = Difference(actor.Y, arrow.Y, Height) - leadingEdge;
         if (arrow.Vy >= 0 || fromBottom < -BellEyeWeakBevelPixels * Scale || below >= 0)
             return false;
 

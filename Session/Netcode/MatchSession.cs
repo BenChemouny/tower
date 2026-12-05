@@ -35,6 +35,15 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
     public ArenaDefinition Arena { get; set; }
 
 
+    public MatchLoadout Loadout { get; private set; }
+    public bool SelectingLoadout => Loadout != null && Active && !Playing;
+
+    private void BeginLoadout(int slot, int count)
+    {
+        Loadout = new MatchLoadout(slot, count);
+        Loadout.Choose(new ArcherLoadout(0, 0, LoadoutStage.Character));
+    }
+
     public int Slot { get; private set; }
     public bool Playing => session is { Connected: true };
     public bool Connecting => SteamChecking || readyCheck != null || session != null && !Playing;
@@ -96,8 +105,10 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
         }
         else
             DisposeSteamChecks();
+        readyCheck?.CancelLoadout();
         readyCheck?.Dispose();
         readyCheck = null;
+        Loadout = null;
         ReadyStatus = null;
         session = null;
         steamLinks = null;
@@ -119,7 +130,9 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
             Slot = slot;
             manualSettings = manual ? (delay, prediction) : null;
             sessionPeer = (ulong)(2 - slot);
-            readyCheck = new ReadyCheck(new LocalUdpDatagrams(localPort, remote, latency), Arena, manualSettings);
+            BeginLoadout(slot, 2);
+            readyCheck = new ReadyCheck(new LocalUdpDatagrams(localPort, remote, latency), Arena, manualSettings,
+                new LoadoutPeer(Loadout, 1 - slot));
             ReadyStatus = readyCheck.Status;
             Error = null;
         }
@@ -143,11 +156,12 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
                 ? $"Manual UDP   {manual.Delay}f delay / {manual.Window}f rollback" : readyCheck.Status;
             if (readyCheck.Failure is { } failure)
                 throw new InvalidOperationException(failure);
-            if (!readyCheck.Ready)
+            if (!readyCheck.Ready || !readyCheck.LoadoutComplete)
                 return;
 
             var check = readyCheck;
             var profile = check.Profile;
+            check.BeginGameplay();
             readyCheck = null;
             session = GekkoSession.ConnectTransport(Slot, sessionPeer, new MatchDatagrams(check, check.MatchToken),
                 false, manualSettings?.Delay ?? profile.Delay, manualSettings?.Window ?? profile.Window, Arena);
@@ -180,6 +194,7 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
             return;
 
         Slot = slot;
+        BeginLoadout(slot, steamStart.Roster.Length);
         steamLinks = new Dictionary<ulong, SteamLink>();
         for (int i = 0; i < steamStart.Roster.Length; i++)
         {
@@ -187,10 +202,9 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
                 continue;
             ulong peer = steamStart.Roster[i];
             var wire = new SteamDatagrams(peer, slot, i);
-            steamLinks.Add(peer, new SteamLink(wire, new ReadyCheck(new MatchDatagrams(wire, steamStart.Token), Arena)));
+            steamLinks.Add(peer, new SteamLink(wire, new ReadyCheck(new MatchDatagrams(wire, steamStart.Token), Arena, loadout: new LoadoutPeer(Loadout, i))));
         }
         reportedProfile = false;
-        profileDeadline = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 45;
         ReadyStatus = "MEASURING PEER CONNECTIONS…";
         Error = null;
     }
@@ -201,7 +215,7 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
         {
             if (steam.MatchFailure != null || !steam.ReadyAttemptActive)
                 throw new InvalidOperationException(steam.MatchFailure ?? "STEAM READY CHECK CANCELED");
-            if (Stopwatch.GetTimestamp() >= profileDeadline)
+            if (reportedProfile && Stopwatch.GetTimestamp() >= profileDeadline)
                 throw new InvalidOperationException("STEAM GROUP READY CHECK TIMED OUT.");
 
             int ready = 0, worst = -1;
@@ -210,7 +224,7 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
                 link.Check.Receive(null);
                 if (link.Check.Failure is { } failure)
                     throw new InvalidOperationException(failure);
-                if (link.Check.Ready)
+                if (link.Check.Ready && link.Check.LoadoutComplete)
                 {
                     ready++;
                     worst = Math.Max(worst, link.Check.ProfileIndex);
@@ -223,12 +237,15 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
             {
                 steam.ReportProbe(steamStart, worst);
                 reportedProfile = true;
+                profileDeadline = Stopwatch.GetTimestamp() + Stopwatch.Frequency * 45;
             }
             ReadyStatus = "AGREEING ON GROUP ROLLBACK SETTINGS…";
             int index = steam.AgreedProfile(steamStart);
             if (index < 0)
                 return;
             var profile = NetworkProfile.Get(index);
+            foreach (var link in steamLinks.Values)
+                link.Check.BeginGameplay();
             session = GekkoSession.ConnectRoster(Slot, steamStart.Roster,
                 steamLinks.ToDictionary(link => link.Key, link => (IRollbackTransport)link.Value.Check),
                 recordingPath != null, profile.Delay, profile.Window, Arena);
@@ -249,7 +266,10 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
         if (steamLinks == null)
             return;
         foreach (var link in steamLinks.Values)
+        {
+            link.Check.CancelLoadout();
             link.Check.Dispose();
+        }
         steamLinks = null;
     }
 
@@ -278,7 +298,7 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
             }
             session.Update(input, onStep: feedback.Record);
             if (session.Connected && session.Failure == null)
-                feedback.PlayThrough(session.World.Tick - session.Prediction - 1, present);
+                feedback.Present(session.World.Tick, session.ConfirmedTick, Slot, present);
             if (steamLinks != null && (waitingTicks % 15 == 0 || steamRoute == null))
                 steamRoute = steamLinks.Count == 1 ? steamLinks.Values.First().Wire.Route() :
                     $"STEAM {steamLinks.Count} PEERS / {Stats.AveragePing:0} ms MAX AVG";

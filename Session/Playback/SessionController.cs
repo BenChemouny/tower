@@ -29,7 +29,7 @@ internal sealed class SessionController : IDisposable
     private CoopInput pendingSpawn;
     private bool spawnRelease;
 
-    public bool CanSpawn(CoopInput command) => (Playing || (InPractice && !InReplay)) && pendingSpawn == 0 &&
+    public bool CanSpawn(CoopInput command) => (Playing || (InPractice && !InReplay && Lab == null)) && pendingSpawn == 0 &&
         World.HasSpawnSlot(command);
 
     public void RequestSpawn(CoopInput command)
@@ -70,6 +70,7 @@ internal sealed class SessionController : IDisposable
     public bool Seeking => playback?.Seeking ?? practiceSeeking;
     public CoopWorld World => practice ?? Match.World;
     public bool InPlayground { get; private set; }
+    public MovementLab Lab { get; private set; }
     public PlaygroundTools Playground { get; } = new();
     private CoopInput heldPlaygroundInput;
     public bool Recording => practiceReplay != null;
@@ -209,6 +210,26 @@ internal sealed class SessionController : IDisposable
         practicePaused = false;
     }
 
+    public void OpenMovementLab()
+    {
+        var lab = new MovementLab();
+        var world = lab.Restart(MovementLab.Drill.Dash);
+        Leave();
+        Lab = lab;
+        practice = world;
+        practicePaused = false;
+        practiceSeeking = false;
+    }
+
+    public void SelectMovementDrill(MovementLab.Drill drill)
+    {
+        if (Lab == null)
+            return;
+        practice = Lab.Restart(drill);
+        stepRequested = false;
+        PresentationReset?.Invoke();
+    }
+
     public void TogglePracticePause()
     {
         if (InPractice && (!InReplay || ReplayFrame < ReplayLength && ReplayError == null))
@@ -268,6 +289,11 @@ internal sealed class SessionController : IDisposable
     {
         if (practice == null || InReplay)
             return;
+        if (Lab != null)
+        {
+            SelectMovementDrill(Lab.Selected);
+            return;
+        }
         EndPracticeRecording();
         practice = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: practice.Arena);
         Playground.ResetInputs();
@@ -276,7 +302,7 @@ internal sealed class SessionController : IDisposable
 
     public void ToggleSeeking()
     {
-        if (practice != null && !InReplay)
+        if (practice != null && !InReplay && Lab == null)
             practiceSeeking = !practiceSeeking;
     }
 
@@ -293,6 +319,7 @@ internal sealed class SessionController : IDisposable
         Match.Arena = null;
         ReplayError = null;
         InPlayground = false;
+        Lab = null;
         Playground.ResetInputs();
         heldPlaygroundInput = 0;
         stepRequested = false;
@@ -315,8 +342,13 @@ internal sealed class SessionController : IDisposable
         if (practice != null)
         {
             heldPlaygroundInput = InPlayground ? sampled : 0;
-            if (!practicePaused || stepRequested)
-                AdvancePractice(sampled);
+            bool waitingForDrill = Lab is { Waiting: true, FeedTicks: 0 } && sampled == 0;
+            if (stepRequested || !practicePaused)
+            {
+                Lab?.AdvanceGhost(stepRequested);
+                if (stepRequested || !waitingForDrill)
+                    AdvancePractice(sampled);
+            }
             return;
         }
 
@@ -342,7 +374,11 @@ internal sealed class SessionController : IDisposable
         stepRequested = false;
         var controls = InPlayground ? Playground.ApplyDelay(sampled) : sampled;
         var input = controls | SpawnInput;
+        var before = Lab != null ? practice.Actors[0] : default;
+        int shotsBefore = Lab != null ? practice.Stats.Shots : 0;
+        Lab?.BeforeStep(practice);
         practice.Step(input, 0, practiceSeeking);
+        Lab?.AfterStep(practice, input, before, shotsBefore);
         try
         {
             practiceReplay?.Write(practice, input, practiceSeeking);

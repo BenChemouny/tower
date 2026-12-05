@@ -3,7 +3,7 @@ namespace Tower.Simulation;
 public sealed class EnemyTuning
 {
     public ArcherTuning Archer { get; init; } = new();
-    public FlyerTuning Flyer { get; init; } = new();
+    public FlyingEyeTuning FlyingEye { get; init; } = new();
     public BellEyeTuning BellEye { get; init; } = new();
 }
 
@@ -26,7 +26,7 @@ public abstract class FlightTuning
     public abstract int DefeatFallPixels { get; init; }
 }
 
-public sealed class FlyerTuning : FlightTuning
+public sealed class FlyingEyeTuning : FlightTuning
 {
     public override int DefeatTicks { get; init; } = 12;
     public override int DefeatTravelPixels { get; init; } = 8;
@@ -44,6 +44,9 @@ public sealed class BellEyeTuning : FlightTuning
 {
     public int Health { get; init; } = 5;
     public int StaggerTicks { get; init; } = 6;
+    public int EyeClosingTicks { get; init; } = 15;
+    public int EyeClosedTicks { get; init; } = 30;
+    public int EyeOpeningTicks { get; init; } = 15;
     public int ShootingRangePixels { get; init; } = 120;
     public int BulletSpeedPixelsPerSecond { get; init; } = 165;
     public int CooldownTicks { get; init; } = 90;

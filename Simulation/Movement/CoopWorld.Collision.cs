@@ -5,7 +5,7 @@ namespace Tower.Simulation;
 
 public sealed partial class CoopWorld
 {
-    public static bool IsFlyer(ArenaPieceKind kind) => kind is ArenaPieceKind.Flyer or ArenaPieceKind.BellEye;
+    public static bool IsFlyer(ArenaPieceKind kind) => kind is ArenaPieceKind.FlyingEye or ArenaPieceKind.BellEye;
     public int BodyHeight(int id, Actor actor) => IsFlyer(actor.Kind) ? ArenaDefinition.EnemySpawnSize(actor.Kind).Height :
         actor.Duck != 0 ? CrouchHeight : ActorHeight;
     public int BodyWidth(int id) => IsFlyer(actors[id].Kind) ? ArenaDefinition.EnemySpawnSize(actors[id].Kind).Width : ActorWidth;
@@ -21,7 +21,7 @@ public sealed partial class CoopWorld
         foreach (ArenaRect tile in Arena.Solids)
             if (BodyOverlaps(nextX, nextY, tile, height, halfWidth))
                 return true;
-        foreach (ArenaRect tile in Arena.MoonGlass)
+        foreach (ArenaRect tile in Arena.Glass)
             if (BodyOverlaps(nextX, nextY, tile, height, halfWidth))
                 return true;
         for (int i = 0; i < tiles.Length; i++)
@@ -83,7 +83,7 @@ public sealed partial class CoopWorld
             a.Coyote = Tuning.Player.CoyoteTicks;
             a.LastPad = FindJumpPad(a);
             RefreshLiftMomentum(ref a, BodyWidth(id), true);
-            Jump(id, ref a, dx, 0, false);
+            Jump(id, ref a, dx, 0, false, action: MovementAction.LandingJump);
         }
         if (id < PlayerCapacity && a.Dash == 0 && a.Duck == 0 && !ground && a.Vy >= 0 &&
             a.Aiming == 0 && dx != 0 && dy <= 0)
@@ -123,6 +123,7 @@ public sealed partial class CoopWorld
                         {
                             a.DodgeDirY = 0;
                             a.Slide = a.Duck = 1;
+                            ReportMovement(id, MovementAction.SlideLanding);
                             a.Vx = a.Vx * Tuning.Player.DodgeLandingSlideBoostPercent / 100;
                             a.Coyote = Tuning.Player.DodgeCoyoteTicks;
                             a.LastPad = FindJumpPad(a);

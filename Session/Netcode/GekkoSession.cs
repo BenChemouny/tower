@@ -28,6 +28,8 @@ internal sealed class GekkoSession : IDisposable
 
     public byte InputDelay { get; }
     public byte Prediction { get; }
+    // Gekko frame zero produces world tick one. Read after processing the event batch.
+    public int ConfirmedTick => Stats.ConfirmedFrame + 1;
     public (CoopWorld.Actor Before, CoopWorld.Actor After)? RemoteCorrection { get; private set; }
     private const byte MinimumInputDelay = 2;
     public const byte DefaultLocalDelay = 4, DefaultPrediction = 14;
@@ -87,21 +89,21 @@ internal sealed class GekkoSession : IDisposable
 
     public static GekkoSession Replay(byte[] recording)
     {
-        var (arena, playerCount, data) = GekkoReplay.Decode(recording);
-        return new GekkoSession(tower_replay(data, checked((uint)data.Length)), arena: arena, playerCount: playerCount);
+        var (arena, playerCount, data, tuning) = GekkoReplay.Decode(recording);
+        return new GekkoSession(tower_replay(data, checked((uint)data.Length)), arena: arena, playerCount: playerCount, tuning: tuning);
     }
 
     private readonly int remoteSlot;
 
     private GekkoSession(IntPtr handle, IRollbackTransport transport = null, int slot = 0,
         byte delay = DefaultLocalDelay, byte prediction = DefaultPrediction, ArenaDefinition arena = null,
-        int playerCount = 2, IReadOnlyDictionary<ulong, IRollbackTransport> mesh = null)
+        int playerCount = 2, IReadOnlyDictionary<ulong, IRollbackTransport> mesh = null, GameplayTuning tuning = null)
     {
         if (handle == IntPtr.Zero)
             throw new InvalidOperationException("GekkoNet could not start the session.");
         try
         {
-            World = new CoopWorld(GameplayConfiguration.Current, arena: arena, playerCount: playerCount);
+            World = new CoopWorld(tuning ?? GameplayConfiguration.Current, arena: arena, playerCount: playerCount);
         }
         catch
         {
@@ -198,7 +200,7 @@ internal sealed class GekkoSession : IDisposable
             }
         }
 
-        tower_status(handle, out var status);
+        tower_status_v2(handle, out var status);
         Stats = status;
         Connected |= (status.Flags & 1) != 0;
         Finished |= (status.Flags & 8) != 0;

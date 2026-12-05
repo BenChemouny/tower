@@ -132,10 +132,12 @@ def run(dll, out, name, ticks, managed, ready_check=False, wave_fixture=False, p
         if result.returncode:
             raise RuntimeError(f"{name} replay {i} failed: {result.stdout}{result.stderr}")
         coverage.append(read_result(result.stdout))
+        if not wave_fixture and peer_dll is None and not coverage[-1]["dashShotFrames"]:
+            raise RuntimeError(f"{name} peer {i} did not confirm a dash-cancel shot.")
         if wave_fixture and not coverage[-1]["WavesCleared"]:
             raise RuntimeError(f"{name} peer {i} did not clear both confirmed waves.")
         if wave_fixture and not coverage[-1]["EnemyShots"]:
-            raise RuntimeError(f"{name} peer {i} did not confirm a Flyer shot.")
+            raise RuntimeError(f"{name} peer {i} did not confirm a Flying Eye shot.")
 
     common = compare(output / "peer0.frames", output / "peer1.frames", ticks - 35)
     if ready_check:

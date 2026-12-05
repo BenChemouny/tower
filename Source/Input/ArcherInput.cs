@@ -1,38 +1,55 @@
 using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
-
 using Tower.Simulation;
+using static Tower.Simulation.CoopInput;
 
 namespace Tower.Input;
 
-internal readonly record struct ArcherInput(Vector2 Direction, bool Jump, bool Shoot, bool Dodge,
-    bool ShootAlt = false, bool DodgeAlt = false)
+internal static class ArcherInput
 {
-    public bool Down => Direction.Y > 0;
+    private const float TriggerThreshold = .1f;
 
-    public static ArcherInput Read(HostInput input)
+    public static CoopInput Read(HostInput input)
     {
         if (!input.IsActive)
-            return default;
+            return 0;
+
+        bool Held(Keys key) => input.Keyboard.IsKeyDown(key);
+        var direction = new Vector2(Axis(Held(Keys.Right), Held(Keys.Left)), Axis(Held(Keys.Down), Held(Keys.Up)));
+        CoopInput buttons = 0;
+        if (Held(Keys.C)) buttons |= Jump;
+        if (Held(Keys.X)) buttons |= Shoot;
+        if (Held(Keys.Z)) buttons |= ShootAlt;
+        if (Held(Keys.Tab)) buttons |= Dodge;
+        if (Held(Keys.LeftShift)) buttons |= DodgeAlt;
+        if (Held(Keys.RightShift)) buttons |= DodgeRightShift;
+
         var pad = input.GamePad;
         if (pad.IsConnected)
         {
-            var direction = new Vector2(
+            var stick = new Vector2(
                 Axis(pad.DPad.Right == ButtonState.Pressed, pad.DPad.Left == ButtonState.Pressed),
                 Axis(pad.DPad.Down == ButtonState.Pressed, pad.DPad.Up == ButtonState.Pressed));
-            if (direction == Vector2.Zero)
-                direction = Stick(pad.ThumbSticks.Left);
-            return new(direction, pad.IsButtonDown(Buttons.A), pad.IsButtonDown(Buttons.X),
-                pad.IsButtonDown(Buttons.B) || pad.IsButtonDown(Buttons.LeftShoulder) || pad.Triggers.Left > .5f,
-                pad.IsButtonDown(Buttons.Y), pad.IsButtonDown(Buttons.RightShoulder) || pad.Triggers.Right > .5f);
+            if (stick == Vector2.Zero)
+                stick = Stick(pad.ThumbSticks.Left);
+            if (stick != Vector2.Zero)
+                direction = stick;
+            if (pad.IsButtonDown(Buttons.A)) buttons |= Jump;
+            if (pad.IsButtonDown(Buttons.X)) buttons |= Shoot;
+            if (pad.IsButtonDown(Buttons.Y)) buttons |= ShootAlt;
+            if (pad.IsButtonDown(Buttons.LeftShoulder)) buttons |= Dodge;
+            if (pad.IsButtonDown(Buttons.RightShoulder)) buttons |= DodgeAlt;
+            if (pad.IsButtonDown(Buttons.B)) buttons |= DodgeFace;
+            if (pad.Triggers.Left > TriggerThreshold) buttons |= DodgeLeftTrigger;
+            if (pad.Triggers.Right > TriggerThreshold) buttons |= DodgeRightTrigger;
         }
 
-        bool held(Keys key) => input.Keyboard.IsKeyDown(key);
-        var arrows = new Vector2(Axis(held(Keys.Right), held(Keys.Left)),
-            Axis(held(Keys.Down), held(Keys.Up)));
-        return new(arrows, held(Keys.C), held(Keys.X), held(Keys.Tab),
-            held(Keys.Z), held(Keys.LeftShift) || held(Keys.RightShift));
+        if (direction.X < 0) buttons |= Left;
+        if (direction.X > 0) buttons |= Right;
+        if (direction.Y < 0) buttons |= Up;
+        if (direction.Y > 0) buttons |= Down;
+        return buttons;
     }
 
     private static int Axis(bool positive, bool negative) => (positive ? 1 : 0) - (negative ? 1 : 0);
@@ -44,20 +61,5 @@ internal readonly record struct ArcherInput(Vector2 Direction, bool Jump, bool S
         float sector = MathF.Round(MathF.Atan2(-stick.Y, stick.X) / MathHelper.PiOver4);
         return new(MathF.Round(MathF.Cos(sector * MathHelper.PiOver4)),
             MathF.Round(MathF.Sin(sector * MathHelper.PiOver4)));
-    }
-
-    public CoopInput ToSimulationInput()
-    {
-        CoopInput input = 0;
-        if (Direction.X < 0) input |= CoopInput.Left;
-        if (Direction.X > 0) input |= CoopInput.Right;
-        if (Direction.Y < 0) input |= CoopInput.Up;
-        if (Direction.Y > 0) input |= CoopInput.Down;
-        if (Jump) input |= CoopInput.Jump;
-        if (Shoot) input |= CoopInput.Shoot;
-        if (Dodge) input |= CoopInput.Dodge;
-        if (DodgeAlt) input |= CoopInput.DodgeAlt;
-        if (ShootAlt) input |= CoopInput.ShootAlt;
-        return input;
     }
 }

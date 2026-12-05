@@ -3,20 +3,22 @@ using System.IO;
 using System.Linq;
 using Tower.Session.Configuration;
 using Tower.Simulation;
+using Tower.Session.Netcode;
 
 namespace Tower.UI;
 
 internal sealed partial class TowerUi
 {
-    public void OpenLevelPicker(Action<LevelFile> choose)
+    public void OpenLevelPicker(Action<LevelFile> choose, bool solo = false, bool includeStudies = false)
     {
+        BeginLoadout(solo);
         editorPicker = false;
         pickerNewLevel.IsVisible = pickerNewWorld.IsVisible = false;
         levelChosen = choose;
         showDiagnostics = showSpawn = false;
         try
         {
-            availableLevels = LevelFiles.List();
+            availableLevels = LevelFiles.List(includeStudies: includeStudies);
             pickerMode.IsEnabled = true;
             SetPickerMode(false);
         }
@@ -28,7 +30,7 @@ internal sealed partial class TowerUi
             pickerSelect.IsEnabled = worldBack.IsEnabled = worldNext.IsEnabled = levelBack.IsEnabled = levelNext.IsEnabled = false;
             pickerStatus.Text = "Could not read level folders.";
             pickerMode.IsEnabled = false;
-            PaintPreview(pickerTexture, Array.Empty<ArenaPiece>(), false);
+            InvalidateLevelPreview();
             Console.Error.WriteLine(failure.Message);
         }
     }
@@ -49,11 +51,24 @@ internal sealed partial class TowerUi
         worldLevels = Array.Empty<LevelFile>();
         pickerWorld.Text = pickerLevel.Text = pickerContents.Text = "";
         pickerStatus.Text = "No levels";
-        PaintPreview(pickerTexture, Array.Empty<ArenaPiece>(), false);
+        InvalidateLevelPreview();
         pickerSelect.IsEnabled = worldBack.IsEnabled = worldNext.IsEnabled = levelBack.IsEnabled = levelNext.IsEnabled = false;
     }
 
-    public void CancelLevelPicker() => levelChosen = null;
+    public void CancelLevelPicker()
+    {
+        levelChosen = null;
+        soloPicker = false;
+        loadoutStep = LoadoutStage.Empty;
+    }
+
+    private void BackFromLevelPicker()
+    {
+        if (soloPicker)
+            ShowLoadoutStage(LoadoutStage.Weapon);
+        else
+            CancelLevelPicker();
+    }
 
     private void MoveWorld(int delta)
     {
@@ -87,7 +102,7 @@ internal sealed partial class TowerUi
                 : BrushNames[(int)group.Key]));
         if (level.Arena is { WavesEnabled: true, WaveCount: > 1 } arena)
             pickerContents.Text += $"\n{arena.WaveCount} waves";
-        PaintPreview(pickerTexture, pieces, false);
+        InvalidateLevelPreview();
     }
 
     private void ConfirmLevel()

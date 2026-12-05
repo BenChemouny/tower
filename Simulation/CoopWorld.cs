@@ -29,10 +29,11 @@ public sealed partial class CoopWorld : IMovementWorld
     public bool IsTangible(int id) => actors[id].Respawn == 0 && Tick >= actors[id].SpawnUntil;
     private int StartedItemWave => Arena.WavesEnabled && Arena.WaveCount > 0
         ? Math.Clamp(counters.Wave - 1, 0, Arena.WaveCount - 1) : 0;
-    public bool HasFeather(int index) => Arena.Wings[index].Wave <= StartedItemWave &&
+    public bool HasFeather(int index) => Arena.Feathers[index].Wave <= StartedItemWave &&
         (collectedWings[index / 32] & (1 << (index % 32))) == 0;
     public bool HasJumpPad(int index) => Arena.JumpPads[index].Wave <= StartedItemWave;
     public WorldSound Sounds { get; private set; }
+    public MovementAction SoloMovement { get; private set; }
     private readonly List<WorldImpact> impacts = new();
     public IReadOnlyList<WorldImpact> Impacts { get; }
 
@@ -76,7 +77,7 @@ public sealed partial class CoopWorld : IMovementWorld
             Y = Arena.Spawn(id).Y * Scale,
             Facing = Arena.SpawnFacing(id),
             Ammo = Tuning.Player.StartingArrows,
-            Shield = 1
+            Shield = Tuning.LegacySpawnShield ? 1 : 0
         };
     }
 
@@ -88,6 +89,7 @@ public sealed partial class CoopWorld : IMovementWorld
         if (inputs.Length < PlayerCount)
             throw new ArgumentException("Each active player needs one input.", nameof(inputs));
         Sounds = WorldSound.None;
+        SoloMovement = MovementAction.None;
         impacts.Clear();
         counters.Tick++;
         AdvanceWave();

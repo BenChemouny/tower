@@ -1,6 +1,6 @@
 # Tower
 
-Tower is an online co-op archery prototype for two to four Steam players. The arena wraps on both axes. PvE rooms can spawn authored waves with any combination of Archers, Flyers, and BellEyes up to 12 active enemies. Each new wave starts after the previous one is defeated. Rooms without enemy markers start with just the player archers. The **s** button (or **F7**) can spawn an enemy in an open slot.
+Tower is an online co-op archery prototype for two to four Steam players. The arena wraps on both axes. PvE rooms can spawn authored waves with any combination of Archers, Armor Archers, Flying Eyes, and Bell Eyes up to 12 active enemies. Each new wave starts after the previous one is defeated. Rooms without enemy markers start with just the player archers. The **s** button (or **F7**) can spawn an enemy in an open slot.
 
 The current build includes Steam friends-only lobbies and invites, Direct UDP for local and LAN testing, a solo movement lab, and an in-game rollback diagnostics popup.
 
@@ -77,7 +77,7 @@ For PvP rooms, use **Waves On/Off** in the editor’s right sidebar. Each wave, 
 
 The **Tools** tab sits below **Terrain** and opens its controls in the right sidebar. **Clear** empties the draft across all waves. Select a moving platform and use **Flip** to start it at the opposite end of its path. Flip an enemy or player spawn to reverse its starting facing. The arrows beside **Mirror** copy terrain in the direction they point. Each tool supports undo and redo.
 
-The **Terrain** tab includes **Moon Glass** and **Crusher**. Moon Glass blocks bodies and Flyer bullets while arrows pass through. A Crusher flashes and marks its lane before slamming down, then returns to its starting position. Select it to set the maximum drop distance or cycle its trigger between **Both**, **Bodies**, and **Arrows**. Solid terrain can stop the drop early.
+The **Terrain** tab includes **Glass** and **Crusher**. Glass blocks bodies and bullets while arrows pass through. A Crusher flashes and marks its lane before slamming down, then returns to its starting position. Select it to set the maximum drop distance or cycle its trigger between **Both**, **Bodies**, and **Arrows**. Solid terrain can stop the drop early.
 
 For three- and four-player layouts, use **P3 Spawn** and **P4 Spawn** under **Spawns**. Older levels can use automatically chosen free starts. Share the same saved level with everyone before starting co-op.
 
@@ -233,11 +233,11 @@ Edit [Config/enemies.json](Config/enemies.json) and restart Tower. Speeds are in
 
 | Enemy | Settings |
 | --- | --- |
-| Archer | Run speed, how often it checks for a dodge, and arrow shot interval |
-| Flyer | Flight speed, patrol periods, bullet speed, initial shot delay, retry interval when it has no target, shot interval, shooting frame duration, and range |
+| Archer (shared by ArmorArcher) | Run speed, how often it checks for a dodge, and arrow shot interval |
+| FlyingEye | Flight speed, patrol periods, bullet speed, initial shot delay, retry interval when it has no target, shot interval, shooting frame duration, and range |
 | BellEye | Flight speed, noise patrol periods, health, stagger, bullet speed, range, and cooldown |
 
-By default the Flyer shoots at 145 pixels per second within 120 pixels. Its shot interval is 120 ticks with up to 12 ticks of variation in either direction. Set `ShotIntervalVariationTicks` to 0 for a fixed interval. The shortest interval must exceed the six-frame animation. The Flyer checks its target again on frame four before firing. Terrain blocks sight along the same wrapped path used by projectiles. Dashing into a bullet destroys it without dealing damage or adding ammo. Peers and replay verification use the same enemy settings.
+By default the Flying Eye shoots at 145 pixels per second within 120 pixels. Its shot interval is 120 ticks with up to 12 ticks of variation in either direction. Set `ShotIntervalVariationTicks` to 0 for a fixed interval. The shortest interval must exceed the six-frame animation. The Flying Eye checks its target again on frame four before firing. Terrain blocks sight along the same wrapped path used by projectiles. Dashing into a bullet destroys it without dealing damage or adding ammo. Peers and replay verification use the same enemy settings.
 
 BellEye deflects arrows off its shell. Shoot upward through the exposed eye in the center of its underside to deal damage. BellEye fires three five-shot pulses when it has a player in range and sight, with a 90-tick cooldown after the last scheduled pulse by default. It commits to the aim direction at the start of windup and keeps it for the full volley.
 

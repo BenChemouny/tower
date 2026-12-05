@@ -13,12 +13,27 @@ namespace Tower.Session.Netcode;
 // cannot strand the other peer in the lobby.
 internal sealed class ReadyCheck : IRollbackTransport
 {
-    private enum Kind : byte { Hello, HelloReply, Probe, Echo, End, Report, Commit }
+    private enum Kind : byte { Hello, HelloReply, Probe, Echo, End, Report, Commit, Loadout, LeaveLoadout }
 
     private const uint Magic = 0x34524354;
     private const int FingerprintOffset = 25, LevelOffset = FingerprintOffset + 32, TuningOffset = LevelOffset + 34;
     private const int PacketSize = TuningOffset + 32, Samples = 200, TimeoutMs = 20000, WaitForPeerMs = 45000;
     private readonly IRollbackTransport wire;
+    private readonly LoadoutPeer loadout;
+    private bool playing;
+    private long loadoutGraceEnd;
+    public bool LoadoutComplete => loadout == null || loadout.Complete;
+    public void CancelLoadout()
+    {
+        if (loadout != null && peer != 0 && !playing)
+            SendControl(Kind.LeaveLoadout, peer);
+    }
+
+    public void BeginGameplay()
+    {
+        playing = true;
+        loadoutGraceEnd = clock.ElapsedMilliseconds + 15000;
+    }
     private readonly byte[] levelFingerprint;
     private readonly (byte Delay, byte Window)? manual;
     private readonly Stopwatch clock = Stopwatch.StartNew();
@@ -38,7 +53,8 @@ internal sealed class ReadyCheck : IRollbackTransport
     public int Rtt { get; private set; }
     public int Lost { get; private set; }
     public bool Ready => agreedAt >= 0 && clock.ElapsedMilliseconds - agreedAt >= 900;
-    public string Failure => configurationFailure ?? wire.Failure ?? (!Ready && Expired(clock.ElapsedMilliseconds)
+    public string Failure => configurationFailure ?? wire.Failure ??
+        (!playing && Ready && loadout?.TimedOut(clock.ElapsedMilliseconds) == true ? "LOST PEER IN CHARACTER SELECT" : null) ?? (!Ready && Expired(clock.ElapsedMilliseconds)
         ? "READY CHECK TIMED OUT. CHECK THE CONNECTION." : null);
 
     private bool Expired(long now) => peer == 0 ? now >= WaitForPeerMs : now - probeStarted >= TimeoutMs;
@@ -47,8 +63,9 @@ internal sealed class ReadyCheck : IRollbackTransport
         ? $"{Profile.Name} profile   {Profile.Delay}f delay / {Profile.Window}f rollback   |   {Rtt} ms RTT, {Lost / 2.0:0.#}% loss"
         : peer == 0 ? "READY. WAITING FOR PEER…" : $"MEASURING CONNECTION… {sent}/{Samples}";
 
-    public ReadyCheck(IRollbackTransport wire, ArenaDefinition arena = null, (byte Delay, byte Window)? manual = null)
+    public ReadyCheck(IRollbackTransport wire, ArenaDefinition arena = null, (byte Delay, byte Window)? manual = null, LoadoutPeer loadout = null)
     {
+        this.loadout = loadout;
         this.wire = wire;
         this.manual = manual;
         levelFingerprint = LevelFiles.Fingerprint(arena ?? ArenaDefinition.Default);
@@ -75,6 +92,8 @@ internal sealed class ReadyCheck : IRollbackTransport
     {
         wire.Receive((data, size) => Read(data, size, packet));
         long now = clock.ElapsedMilliseconds;
+        if (peer != 0 && loadout != null && (!playing || now < loadoutGraceEnd) && loadout.ShouldSend(now))
+            SendControl(Kind.Loadout, peer, loadout.Revision, loadout.Packed);
         if (Expired(now))
             return;
         if (now >= nextHello && peer == 0)
@@ -144,11 +163,16 @@ internal sealed class ReadyCheck : IRollbackTransport
 
         if (kind == Kind.Hello && target == 0)
         {
-            SendControl(Kind.HelloReply, source);
+            SendControl(Kind.HelloReply, source, loadout == null ? 0 : 1);
             return;
         }
         if (target != nonce)
             return;
+        if (kind == Kind.HelloReply && first != (loadout == null ? 0 : 1))
+        {
+            configurationFailure = "PEERS USE DIFFERENT CHARACTER SELECTION PROTOCOLS";
+            return;
+        }
         if (!bytes[FingerprintOffset..LevelOffset].SequenceEqual(NetworkProfile.Fingerprint))
         {
             configurationFailure = "PEERS HAVE DIFFERENT NETWORK.JSON PROFILES";
@@ -183,6 +207,13 @@ internal sealed class ReadyCheck : IRollbackTransport
         long now = clock.ElapsedMilliseconds;
         switch (kind)
         {
+            case Kind.LeaveLoadout when loadout != null && !playing:
+                configurationFailure = "A PLAYER LEFT CHARACTER SELECT";
+                break;
+            case Kind.Loadout when loadout != null:
+                if (!loadout.Read(first, second, now))
+                    configurationFailure = "INCOMPATIBLE MULTIPLAYER SLOT OR LOADOUT";
+                break;
             case Kind.Probe when first < Samples:
                 if (!seen[first])
                 {

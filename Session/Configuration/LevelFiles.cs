@@ -10,88 +10,241 @@ using Tower.Simulation;
 
 namespace Tower.Session.Configuration;
 
+internal enum ArenaBackdrop { CumulusBlue, CrescentDrift, LancetChapel }
+
 internal sealed record LevelFile(string World, string Name, ArenaDefinition Arena, string Problem = null, bool InvalidPvP = false)
 {
     public bool PvP => Arena?.PvP ?? InvalidPvP;
+    public LightingScene Lighting { get; init; }
+    public ArenaBackdrop? BackgroundOverride { get; init; }
+    public ArenaBackdrop Background => BackgroundOverride ?? DefaultBackground;
+    public ArenaBackdrop DefaultBackground => this switch
+    {
+        { PvP: true } => ArenaBackdrop.CrescentDrift,
+        { World: "world1", Name: "world1-2" } => ArenaBackdrop.CrescentDrift,
+        { World: "world2", Name: "world2-1" or "world2-2" } => ArenaBackdrop.LancetChapel,
+        _ => ArenaBackdrop.CumulusBlue
+    };
+
     public string Mode => PvP ? "pvp" : "pve";
     public string Group => $"{Mode.ToUpperInvariant()} / {World}";
     public string Label => $"{Group} / {Name}";
 }
 
-internal static class LevelFiles
+internal static partial class LevelFiles
 {
     private sealed record Layout(bool PvP, Piece[] Pieces,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? WavesEnabled = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? WavesEnabled = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ArenaBackdrop? Background = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LightingScene Lighting = null);
     private sealed record Piece(ArenaPieceKind Kind, int X, int Y, int Width, int Height, int Travel = 0,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Wave = 0,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Flipped = false,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] CrusherTrigger Trigger = CrusherTrigger.Both);
-    private static readonly JsonSerializerOptions Json = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] CrusherTrigger Trigger = CrusherTrigger.Both,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpawnDelayTicks = 0,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MountSlot = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LocalLight[] Lights = null);
+    [JsonSourceGenerationOptions(
+        GenerationMode = JsonSourceGenerationMode.Metadata,
+        PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
         WriteIndented = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = { new LevelPieceKindConverter(), new JsonStringEnumConverter() }
+        Converters = new[] { typeof(LevelPieceKindConverter), typeof(JsonStringEnumConverter<CrusherTrigger>), typeof(LevelBackdropConverter) })]
+    [JsonSerializable(typeof(Layout))]
+    [JsonSerializable(typeof(Piece[]))]
+    private sealed partial class LevelJson : JsonSerializerContext
+    {
+    }
+
+    private sealed class LevelBackdropConverter : JsonConverter<ArenaBackdrop>
+    {
+        private static readonly JsonConverter<ArenaBackdrop> EnumConverter = (JsonConverter<ArenaBackdrop>)
+            new JsonStringEnumConverter<ArenaBackdrop>().CreateConverter(typeof(ArenaBackdrop), new JsonSerializerOptions());
+
+        private static readonly Dictionary<string, ArenaBackdrop> FormerNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["SwitchbackPass"] = ArenaBackdrop.CumulusBlue,
+            ["TidebellReach"] = ArenaBackdrop.CrescentDrift,
+            ["Cinderworks"] = ArenaBackdrop.LancetChapel,
+            ["LanternCenote"] = ArenaBackdrop.LancetChapel,
+            ["MeridianWatch"] = ArenaBackdrop.CrescentDrift
+        };
+
+        public override ArenaBackdrop Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.String && FormerNames.TryGetValue(reader.GetString().Trim(), out var mapped))
+                return mapped;
+            var value = EnumConverter.Read(ref reader, type, options);
+            // The previous converter also accepted numeric IDs. The first three still map directly.
+            return (int)value switch
+            {
+                3 => ArenaBackdrop.LancetChapel,
+                4 => ArenaBackdrop.CrescentDrift,
+                _ => value
+            };
+        }
+
+        public override void Write(Utf8JsonWriter writer, ArenaBackdrop value, JsonSerializerOptions options) =>
+            EnumConverter.Write(writer, value, options);
+    }
+
+    // Level files use the current names. Match and replay hashes keep the historical wire spelling.
+    private static readonly Dictionary<ArenaPieceKind, string> WireNames = new()
+    {
+        [ArenaPieceKind.SolidBlock] = "Solid", [ArenaPieceKind.OneWayPlatform] = "OneWay",
+        [ArenaPieceKind.FallingPlatform] = "Falling", [ArenaPieceKind.BreakableBlock] = "Breakable",
+        [ArenaPieceKind.HorizontalPlatform] = "MovingX", [ArenaPieceKind.VerticalPlatform] = "MovingY",
+        [ArenaPieceKind.Feather] = "Wings", [ArenaPieceKind.Glass] = "MoonGlass",
+        [ArenaPieceKind.Player1Spawn] = "Player1", [ArenaPieceKind.Player2Spawn] = "Player2",
+        [ArenaPieceKind.Player3Spawn] = "Player3", [ArenaPieceKind.Player4Spawn] = "Player4",
+        [ArenaPieceKind.FlyingEye] = "Flyer", [ArenaPieceKind.ArmorArcher] = "RedPavise"
     };
-    private sealed class LevelPieceKindConverter : JsonConverter<ArenaPieceKind>
+
+    private static readonly Dictionary<string, ArenaPieceKind> LegacyNames = WireNames
+        .ToDictionary(pair => pair.Value, pair => pair.Key, StringComparer.OrdinalIgnoreCase);
+
+    private class LevelPieceKindConverter : JsonConverter<ArenaPieceKind>
     {
         private static readonly JsonConverter<ArenaPieceKind> EnumConverter = (JsonConverter<ArenaPieceKind>)
             new JsonStringEnumConverter<ArenaPieceKind>().CreateConverter(typeof(ArenaPieceKind), new JsonSerializerOptions());
 
-        public override ArenaPieceKind Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
-            reader.TokenType == JsonTokenType.String &&
-            string.Equals(reader.GetString(), "Flying5", StringComparison.OrdinalIgnoreCase)
-                ? ArenaPieceKind.BellEye : EnumConverter.Read(ref reader, type, options);
+        public override ArenaPieceKind Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.String)
+            {
+                string name = reader.GetString().Trim();
+                if (string.Equals(name, "Flying5", StringComparison.OrdinalIgnoreCase))
+                    return ArenaPieceKind.BellEye;
+                if (LegacyNames.TryGetValue(name, out var kind))
+                    return kind;
+            }
+            return EnumConverter.Read(ref reader, type, options);
+        }
 
         public override void Write(Utf8JsonWriter writer, ArenaPieceKind value, JsonSerializerOptions options) =>
             EnumConverter.Write(writer, value, options);
     }
 
-    // Preserve existing Windows lobby hashes while making them independent of the host OS.
-    private static readonly JsonSerializerOptions FingerprintJson = new(Json) { NewLine = "\r\n" };
+    private sealed class WireKindConverter : LevelPieceKindConverter
+    {
+        public override void Write(Utf8JsonWriter writer, ArenaPieceKind value, JsonSerializerOptions options)
+        {
+            if (WireNames.TryGetValue(value, out string name))
+                writer.WriteStringValue(name);
+            else
+                base.Write(writer, value, options);
+        }
+    }
+
+    private static readonly LevelJson FingerprintJson = CreateFingerprintJson();
+
+    private static LevelJson CreateFingerprintJson()
+    {
+        var options = new JsonSerializerOptions(LevelJson.Default.Options) { NewLine = "\r\n" };
+        options.Converters.Insert(0, new WireKindConverter());
+        return new LevelJson(options);
+    }
 
     private static readonly string Root = Path.Combine(
         File.Exists(Path.Combine(Environment.CurrentDirectory, "Tower.sln"))
             ? Environment.CurrentDirectory : AppContext.BaseDirectory,
         "Levels");
 
-    public static string Encode(ArenaDefinition arena) => Encode(arena, Json);
+    public static string Encode(ArenaDefinition arena) => Encode(arena, LevelJson.Default);
 
-    private static string Encode(ArenaDefinition arena, JsonSerializerOptions options)
+    internal static ArenaDefinition LoadMovementLab() =>
+        Decode(File.ReadAllText(Path.Combine(Root, "training", "movement-lab.json")));
+
+    private static int LightOffset(int position, int origin, int size) =>
+        (position - origin + size + size / 2) % size - size / 2;
+
+    private static int LightPosition(int offset, int origin, int size) =>
+        (origin + offset % size + size) % size;
+
+    private static string Encode(ArenaDefinition arena, LevelJson json, ArenaBackdrop? background = null, LightingScene lighting = null)
     {
-        var data = new Piece[arena.Pieces.Length];
-        for (int i = 0; i < data.Length; i++)
+        var data = new List<Piece>(arena.Pieces.Length);
+        var attachments = lighting?.Lights?.Where(l => l.OwnerPiece.HasValue).ToLookup(l => l.OwnerPiece.Value);
+        if (attachments?.Count > 0)
+            lighting = lighting with { Lights = lighting.Lights.Where(l => !l.OwnerPiece.HasValue).ToArray() };
+        for (int i = 0; i < arena.Pieces.Length; i++)
         {
             var piece = arena.Pieces[i];
             var bounds = piece.Bounds;
-            data[i] = new Piece(piece.Kind, bounds.X, bounds.Y, bounds.Width, bounds.Height, piece.Travel, piece.Wave, piece.Flipped, piece.Trigger);
+            if (json == FingerprintJson && piece.Kind == ArenaPieceKind.GateLantern) continue;
+            var anchor = piece.StartBounds.Center;
+            var lights = attachments?[i].Select(l => l with { X = LightOffset(l.X, anchor.X, CoopWorld.Width),
+                Y = LightOffset(l.Y, anchor.Y, CoopWorld.Height) }).ToArray();
+            data.Add(new Piece(piece.Kind, bounds.X, bounds.Y, bounds.Width, bounds.Height, piece.Travel, piece.Wave, piece.Flipped, piece.Trigger, piece.SpawnDelayTicks, piece.MountSlot, lights is { Length: > 0 } ? lights : null));
         }
-        return arena.PvP || !arena.WavesEnabled
-            ? JsonSerializer.Serialize(new Layout(arena.PvP, data, arena.WavesEnabled == !arena.PvP ? null : arena.WavesEnabled), options)
-            : JsonSerializer.Serialize(data, options);
+        return lighting != null || background.HasValue || arena.PvP || !arena.WavesEnabled
+            ? JsonSerializer.Serialize(new Layout(arena.PvP, data.ToArray(), arena.WavesEnabled == !arena.PvP ? null : arena.WavesEnabled, background, lighting), json.Layout)
+            : JsonSerializer.Serialize(data.ToArray(), json.PieceArray);
     }
 
-    public static ArenaDefinition Decode(string text, bool? pvp = null)
+    public static ArenaDefinition Decode(string text, bool? pvp = null) => Decode(text, pvp, out _, out _);
+
+    private static ArenaDefinition Decode(string text, bool? pvp, out ArenaBackdrop? background, out LightingScene lighting)
     {
         var layout = text.AsSpan().TrimStart().StartsWith("{", StringComparison.Ordinal)
-            ? JsonSerializer.Deserialize<Layout>(text, Json)
-            : new Layout(false, JsonSerializer.Deserialize<Piece[]>(text, Json));
+            ? JsonSerializer.Deserialize(text, LevelJson.Default.Layout)
+            : new Layout(false, JsonSerializer.Deserialize(text, LevelJson.Default.PieceArray));
+        background = layout?.Background;
+        if (background is { } choice && !Enum.IsDefined(choice))
+            throw new InvalidDataException("Unknown level background.");
         var pieces = layout?.Pieces;
         if (pieces == null || pieces.Any(p => p == null))
             throw new InvalidDataException("The level needs a list of pieces.");
-        return new ArenaDefinition(pieces.Select(p => new ArenaPiece(p.Kind, p.X, p.Y, p.Width, p.Height, p.Travel, p.Wave, p.Flipped, p.Trigger)),
-            pvp ?? layout.PvP, layout.WavesEnabled);
+        var authored = pieces.Select(p => new ArenaPiece(p.Kind, p.X, p.Y, p.Width, p.Height, p.Travel, p.Wave,
+            p.Flipped, p.Trigger, p.SpawnDelayTicks) { MountSlot = p.MountSlot }).ToList();
+        lighting = layout.Lighting;
+        if (lighting?.Lights is { } lights && lights.Any(l => l?.Fixture == "GateLantern"))
+        {
+            var migrated = (LocalLight[])lights.Clone();
+            for (int i = 0; i < lights.Length; i++)
+            {
+                var l = lights[i];
+                if (l?.Fixture != "GateLantern") continue;
+                migrated[i] = l with { Fixture = null, PlatformSlot = null, OwnerPiece = authored.Count };
+                authored.Add(new ArenaPiece(ArenaPieceKind.GateLantern, l.X, l.Y, 1, 1) { MountSlot = l.PlatformSlot });
+            }
+            lighting = lighting with { Lights = migrated };
+        }
+        if (pieces.Any(p => p.Lights is { Length: > 0 }))
+        {
+            lighting ??= new LightingScene("#101020");
+            var combined = new List<LocalLight>(lighting.Lights ?? []);
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                if (pieces[i].Lights == null) continue;
+                var anchor = authored[i].StartBounds.Center;
+                foreach (var l in pieces[i].Lights)
+                {
+                    if (l == null || l.Fixture != null) throw new InvalidDataException("Invalid attached light.");
+                    combined.Add(l with { OwnerPiece = i, X = LightPosition(l.X, anchor.X, CoopWorld.Width),
+                        Y = LightPosition(l.Y, anchor.Y, CoopWorld.Height) });
+                }
+            }
+            lighting = lighting with { Lights = combined.ToArray() };
+        }
+        var arena = new ArenaDefinition(authored, pvp ?? layout.PvP, layout.WavesEnabled);
+        lighting?.Validate(arena);
+        return arena;
     }
 
     public static byte[] Fingerprint(ArenaDefinition arena) =>
         SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Encode(arena, FingerprintJson)));
 
-    public static LevelFile[] List(string root = null)
+    public static LevelFile[] List(string root = null, bool includeStudies = false)
     {
+        root ??= Root;
         var files = new Dictionary<string, LevelFile>(StringComparer.OrdinalIgnoreCase);
-        ReadRoot(root ?? Root, files);
-        return files.Values.OrderBy(f => f.PvP).ThenBy(f => int.Parse(f.World.AsSpan(5)))
-            .ThenBy(f => int.Parse(f.Name.AsSpan(f.World.Length + 1))).ToArray();
+        ReadRoot(root, files);
+        if (includeStudies)
+            ReadMode(Path.Combine(root, "training"), files, pvp: false, studies: true);
+        return files.Values.OrderBy(f => f.PvP).ThenBy(f => IsStudyWorld(f.World))
+            .ThenBy(f => int.Parse(f.World.AsSpan(IsStudyWorld(f.World) ? "visuals_".Length : "world".Length)))
+            .ThenBy(f => f.Name == f.World ? 0 : int.Parse(f.Name.AsSpan(f.World.Length + 1))).ToArray();
     }
 
     private static void ReadRoot(string root, Dictionary<string, LevelFile> files)
@@ -101,14 +254,14 @@ internal static class LevelFiles
         ReadMode(Path.Combine(root, "pvp"), files, pvp: true);
     }
 
-    private static void ReadMode(string root, Dictionary<string, LevelFile> files, bool pvp)
+    private static void ReadMode(string root, Dictionary<string, LevelFile> files, bool pvp, bool studies = false)
     {
         if (!Directory.Exists(root))
             return;
         foreach (string directory in Directory.GetDirectories(root))
         {
             string world = Path.GetFileName(directory);
-            if (!IsWorldName(world))
+            if (!(studies ? IsStudyWorld(world) : IsWorldName(world)))
                 continue;
             foreach (string path in Directory.GetFiles(directory, "*.json"))
             {
@@ -118,7 +271,8 @@ internal static class LevelFiles
                 string key = $"{(pvp ? "pvp" : "pve")}/{world}/{name}";
                 try
                 {
-                    files[key] = new LevelFile(world, name, Decode(File.ReadAllText(path), pvp));
+                    var arena = Decode(File.ReadAllText(path), pvp, out var background, out var lighting);
+                    files[key] = new LevelFile(world, name, arena) { BackgroundOverride = background, Lighting = lighting };
                 }
                 catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or
                                                 JsonException or ArgumentException or InvalidDataException)
@@ -131,15 +285,17 @@ internal static class LevelFiles
 
     public static string Save(LevelFile file, string root = null)
     {
-        if (!IsWorldName(file.World) || !IsLevelName(file.World, file.Name))
-            throw new ArgumentException("Use worldN/worldN-N for level names.");
-        string folder = Path.Combine(root ?? Root, file.Mode, file.World);
+        file.Lighting?.Validate(file.Arena);
+        bool study = !file.PvP && IsStudyWorld(file.World);
+        if ((!study && !IsWorldName(file.World)) || !IsLevelName(file.World, file.Name))
+            throw new ArgumentException("Use worldN/worldN-N for levels. A visual study uses its visuals_N folder name, with an optional numbered suffix.");
+        string folder = Path.Combine(root ?? Root, study ? "training" : file.Mode, file.World);
         Directory.CreateDirectory(folder);
         string path = Path.Combine(folder, file.Name + ".json");
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(temp, Encode(file.Arena));
+            File.WriteAllText(temp, Encode(file.Arena, LevelJson.Default, file.BackgroundOverride, file.Lighting));
             File.Move(temp, path, overwrite: true);
         }
         finally
@@ -152,7 +308,10 @@ internal static class LevelFiles
 
     private static bool IsWorldName(string name) =>
         name.StartsWith("world", StringComparison.Ordinal) && IsNumber(name.AsSpan(5));
+    private static bool IsStudyWorld(string name) =>
+        name.StartsWith("visuals_", StringComparison.Ordinal) && IsNumber(name.AsSpan("visuals_".Length));
     private static bool IsLevelName(string world, string name) =>
+        (name == world && IsStudyWorld(world)) ||
         name.StartsWith(world + "-", StringComparison.Ordinal) && IsNumber(name.AsSpan(world.Length + 1));
     private static bool IsNumber(ReadOnlySpan<char> number) =>
         int.TryParse(number, System.Globalization.NumberStyles.None, null, out int value) && value > 0;

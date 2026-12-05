@@ -10,8 +10,9 @@ public sealed class ConfigurationTests
     [Test]
     public void ShippedTuningAndNetworkFingerprintsMatchTheReferenceBuild()
     {
-        Assert.That(GameplayConfiguration.Fingerprint,
+        Assert.That(GameplayConfiguration.LegacyReplayFingerprint,
             Is.EqualTo("95983B572B8E8B4691D2731778456B9FCF2774415CBDFE9A95100B544C1A03FB"));
+        Assert.That(GameplayConfiguration.Fingerprint, Is.Not.EqualTo(GameplayConfiguration.LegacyReplayFingerprint));
         Assert.That(Convert.ToHexString(NetworkProfile.Fingerprint),
             Is.EqualTo("99AFABB0E028F4C8AF1E83278377F52718AFC1B73085BFBE75186291D434409B"));
     }
@@ -23,11 +24,11 @@ public sealed class ConfigurationTests
         try
         {
             File.WriteAllText(path, "{}");
-            var defaults = ConfigFile.Read<PlayerTuning>(path);
+            var defaults = ConfigFile.Read(path, ConfigJson.Default.PlayerTuning, new PlayerTuning());
             Assert.That(defaults.DodgeBufferTicks, Is.EqualTo(new PlayerTuning().DodgeBufferTicks));
 
             File.WriteAllText(path, """{"Unknown":1}""");
-            Assert.Throws<JsonException>(() => ConfigFile.Read<PlayerTuning>(path));
+            Assert.Throws<JsonException>(() => ConfigFile.Read(path, ConfigJson.Default.PlayerTuning, new PlayerTuning()));
         }
         finally
         {
@@ -39,6 +40,54 @@ public sealed class ConfigurationTests
     public void GeneratedNetworkReaderRequiresProfiles()
     {
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("{}", ConfigJson.Default.Configuration));
+    }
+
+    [Test]
+    public void EnemyTuningPreservesOmittedDefeatDefaultsAndExplicitZero()
+    {
+        var settings = ConfigFile.DeserializeWithDefaults("""{"Flyer":{},"Flying5":{"DefeatTicks":0}}""",
+            ConfigJson.Default.EnemySettings, new GameplayConfiguration.EnemySettings { Flyer = new(), BellEye = new(), Flying5 = new() },
+            ["BellEye", "Flying5"]);
+
+        Assert.That(settings.Flyer.DefeatTicks, Is.EqualTo(new FlyingEyeTuning().DefeatTicks));
+        Assert.That(settings.Flyer.DefeatTravelPixels, Is.EqualTo(new FlyingEyeTuning().DefeatTravelPixels));
+        Assert.That(settings.Flyer.DefeatFallPixels, Is.EqualTo(new FlyingEyeTuning().DefeatFallPixels));
+        Assert.That(settings.BellEye, Is.Null);
+        Assert.That(settings.Flying5.DefeatTicks, Is.Zero);
+        Assert.That(settings.Flying5.DefeatTravelPixels, Is.EqualTo(new BellEyeTuning().DefeatTravelPixels));
+        Assert.That(settings.Flying5.DefeatFallPixels, Is.EqualTo(new BellEyeTuning().DefeatFallPixels));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void LegacyLevelNamesSaveWithCanonicalNamesAndKeepTheirFingerprint(bool objectLayout)
+    {
+        (string Old, string Current)[] names =
+        [
+            ("Player1", "Player1Spawn"), ("Player2", "Player2Spawn"),
+            ("Player3", "Player3Spawn"), ("Player4", "Player4Spawn"),
+            ("Archer", "Archer"), ("RedPavise", "ArmorArcher"), ("Flyer", "FlyingEye"), ("Flying5", "BellEye"),
+            ("Solid", "SolidBlock"), ("OneWay", "OneWayPlatform"), ("Falling", "FallingPlatform"),
+            ("Breakable", "BreakableBlock"), ("MovingX", "HorizontalPlatform"), ("MovingY", "VerticalPlatform"),
+            ("JumpPad", "JumpPad"), ("Wings", "Feather"), ("MoonGlass", "Glass"), ("Crusher", "Crusher")
+        ];
+        var pieces = names.Select((pair, i) => new
+        {
+            kind = pair.Old, x = 20 + 20 * i, y = i < 4 ? 50 : i < 8 ? 120 : 190,
+            width = 1, height = 1, travel = pair.Old is "MovingX" or "MovingY" or "Crusher" ? 10 : 0,
+            wave = pair.Old == "RedPavise" ? 1 : 0, flipped = pair.Old == "RedPavise"
+        }).ToArray();
+        string legacy = objectLayout ? JsonSerializer.Serialize(new { pvP = true, wavesEnabled = true, pieces })
+            : JsonSerializer.Serialize(pieces);
+        var arena = LevelFiles.Decode(legacy);
+        string encoded = LevelFiles.Encode(arena);
+        using var saved = JsonDocument.Parse(encoded);
+        var array = objectLayout ? saved.RootElement.GetProperty("pieces") : saved.RootElement;
+        Assert.That(array.EnumerateArray().Select(p => p.GetProperty("kind").GetString()),
+            Is.EqualTo(names.Select(n => n.Current)));
+        var loaded = LevelFiles.Decode(encoded);
+        Assert.That(loaded.Pieces.ToArray(), Is.EqualTo(arena.Pieces.ToArray()));
+        Assert.That(LevelFiles.Fingerprint(loaded), Is.EqualTo(LevelFiles.Fingerprint(arena)));
     }
 
     [TestCase("pve/world1/world1-1", "29CAC3051B5B4E99573EAF90D586B54CB2B5D194C33AFCE02B3DF9EFE400107C")]

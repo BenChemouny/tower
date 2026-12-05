@@ -24,6 +24,14 @@ public sealed partial class CoopWorld
         arrow.Age = MaxArrowAge;
     }
 
+    public int ArrowDamageInset(int id)
+    {
+        var kind = actors[id].Kind;
+        if (Tuning.ExpandedArrowContact && id >= PlayerCapacity && kind != ArenaPieceKind.BellEye)
+            return -1;
+        return IsFlyer(kind) ? 0 : Tuning.Arrows.ArrowDamageInsetPixels;
+    }
+
     private void ArrowContact(ref Arrow arrow, int previousX, int previousY)
     {
         if (IsRecoverable(arrow))
@@ -48,9 +56,10 @@ public sealed partial class CoopWorld
         for (int target = 0; target < actors.Length; target++)
         {
             ref Actor a = ref actors[target];
-            int inset = !IsFlyer(a.Kind) ? Tuning.Arrows.ArrowDamageInsetPixels : 0;
+            int inset = ArrowDamageInset(target);
+            int tipRadius = Tuning.ExpandedArrowContact ? 1 : 0;
             if (!IsTangible(target) || (arrow.HitMask & (1 << target)) != 0 || IsProtectedFromOwnArrow(arrow, target) ||
-                !ArrowZoneContains(target, arrow.X, arrow.Y, -inset))
+                !ArrowZoneContains(target, arrow.X, arrow.Y, tipRadius - inset, strictOverlap: tipRadius != 0))
                 continue;
             if (IsCatchProtected(a))
             {
@@ -63,6 +72,12 @@ public sealed partial class CoopWorld
             if (!IsArrowOwner(arrow, target) && sameTeam && !teammateDamage)
                 continue;
 
+            // Classify the side at contact, before a late-catch window can change the facing.
+            if (a.Kind == ArenaPieceKind.ArmorArcher && HitsBackShield(target, arrow, previousX, previousY, inset - tipRadius))
+            {
+                ResolveArrowHit(ref arrow, target, backShield: true);
+                return;
+            }
             if (!IsFlyer(a.Kind) && ActionTick >= a.ProtectedUntil)
             {
                 arrow.Mode = 3;
@@ -76,6 +91,14 @@ public sealed partial class CoopWorld
         }
     }
 
+    private bool HitsBackShield(int target, Arrow arrow, int previousX, int previousY, int inset)
+    {
+        var actor = actors[target];
+        int previousDy = Difference(actor.Y, previousY, Height);
+        return Math.Sign(arrow.Vx) == actor.Facing && Difference(actor.X, previousX, Width) * actor.Facing < 0 &&
+            previousDy >= -(BodyHeight(target, actor) - inset) * Scale && previousDy < -inset * Scale;
+    }
+
     private bool IsArrowOwner(Arrow arrow, int target) =>
         arrow.Owner == target && arrow.OwnerGeneration == actors[target].Generation;
 
@@ -84,7 +107,7 @@ public sealed partial class CoopWorld
 
     public static bool IsCatchProtected(Actor actor) => actor.Dash > 0 || actor.CatchStop > 0;
 
-    private void ResolveArrowHit(ref Arrow arrow, int target, bool bellEyeWeakHit = false)
+    private void ResolveArrowHit(ref Arrow arrow, int target, bool bellEyeWeakHit = false, bool backShield = false)
     {
         arrow.Mode = 1;
         arrow.PendingTarget = arrow.PendingUntil = 0;
@@ -94,7 +117,7 @@ public sealed partial class CoopWorld
         var actor = actors[target];
         bool shielded = actor.Shield != 0;
         bool armored = actor.Kind == ArenaPieceKind.BellEye && !bellEyeWeakHit;
-        bool protectedFromDamage = armored || ActionTick < actor.ProtectedUntil || IsCatchProtected(actor);
+        bool protectedFromDamage = backShield || armored || ActionTick < actor.ProtectedUntil || IsCatchProtected(actor);
         int height = BodyHeight(target, actor);
         if (!protectedFromDamage)
         {
@@ -245,8 +268,11 @@ public sealed partial class CoopWorld
             a.CatchVy = a.Vy;
         }
         a.Vx = a.Vy = a.JumpHold = 0;
-        EndDodge(ref a, false);
+        bool counterShot = target < PlayerCapacity && Tuning.DashCancelShots;
+        EndDodge(ref a, false, keepShot: counterShot);
         a.CatchStop = Tuning.Player.CatchStopTicks;
+        if (counterShot)
+            a.FollowupShotTicks = 2; // One active tick after catch stop.
         counters.Catches++;
         Sounds |= WorldSound.Catch;
 
@@ -258,13 +284,14 @@ public sealed partial class CoopWorld
 
     private bool ActorContains(int id, int x, int y) => ArrowZoneContains(id, x, y, 0);
 
-    private bool ArrowZoneContains(int id, int x, int y, int padding)
+    private bool ArrowZoneContains(int id, int x, int y, int padding, bool strictOverlap = false)
     {
         Actor a = actors[id];
         int dx = Difference(a.X, x, Width);
         int dy = Difference(a.Y, y, Height);
         int halfWidth = BodyWidth(id) * Scale / 2 + padding * Scale;
-        return dx >= -halfWidth && dx < halfWidth &&
-            dy >= -(BodyHeight(id, a) + padding) * Scale && dy < padding * Scale;
+        int edge = strictOverlap ? 1 : 0;
+        return dx >= -halfWidth + edge && dx < halfWidth &&
+            dy >= -(BodyHeight(id, a) + padding) * Scale + edge && dy < padding * Scale;
     }
 }

@@ -17,6 +17,8 @@ public sealed class Game1 : Game
     private RenderTarget2D arenaTarget;
     private RenderTarget2D inGameUiTarget;
     private SpriteBatch arenaComposite;
+    private ArenaView arenaView;
+    private readonly GraphicsDeviceManager graphics;
     private CoopLobby lobby;
     private SteamCoopLobby steam;
     private TowerUi ui;
@@ -31,7 +33,7 @@ public sealed class Game1 : Game
         this.launchInvite = launchInvite;
         this.relayOnly = relayOnly;
         this.recordingPath = recordingPath;
-        _ = new GraphicsDeviceManager(this)
+        graphics = new GraphicsDeviceManager(this)
         {
             PreferredBackBufferWidth = ArenaLayout.Width * 3,
             PreferredBackBufferHeight = CoopWorld.Height * 3,
@@ -53,7 +55,8 @@ public sealed class Game1 : Game
         base.Initialize();
         steam = new SteamCoopLobby(relayOnly);
         audio = new GameAudio();
-        lobby = new CoopLobby(GraphicsDevice, steam, recordingPath, audio);
+        arenaView = new ArenaView(GraphicsDevice);
+        lobby = new CoopLobby(arenaView, steam, recordingPath, audio);
         if (launchInvite != 0)
             lobby.QueueSteamInvite(launchInvite);
         ui = new TowerUi(this, lobby, audio);
@@ -64,6 +67,7 @@ public sealed class Game1 : Game
 
     private void ReleaseRenderTargets(object sender, EventArgs args)
     {
+        ui?.ResetLevelPreview();
         arenaTarget?.Dispose();
         arenaTarget = null;
         inGameUiTarget?.Dispose();
@@ -76,8 +80,14 @@ public sealed class Game1 : Game
             lobby.Text(input.Character);
     }
 
-    internal void OpenSolo() => ui.OpenLevelPicker(level => lobby.OpenPractice(level: level));
-    internal void OpenPlayground() => ui.OpenLevelPicker(level => lobby.OpenPractice(playground: true, level));
+    internal void ToggleEditorFullscreen()
+    {
+        graphics.HardwareModeSwitch = false;
+        graphics.ToggleFullScreen();
+    }
+
+    internal void OpenSolo() => ui.OpenLevelPicker(level => lobby.OpenPractice(level: level), solo: true);
+    internal void OpenPlayground() => ui.OpenLevelPicker(level => lobby.OpenPractice(playground: true, level), includeStudies: true);
     internal void ChooseLobby(bool steamLobby) => ui.OpenLevelPicker(level => lobby.OpenLobby(steamLobby, level));
     protected override void Draw(GameTime gameTime)
     {
@@ -90,6 +100,7 @@ public sealed class Game1 : Game
         bool inArena = !ui.LevelScreenActive && (lobby.Session.Playing || lobby.Session.InPractice);
         Rectangle layout = ArenaLayout.Fit(width, height, ui.EditingLevel ? ArenaScaling.AspectFit : ui.Scaling);
         ui.Layout(width, height, inArena || ui.EditingLevel ? layout : null);
+        ui.PrepareLevelPreview(arenaView);
         if (inArena)
         {
             arenaTarget ??= new RenderTarget2D(GraphicsDevice, CoopWorld.Width, CoopWorld.Height);
@@ -112,11 +123,19 @@ public sealed class Game1 : Game
             GraphicsDevice.SetRenderTarget(null);
         }
         GraphicsDevice.Viewport = new Viewport(0, 0, width, height);
-        GraphicsDevice.Clear(ClearColor);
+        GraphicsDevice.Clear(ui.EditingLevel ? new Color(20, 24, 29) : ClearColor);
         if (inArena || ui.EditingLevel)
         {
             arenaComposite.Begin(samplerState: SamplerState.PointClamp);
-            arenaComposite.Draw(inArena ? arenaTarget : ui.EditorPreview, ArenaLayout.Arena(layout, ui.UsesToolDock), Color.White);
+            var arenaBounds = ui.EditingLevel ? ui.EditorBounds : ArenaLayout.Arena(layout, ui.UsesToolDock);
+            if (inArena && lobby.InspectLighting)
+            {
+                int zoom = Math.Min(arenaBounds.Width / CoopWorld.Width, arenaBounds.Height / CoopWorld.Height);
+                if (zoom >= 1)
+                    arenaBounds = new Rectangle(arenaBounds.Center.X - CoopWorld.Width * zoom / 2,
+                        arenaBounds.Center.Y - CoopWorld.Height * zoom / 2, CoopWorld.Width * zoom, CoopWorld.Height * zoom);
+            }
+            arenaComposite.Draw(inArena ? arenaTarget : ui.LevelPreview, arenaBounds, Color.White);
             if (inArena)
                 arenaComposite.Draw(inGameUiTarget, Vector2.Zero, Color.White * InGameUiOpacity);
             arenaComposite.End();
@@ -140,7 +159,7 @@ public sealed class Game1 : Game
         var input = new HostInput(keyboard, previousKeyboard,
             active ? GamePad.GetState(PlayerIndex.One) : default, active);
         previousKeyboard = keyboard;
-        if (input.Pressed(Keys.Escape))
+        if (input.Pressed(Keys.Escape) && !ui.EditingLevel && !ui.HandleLoadoutEscape())
         {
             if (ui.EditorPlaytest)
                 lobby.ExitArena();
@@ -151,11 +170,14 @@ public sealed class Game1 : Game
             }
         }
 
+        bool selectingOnline = lobby.Session.Match.SelectingLoadout;
         lobby.EditingJoinCode = ui.EditingJoinCode;
         if (!steam.OverlayActive && (ui.HandleMenuKeyboard(input) || ui.LevelScreenActive))
             lobby.EditingJoinCode = false;
         else if (!ui.LevelScreenActive)
             lobby.Update(input);
+        if (selectingOnline && ui.LevelScreenActive && lobby.Session.Match.SelectingLoadout)
+            lobby.Session.Update(0);
         base.Update(gameTime);
         if (lobby.EditingJoinCode && input.Pressed(Keys.Enter))
             ui.SubmitJoinCode(lobby);
@@ -186,6 +208,7 @@ public sealed class Game1 : Game
         Window.TextInput -= OnTextInput;
         ui?.Close();
         lobby?.Dispose();
+        arenaView?.Dispose();
         audio?.Dispose();
         steam?.Dispose();
         GraphicsDevice.DeviceResetting -= ReleaseRenderTargets;

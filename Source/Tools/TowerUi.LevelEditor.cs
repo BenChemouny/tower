@@ -7,7 +7,6 @@ using Gum.Forms.Controls;
 using Gum.GueDeriving;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using Microsoft.Xna.Framework.Input;
 using Tower.App;
 using Tower.Presentation;
 using Tower.Session.Configuration;
@@ -18,59 +17,40 @@ namespace Tower.UI;
 
 internal sealed partial class TowerUi
 {
-    private ContainerRuntime levelPicker, levelEditorPage;
-    private Rectangle editorArena;
-    private readonly List<FrameworkElement> levelControls = new(), editorControls = new();
+    private ContainerRuntime levelPicker;
+    private readonly List<FrameworkElement> levelControls = new();
     private Action<LevelFile> levelChosen;
-    private LevelFile[] availableLevels = Array.Empty<LevelFile>();
-    private LevelFile[] worldLevels = Array.Empty<LevelFile>();
-    private string[] levelWorlds = Array.Empty<string>();
+    private LevelFile[] availableLevels = [], worldLevels = [];
+    private string[] levelWorlds = [];
     private int levelWorldIndex, worldLevelIndex;
-    private bool pickerPvP;
-    private Button steamLevel, udpLevel;
-    private TextRuntime pickerWorld, pickerLevel, pickerStatus, pickerContents, editorName, editorStatus, travelLabel, editorHelp;
-    private Button pickerMode, pickerSelect, worldBack, worldNext, levelBack, levelNext, undoLevel, travelBack, travelNext;
-    private Button[] brushes, editorGroups;
-    private Button editorClear, editorFlip, mirrorLeft, mirrorRight, crusherTrigger;
-    private Button redoLevel, selectTool, pickerNewLevel, pickerNewWorld, waveBack, waveNext, editorWaveToggle, itemWaveBack, itemWaveNext;
-    private TextRuntime editorProperties, waveLabel, itemWaveLabel, mirrorLabel;
-    private int editorGroup;
-    private bool selecting, editorPlaytest, editorPicker;
-    private const int ToolsGroup = 1, BrushTop = 214;
-    private static readonly string[] GroupNames = { "TERRAIN", "TOOLS", "POWER-UPS", "JUMP PADS", "SPAWNS", "ENEMIES" };
-    private static int BrushGroup(ArenaPieceKind kind) => kind switch
-    {
-        ArenaPieceKind.Wings => 2,
-        ArenaPieceKind.JumpPad => 3,
-        _ when ArenaDefinition.PlayerSpawnSlot(kind) >= 0 => 4,
-        _ => ArenaDefinition.IsEnemySpawn(kind) ? 5 : 0
-    };
-    private Texture2D pickerTexture, editorTexture;
-    private readonly Color[] previewPixels = new Color[CoopWorld.Width * CoopWorld.Height];
+    private bool pickerPvP, editorPlaytest, editorPicker, discardArmed;
+    private Button steamLevel, udpLevel, pickerMode, pickerSelect, worldBack, worldNext, levelBack, levelNext, pickerNewLevel, pickerNewWorld;
+    private TextRuntime pickerWorld, pickerLevel, pickerStatus, pickerContents;
+    private RenderTarget2D levelPreview;
+    private bool previewDirty, previewWasEditor;
     private LevelEditor editor;
-    private ArenaPieceKind brush = ArenaPieceKind.Solid;
-    private int travel = 40;
-    private ArenaPoint? strokeStart, strokeEnd;
-    private MouseState priorEditorMouse;
-    private bool discardArmed;
-    private static readonly string[] BrushNames =
+    private BrushWorkbench workbench;
+    internal static readonly string[] BrushNames =
     {
-        "SOLID", "ONE-WAY", "FALLING", "BREAKABLE", "MOVE X", "MOVE Y", "JUMP PAD", "WINGS", "P1 SPAWN", "P2 SPAWN", "ARCHER", "FLYER", "BELLEYE", "P3 SPAWN", "P4 SPAWN", "MOON GLASS", "CRUSHER"
+        "Solid Block", "One-Way Platform", "Falling Platform", "Breakable Block",
+        "Horizontal Platform", "Vertical Platform", "Jump Pad", "Feather", "Player 1 Spawn", "Player 2 Spawn",
+        "Archer", "Flying Eye", "Bell Eye", "Player 3 Spawn", "Player 4 Spawn", "Glass", "Crusher", "Armor Archer", "Gate Lantern"
     };
 
+    public Rectangle EditorBounds => workbench.Arena;
     public bool EditorPlaytest => editorPlaytest;
-    public bool LevelScreenActive => levelChosen != null || EditingLevel;
+    public bool LevelScreenActive => ShowingLoadout || levelChosen != null || EditingLevel;
     public bool EditingLevel => editor != null && levelChosen == null && !editorPlaytest;
-    public Texture2D EditorPreview => editorTexture;
+    public Texture2D LevelPreview => levelPreview;
 
     private void CreateLevelScreens(Game1 game, CoopLobby flow)
     {
+        CreateLoadoutScreen(game.GraphicsDevice, flow);
         levelPicker = Layer();
         levelPicker.Width = CanvasWidth;
-        levelEditorPage = Layer();
-        levelEditorPage.Width = CanvasWidth;
-        pickerTexture = new Texture2D(game.GraphicsDevice, CoopWorld.Width, CoopWorld.Height);
-        editorTexture = new Texture2D(game.GraphicsDevice, CoopWorld.Width, CoopWorld.Height);
+        workbench = new BrushWorkbench(game.GraphicsDevice, () => { discardArmed = false; InvalidateLevelPreview(); }, SaveEditor, () => PlaytestDraft(flow),
+            () => LeaveEditor(OpenEditor), () => LeaveEditor(() => flow.OpenSubmenu(MainSubmenu.Tools)), game.ToggleEditorFullscreen);
+        levelPreview = new RenderTarget2D(game.GraphicsDevice, CoopWorld.Width, CoopWorld.Height);
 
         levelPicker.Children.Add(new SpriteRuntime
         {
@@ -78,7 +58,7 @@ internal sealed partial class TowerUi
             Y = ArenaLayout.PreviewCanvas.Y,
             Width = ArenaLayout.PreviewCanvas.Width,
             Height = ArenaLayout.PreviewCanvas.Height,
-            Texture = pickerTexture,
+            Texture = levelPreview,
             WidthUnits = DimensionUnitType.Absolute,
             HeightUnits = DimensionUnitType.Absolute
         });
@@ -100,7 +80,7 @@ internal sealed partial class TowerUi
         pickerStatus = SidePanelText(levelPicker, "", inset, 255, Amber);
         pickerStatus.MaxNumberOfLines = 7;
         pickerStatus.IsTruncatingWithEllipsisOnLastLine = true;
-        Action(levelPicker, "BACK", inset, 438, buttonWidth, CancelLevelPicker, height: 30);
+        Action(levelPicker, "BACK", inset, 438, buttonWidth, BackFromLevelPicker, height: 30);
 
         pickerNewLevel = Action(levelPicker, "NEW LEVEL", inset, 329, buttonWidth, () => NewEditorFile(false), height: 27);
         pickerNewWorld = Action(levelPicker, "NEW WORLD", inset, 362, buttonWidth, () => NewEditorFile(true), height: 27);
@@ -111,90 +91,6 @@ internal sealed partial class TowerUi
         pickerContents = SidePanelText(levelPicker, "", RightPanel + inset, 54, Ink);
         pickerContents.FontScale = .8f;
 
-        OverlayFrame(levelEditorPage, 0, 0, SideWidth, Height);
-        OverlayFrame(levelEditorPage, RightPanel, 0, SideWidth, Height);
-        const int fileX = RightPanel + inset;
-        selectTool = Action(levelEditorPage, "SELECT", inset, 12, buttonWidth, () =>
-        {
-            selecting = true;
-            RefreshEditor();
-        }, height: 25);
-        editorGroups = new Button[GroupNames.Length];
-        for (int i = 0; i < editorGroups.Length; i++)
-        {
-            int group = i;
-            editorGroups[i] = Action(levelEditorPage, GroupNames[i], inset, 49 + i * 26, buttonWidth,
-                () => SelectGroup(group), height: 23);
-        }
-
-        brushes = new Button[BrushNames.Length];
-        int[] row = new int[GroupNames.Length];
-        for (int i = 0; i < brushes.Length; i++)
-        {
-            var kind = (ArenaPieceKind)i;
-            int group = BrushGroup(kind);
-            brushes[i] = Action(levelEditorPage, BrushNames[i], inset, BrushTop + row[group]++ * 27,
-                buttonWidth, () => SelectBrush(kind), height: 24);
-        }
-        editorHelp = SidePanelText(levelEditorPage, "", inset, 438, Muted);
-
-        editorName = SidePanelText(levelEditorPage, "", fileX, 12, Mint);
-        editorName.FontScale = .55f;
-        editorName.MaxNumberOfLines = 2;
-        editorName.IsTruncatingWithEllipsisOnLastLine = true;
-        editorProperties = SidePanelText(levelEditorPage, "", fileX, 60, Ink);
-        crusherTrigger = Action(levelEditorPage, "TRIGGER", fileX, 126, buttonWidth, () =>
-        {
-            editor.CycleCrusherTrigger();
-            EditorChanged();
-        }, height: 24);
-        travelBack = Action(levelEditorPage, "-", fileX, 227, 22, () => SetTravel(-10), height: 23);
-        travelLabel = SidePanelText(levelEditorPage, "", fileX + 27, 230, Muted);
-        travelLabel.Width = 44;
-        travelNext = Action(levelEditorPage, "+", fileX + 74, 227, 22, () => SetTravel(10), height: 23);
-
-        Action(levelEditorPage, "PLAYTEST", fileX, 257, buttonWidth, () => PlaytestDraft(flow), height: 25);
-        undoLevel = Action(levelEditorPage, "<", fileX, 286, 22, UndoEditor, height: 24);
-        Action(levelEditorPage, "SAVE", fileX + 26, 286, 44, SaveEditor, height: 24);
-        redoLevel = Action(levelEditorPage, ">", fileX + 74, 286, 22, () =>
-        {
-            editor.Redo();
-            EditorChanged();
-        }, height: 24);
-        editorWaveToggle = Action(levelEditorPage, "", fileX, 156, buttonWidth, () =>
-        {
-            editor.ToggleWaves();
-            EditorChanged();
-        }, height: 24);
-        waveBack = Action(levelEditorPage, "<", fileX, 189, 20, () =>
-        {
-            editor.BrowseWave(-1);
-            RefreshEditor();
-        }, height: 23);
-        waveLabel = SidePanelText(levelEditorPage, "", fileX + 23, 192, Mint);
-        waveLabel.Width = 50;
-        waveLabel.FontScale = .65f;
-        waveNext = Action(levelEditorPage, ">", fileX + 76, 189, 20, () =>
-        {
-            editor.BrowseWave(1);
-            RefreshEditor();
-        }, height: 23);
-        itemWaveLabel = SidePanelText(levelEditorPage, "MOVE TO", fileX + 23, 230, Muted);
-        itemWaveLabel.Width = 50;
-        itemWaveLabel.FontScale = .58f;
-        itemWaveBack = Action(levelEditorPage, "<", fileX, 227, 20, () => MoveEditorPieceToWave(-1), height: 23);
-        itemWaveNext = Action(levelEditorPage, ">", fileX + 76, 227, 20, () => MoveEditorPieceToWave(1), height: 23);
-        editorClear = Action(levelEditorPage, "CLEAR", fileX, 316, 46, () => ApplyEditorTool(editor.ClearAll), height: 24);
-        editorFlip = Action(levelEditorPage, "FLIP", fileX + 50, 316, 46, () => ApplyEditorTool(editor.FlipSelected), height: 24);
-        mirrorLeft = Action(levelEditorPage, "<", fileX, 346, 20, () => ApplyEditorTool(() => editor.MirrorTerrain(true)), height: 23);
-        mirrorLabel = SidePanelText(levelEditorPage, "MIRROR", fileX + 25, 349, Mint);
-        mirrorLabel.Width = 48;
-        mirrorRight = Action(levelEditorPage, ">", fileX + 76, 346, 20, () => ApplyEditorTool(() => editor.MirrorTerrain(false)), height: 23);
-        editorStatus = SidePanelText(levelEditorPage, "", fileX, 375, Amber);
-        editorStatus.MaxNumberOfLines = 4;
-        editorStatus.IsTruncatingWithEllipsisOnLastLine = true;
-        Action(levelEditorPage, "BACK", fileX, 438, buttonWidth,
-            () => LeaveEditor(() => flow.OpenSubmenu(MainSubmenu.Tools)), height: 30);
     }
 
     private static void PlaceButton(Button button, int x, int y, int width)
@@ -206,21 +102,17 @@ internal sealed partial class TowerUi
 
     private void OpenEditor()
     {
-        OpenLevelPicker(EditLevel);
+        OpenLevelPicker(file => EditLevel(file), includeStudies: true);
         editorPicker = true;
         pickerNewLevel.IsVisible = pickerNewWorld.IsVisible = true;
     }
 
-    private void EditLevel(LevelFile file)
+    private void EditLevel(LevelFile file, bool isNew = false)
     {
-        editor = new LevelEditor(file);
-        priorEditorMouse = Mouse.GetState();
-        strokeStart = strokeEnd = null;
+        editor = new LevelEditor(file, isNew);
         discardArmed = false;
-        editorStatus.Text = "";
-        SelectGroup(0);
-        selecting = true;
-        RefreshEditor();
+        workbench.Open(editor);
+        InvalidateLevelPreview();
     }
 
     private bool CanLeaveEditor()
@@ -228,7 +120,7 @@ internal sealed partial class TowerUi
         if (editor.Dirty && !discardArmed)
         {
             discardArmed = true;
-            editorStatus.Text = "Unsaved. Save or press again to discard.";
+            workbench.Message("Unsaved changes. Repeat this action to discard.", true);
             return false;
         }
         return true;
@@ -250,7 +142,7 @@ internal sealed partial class TowerUi
             return;
         try
         {
-            var levels = LevelFiles.List();
+            var levels = LevelFiles.List(includeStudies: true);
             string world = levelWorlds.Length == 0 ? "world1" : levelWorlds[levelWorldIndex];
             if (newWorld)
             {
@@ -264,12 +156,12 @@ internal sealed partial class TowerUi
                 next++;
             var arena = new ArenaDefinition(new ArenaPiece[]
             {
-                new(ArenaPieceKind.Player1, 55, 100, 1, 1),
-                new(ArenaPieceKind.Player2, 265, 100, 1, 1)
+                new(ArenaPieceKind.Player1Spawn, 55, 100, 1, 1),
+                new(ArenaPieceKind.Player2Spawn, 265, 100, 1, 1)
             }, pickerPvP);
             CancelLevelPicker();
-            EditLevel(new LevelFile(world, $"{world}-{next}", arena));
-            editorStatus.Text = "New arena. Save to add it.";
+            EditLevel(new LevelFile(world, $"{world}-{next}", arena), isNew: true);
+            workbench.Message("New arena. Save to add it to the picker.");
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
@@ -284,188 +176,27 @@ internal sealed partial class TowerUi
         {
             editor.Save();
             discardArmed = false;
-            editorStatus.Text = "Saved.";
-            RefreshEditor();
+            workbench.Message("Level saved.");
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or ArgumentException)
         {
-            editorStatus.Text = failure.Message;
+            workbench.Message(failure.Message, true);
         }
-    }
-
-    private void UndoEditor()
-    {
-        editor.Undo();
-        EditorChanged();
-    }
-
-    private void EditorChanged()
-    {
-        discardArmed = false;
-        editorStatus.Text = "";
-        RefreshEditor();
-    }
-
-    private void ApplyEditorTool(Action apply)
-    {
-        try
-        {
-            apply();
-            EditorChanged();
-        }
-        catch (ArgumentException failure)
-        {
-            editorStatus.Text = failure.Message;
-        }
-    }
-
-    private void MoveEditorPieceToWave(int delta)
-    {
-        editor.AdjustWave(delta);
-        EditorChanged();
     }
 
     private void PlaytestDraft(CoopLobby flow)
     {
         try
         {
-            var draft = editor.File with { Arena = editor.Validate(), Problem = null };
+            var draft = editor.Draft();
             flow.OpenPractice(playground: true, level: draft);
             editorPlaytest = true;
-            strokeStart = strokeEnd = null;
+            workbench.CancelGesture();
         }
         catch (ArgumentException failure)
         {
-            editorStatus.Text = failure.Message;
+            workbench.Message(failure.Message, true);
         }
     }
 
-    private void SelectGroup(int group)
-    {
-        editorGroup = group;
-        if (group == ToolsGroup)
-        {
-            selecting = true;
-            RefreshEditor();
-            return;
-        }
-        var kind = Enumerable.Range(0, brushes.Length).Select(i => (ArenaPieceKind)i)
-            .First(kind => BrushGroup(kind) == group);
-        SelectBrush(kind);
-    }
-
-    private void SelectBrush(ArenaPieceKind kind)
-    {
-        brush = kind;
-        selecting = discardArmed = false;
-        RefreshEditor();
-    }
-
-    private void SetTravel(int delta)
-    {
-        if (selecting)
-            editor.AdjustTravel(delta);
-        else
-            travel = Math.Clamp(travel + delta, 10, 160);
-        EditorChanged();
-    }
-
-    private void RefreshEditor()
-    {
-        editorName.Text = $"{editor.File.Group}\n{editor.File.Name}{(editor.Dirty ? " *" : "")}";
-        undoLevel.IsEnabled = editor.CanUndo;
-        redoLevel.IsEnabled = editor.CanRedo;
-        ButtonTint(selectTool, selecting ? PixelUiTheme.Primary : PixelUiTheme.Button);
-        for (int i = 0; i < editorGroups.Length; i++)
-            ButtonTint(editorGroups[i], i == editorGroup ? PixelUiTheme.Primary : PixelUiTheme.Button);
-        for (int i = 0; i < brushes.Length; i++)
-        {
-            brushes[i].IsVisible = BrushGroup((ArenaPieceKind)i) == editorGroup;
-            ButtonTint(brushes[i], !selecting && i == (int)brush ? PixelUiTheme.Primary : PixelUiTheme.Button);
-        }
-        editorClear.IsVisible = editorFlip.IsVisible = mirrorLeft.IsVisible = mirrorRight.IsVisible =
-            mirrorLabel.Visible = editorGroup == ToolsGroup;
-        var selected = editor.Selected;
-        editorClear.IsEnabled = editor.Pieces.Count > 0;
-        editorFlip.IsEnabled = selected is { } flippable && ArenaDefinition.CanFlip(flippable.Kind);
-        mirrorLeft.IsEnabled = mirrorRight.IsEnabled = editor.Pieces.Any(p => ArenaDefinition.IsTerrain(p.Kind));
-        editorProperties.Text = selected is { } p
-            ? $"{BrushNames[(int)p.Kind]}\nX {p.Bounds.X}  Y {p.Bounds.Y}\nW {p.Bounds.Width}  H {p.Bounds.Height}"
-            : "No selection";
-        editorWaveToggle.IsVisible = editor.File.PvP;
-        editorWaveToggle.Text = editor.WavesEnabled ? "WAVES ON" : "WAVES OFF";
-        waveBack.IsVisible = waveNext.IsVisible = waveLabel.Visible = editor.WavesEnabled;
-        waveLabel.Text = $"WAVE {editor.Wave + 1}";
-        waveBack.IsEnabled = editor.Wave > 0;
-        waveNext.IsEnabled = editor.Wave < ArenaDefinition.MaxWaves - 1;
-        bool wavePiece = selected is { } item && ArenaDefinition.IsWavePiece(item.Kind);
-        if (wavePiece)
-            editorProperties.Text += $"\nWave {editor.Wave + 1}";
-        if (selected is { } spawn && ArenaDefinition.IsSpawn(spawn.Kind))
-            editorProperties.Text += spawn.SpawnFacing < 0 ? "\nFaces left" : "\nFaces right";
-        itemWaveBack.IsVisible = itemWaveNext.IsVisible = itemWaveLabel.Visible = selecting && wavePiece && editor.WavesEnabled;
-        itemWaveBack.IsEnabled = waveBack.IsEnabled;
-        itemWaveNext.IsEnabled = waveNext.IsEnabled;
-        crusherTrigger.IsVisible = selected is { Kind: ArenaPieceKind.Crusher };
-        if (crusherTrigger.IsVisible)
-        {
-            editorProperties.Text += "\nTrigger";
-            crusherTrigger.Text = selected.Value.Trigger.ToString().ToUpperInvariant();
-        }
-        bool moving = selecting ? selected is { } piece && ArenaDefinition.HasTravel(piece.Kind) : ArenaDefinition.HasTravel(brush);
-        travelBack.IsVisible = travelNext.IsVisible = travelLabel.Visible = moving;
-        travelLabel.Text = $"{(selecting ? selected?.Travel ?? 0 : travel)} px";
-        editorHelp.Text = selecting ? "Click to select.\nDrag to move." : "";
-        PaintPreview(editorTexture, editor.Pieces.Where(editor.IsVisible), true);
-    }
-
-    private void UpdateEditorPointer(bool active)
-    {
-        var mouse = Mouse.GetState();
-        if (!EditingLevel || !active)
-        {
-            strokeStart = strokeEnd = null;
-            priorEditorMouse = mouse;
-            return;
-        }
-        bool inside = editorArena.Contains(mouse.X, mouse.Y);
-        if (editorArena.Width == 0 || editorArena.Height == 0)
-            return;
-        var point = new ArenaPoint(
-            (int)Math.Floor((mouse.X - editorArena.X) * (double)CoopWorld.Width / editorArena.Width),
-            (int)Math.Floor((mouse.Y - editorArena.Y) * (double)CoopWorld.Height / editorArena.Height));
-        var cell = new ArenaPoint(Math.Clamp(point.X, 0, CoopWorld.Width - 1) / 10 * 10,
-            Math.Clamp(point.Y, 0, CoopWorld.Height - 1) / 10 * 10);
-        if (inside && priorEditorMouse.LeftButton == ButtonState.Released && mouse.LeftButton == ButtonState.Pressed)
-        {
-            if (selecting)
-                editor.Select(point);
-            if (!selecting || editor.Selected != null)
-                strokeStart = strokeEnd = cell;
-            RefreshEditor();
-        }
-        else if (strokeStart is { } start)
-        {
-            if (mouse.LeftButton == ButtonState.Released)
-            {
-                if (selecting)
-                    editor.MoveSelected(cell - start);
-                else
-                    editor.Place(brush, start, cell, travel);
-                strokeStart = strokeEnd = null;
-                EditorChanged();
-            }
-            else if (strokeEnd != cell)
-            {
-                strokeEnd = cell;
-                RefreshEditor();
-            }
-        }
-        if (inside && priorEditorMouse.RightButton == ButtonState.Released && mouse.RightButton == ButtonState.Pressed)
-        {
-            editor.Erase(point);
-            EditorChanged();
-        }
-        priorEditorMouse = mouse;
-    }
 }

@@ -6,7 +6,7 @@
     "DefeatTicks": 9,
     "DefeatTravelPixels": 5
   },
-  "Flyer": {
+  "FlyingEye": {
     "MovementSpeedPixelsPerSecond": 60,
     "HorizontalPatrolPeriodTicks": 102,
     "VerticalPatrolPeriodTicks": 73,
@@ -27,6 +27,9 @@
     "VerticalPatrolPeriodTicks": 73,
     "Health": 5,
     "StaggerTicks": 6,
+    "EyeClosingTicks": 15,
+    "EyeClosedTicks": 30,
+    "EyeOpeningTicks": 15,
     "ShootingRangePixels": 120,
     "BulletSpeedPixelsPerSecond": 165,
     "CooldownTicks": 90

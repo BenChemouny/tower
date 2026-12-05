@@ -15,8 +15,8 @@ internal static partial class CoopDiagnostics
         const int s = CoopWorld.Scale;
         var arena = new ArenaDefinition(new[]
         {
-            new ArenaPiece(ArenaPieceKind.Player1, 100, 60, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Player2, 200, 60, 1, 1)
+            new ArenaPiece(ArenaPieceKind.Player1Spawn, 100, 60, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2Spawn, 200, 60, 1, 1)
         });
         foreach (int direction in new[] { -1, 1 })
         {
@@ -68,11 +68,11 @@ internal static partial class CoopDiagnostics
         for (int i = CoopWorld.GroundEnemy; i < world.Actors.Length; i++)
             if (world.Actors[i].Respawn == 0)
                 throw new InvalidOperationException("An enemy spawned by default.");
-        world.Step(CoopInput.SpawnFlyer, 0);
+        world.Step(CoopInput.SpawnFlyingEye, 0);
         var copy = new CoopWorld(tuning, solo: true, arena: MovementChecks.FixtureArena);
         copy.Load(world.InitialSnapshot());
-        world.Step(CoopInput.SpawnFlyer, 0);
-        copy.Step(CoopInput.SpawnFlyer, 0);
+        world.Step(CoopInput.SpawnFlyingEye, 0);
+        copy.Step(CoopInput.SpawnFlyingEye, 0);
         if (world.Stats.Spawned != 1 || !world.InitialSnapshot().AsSpan().SequenceEqual(copy.InitialSnapshot()))
             throw new InvalidOperationException("A held spawn request repeated or diverged after restore.");
 
@@ -95,6 +95,7 @@ internal static partial class CoopDiagnostics
             throw new InvalidOperationException("A moving platform did not carry its rider and arrow.");
 
         world = new CoopWorld(tuning, solo: true, arena: MovementChecks.FixtureArena);
+        world.FixtureActors[0].Shield = 1;
         world.FixtureStats.Tick = 140;
         world.FixtureTiles[3].Y = 160 * scale;
         world.FixtureActors[0].X = 160 * scale;
@@ -176,7 +177,7 @@ internal static partial class CoopDiagnostics
         Console.WriteLine("Falling and breakable platforms stay gone after player respawn and rollback in solo and co-op.");
     }
 
-    private static void CheckMoonGlassAndCrusher()
+    private static void CheckGlassAndCrusher()
     {
         const int s = CoopWorld.Scale;
         const int warningTicks = 7;
@@ -186,10 +187,10 @@ internal static partial class CoopDiagnostics
         };
         ArenaDefinition Layout(CrusherTrigger trigger, int travel = 80) => LevelFiles.Decode(LevelFiles.Encode(new ArenaDefinition(new[]
         {
-            new ArenaPiece(ArenaPieceKind.Player1, 38, 120, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Player2, 250, 120, 1, 1),
-            new ArenaPiece(ArenaPieceKind.Solid, 0, 120, CoopWorld.Width, 10),
-            new ArenaPiece(ArenaPieceKind.MoonGlass, 60, 80, 10, 40),
+            new ArenaPiece(ArenaPieceKind.Player1Spawn, 38, 120, 1, 1),
+            new ArenaPiece(ArenaPieceKind.Player2Spawn, 250, 120, 1, 1),
+            new ArenaPiece(ArenaPieceKind.SolidBlock, 0, 120, CoopWorld.Width, 10),
+            new ArenaPiece(ArenaPieceKind.Glass, 60, 80, 10, 40),
             new ArenaPiece(ArenaPieceKind.Crusher, 110, 45, 20, 10, travel, trigger: trigger)
         })));
         foreach (bool solo in new[] { true, false })
@@ -200,11 +201,11 @@ internal static partial class CoopDiagnostics
             for (int tick = 0; tick < 25; tick++)
                 glass.Step(CoopInput.Right, 0, seeking: false);
             if (glass.Actors[0].X > 56 * s || !glass.FixtureArrows.Any(a => a.Mode == 1 && a.X > 70 * s))
-                throw new InvalidOperationException("Moon Glass did not stop the player and pass the arrow.");
+                throw new InvalidOperationException("Glass did not stop the player and pass the arrow.");
             glass.FixtureBullets[0] = new CoopWorld.Bullet { X = 59 * s, Y = 105 * s, Vx = 3 * s, Expires = 1000 };
             glass.Step(0, 0, seeking: false);
             if (glass.Bullets[0].Expires != 0)
-                throw new InvalidOperationException("Moon Glass did not stop a Flyer bullet.");
+                throw new InvalidOperationException("Glass did not stop a Flying Eye bullet.");
 
             var arena = Layout(CrusherTrigger.Bodies);
             var crusher = new CoopWorld(tuning, solo, arena);
@@ -267,7 +268,7 @@ internal static partial class CoopDiagnostics
             throw new InvalidOperationException("A zero-tick warning stalled the Crusher.");
         CheckCrusherFeedback(tuning, Layout(CrusherTrigger.Bodies), reachesTerrain: true);
         CheckCrusherFeedback(tuning, Layout(CrusherTrigger.Bodies, travel: 30), reachesTerrain: false);
-        Console.WriteLine("Moon Glass collision, configurable Crusher timing, triggers, and rollback passed.");
+        Console.WriteLine("Glass collision, configurable Crusher timing, triggers, and rollback passed.");
         Console.WriteLine("Crusher warning and both stopping effects survived resimulation and played once on confirmation.");
     }
 
@@ -302,7 +303,7 @@ internal static partial class CoopDiagnostics
         world.FixtureActors[0].X = 38 * s;
         world.Step(0, 0);
         timeline.Record(FeedbackFrame.Capture(world));
-        timeline.PlayThrough(world.Tick, Present);
+        timeline.Present(world.Tick, world.Tick, 0, Present);
         if (warnings != 0)
             throw new InvalidOperationException("A canceled Crusher warning was presented.");
 
@@ -311,9 +312,9 @@ internal static partial class CoopDiagnostics
         world.Step(0, 0);
         timeline.Record(FeedbackFrame.Capture(world));
         timeline.Record(warning);
-        timeline.PlayThrough(world.Tick, Present);
+        timeline.Present(world.Tick, world.Tick, 0, Present);
         timeline.Record(warning);
-        timeline.PlayThrough(world.Tick, Present);
+        timeline.Present(world.Tick, world.Tick, 0, Present);
         if (warnings != 1)
             throw new InvalidOperationException("A regenerated Crusher warning played more than once.");
 
@@ -336,9 +337,9 @@ internal static partial class CoopDiagnostics
             world.Load(beforeStep);
             world.Step(0, 0);
             timeline.Record(FeedbackFrame.Capture(world));
-            timeline.PlayThrough(world.Tick, Present);
+            timeline.Present(world.Tick, world.Tick, 0, Present);
             timeline.Record(stop);
-            timeline.PlayThrough(world.Tick, Present);
+            timeline.Present(world.Tick, world.Tick, 0, Present);
             int dust = reachesTerrain ? 2 * viewSettings.CrusherDustPerSide : 0;
             if (impacts != 1 || warnings != 1 || view.Particles.Count != dust ||
                 view.Particles.Any(p => p.Size != 1 || p.Dust) || view.Shake.X != 0 || view.Shake.Y <= 0 ||

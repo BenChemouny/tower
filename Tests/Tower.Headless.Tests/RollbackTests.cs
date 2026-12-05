@@ -8,6 +8,30 @@ namespace Tower.Headless.Tests;
 
 public sealed class RollbackTests
 {
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(4)]
+    public void PlayersStartAndRespawnWithoutShields(int players)
+    {
+        var arena = new ArenaDefinition([
+            new(ArenaPieceKind.Player1Spawn, 60, 100, 1, 1),
+            new(ArenaPieceKind.Player2Spawn, 140, 100, 1, 1),
+            new(ArenaPieceKind.Player3Spawn, 220, 100, 1, 1),
+            new(ArenaPieceKind.Player4Spawn, 300, 100, 1, 1)
+        ], wavesEnabled: false);
+        var world = new CoopWorld(GameplayConfiguration.Current, arena: arena, playerCount: players);
+        for (int slot = 0; slot < players; slot++)
+        {
+            Assert.That(world.Actors[slot].Shield, Is.Zero);
+            world.FixtureActors[slot].Shield = 1;
+            world.FixtureActors[slot].Respawn = 1;
+        }
+        world.Step(new CoopInput[players]);
+        Assert.That(world.Stats.Respawns, Is.EqualTo(players));
+        for (int slot = 0; slot < players; slot++)
+            Assert.That(world.Actors[slot].Shield, Is.Zero);
+    }
+
     [Test]
     public void SnapshotValidatesBeforeWritingOrApplyingState()
     {

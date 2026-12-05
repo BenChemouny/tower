@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Tower" />
+    <InternalsVisibleTo Include="Tower.Session" />
     <InternalsVisibleTo Include="Tower.Headless.Tests" />
   </ItemGroup>
 </Project>
