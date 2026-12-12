@@ -3,6 +3,7 @@ using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Tower.Session.Configuration;
+using Tower.Session.Tools;
 using Tower.Simulation;
 
 namespace Tower.Presentation;
@@ -70,7 +71,7 @@ internal sealed partial class ArenaView
                 DrawSpawnPreview(piece, scene != null && lightView == LightingView.Final ? lightingRenderer : null);
         if (selected is { } selection)
         {
-            var r = selection.EditorBounds;
+            var r = EditorGeometry.SelectionBounds(selection);
             if (ArenaDefinition.IsSpawn(selection.Kind))
             {
                 var (width, height) = ArenaDefinition.IsEnemySpawn(selection.Kind)

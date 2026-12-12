@@ -3,8 +3,6 @@ using static Tower.Simulation.FixedMath;
 
 namespace Tower.Simulation;
 
-internal enum PracticeWeapon { Bow, Peltast, Chakram }
-
 public sealed partial class CoopWorld
 {
     private const CoopInput ShootButtons = CoopInput.Shoot | CoopInput.ShootAlt;
@@ -12,25 +10,6 @@ public sealed partial class CoopWorld
     private const int DashShotBufferTicks = 5;
     private const int SuperShotFollowupTicks = 5;
     private const int DashShotInheritancePercent = 25;
-
-    // Solo Playground edits happen between ticks. Live projectiles keep their
-    // type, controller and support until they are collected or expire.
-    internal PracticeWeapon EquippedWeapon => (PracticeWeapon)actors[0].PatrolX;
-
-    internal void EquipPracticeWeapon(PracticeWeapon weapon, int ammo)
-    {
-        if (!Solo) throw new InvalidOperationException("Weapon changes require solo practice.");
-        ref var player = ref actors[0];
-        player.PatrolX = (int)weapon;
-        player.Ammo = ammo;
-        player.Aiming = 0;
-        player.Pressed &= ~(int)ShootButtons;
-        introInputs[0] &= ~(int)ShootButtons;
-        ClearDashShot(ref player);
-        guards[0].Until = 0;
-        if (chakrams[0].Mode == ChakramMode.Held)
-            chakrams[0] = new Chakram { Energy = ChakramEnergy };
-    }
 
     private static void AgeDashShot(ref Actor a)
     {
@@ -166,19 +145,6 @@ public sealed partial class CoopWorld
         else
             ReportImpact(ImpactKind.BowRelease, owner, shot.X, shot.Y, shot.Vx, shot.Vy);
         return true;
-    }
-
-    internal void LaunchPracticeArrow(int x, int y, int direction)
-    {
-        int slot = Array.FindIndex(arrows, arrow => arrow.Mode == 0);
-        if (slot < 0)
-            return;
-        arrows[slot] = new Arrow
-        {
-            Mode = 1, Kind = ProjectileKind.Arrow, Owner = GroundEnemy, OriginalOwner = GroundEnemy, Cleared = 1,
-            X = x * Scale, Y = y * Scale,
-            Vx = direction * Tuning.Arrows.ArrowLaunchSpeed * Scale / 60
-        };
     }
 
     private static int LaunchComponent(int direction, int speed, int carry)

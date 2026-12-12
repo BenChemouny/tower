@@ -253,6 +253,8 @@ internal static class GameplayConfiguration
         // Fingerprints retain the original enemy key. Pre-armor replays also omit the eye recovery fields.
         var options = new JsonSerializerOptions
         {
+            // Older fingerprints omit fields introduced later, including Fade and PerfectBlock.
+            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
             TypeInfoResolver = ConfigJson.Default.WithAddedModifier(type =>
             {
                 if (type.Type == typeof(EnemyTuning))

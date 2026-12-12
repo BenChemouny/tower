@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using NUnit.Framework;
 using Tower.Session.Configuration;
@@ -79,12 +81,24 @@ public sealed class RollbackTests
     }
 
     [Test]
-    public void SimulationAssemblyHasOnlySystemReferences()
+    public void SimulationAssemblyHasNoEngineOrJsonDependencies()
     {
         var external = typeof(CoopWorld).Assembly.GetReferencedAssemblies()
             .Select(reference => reference.Name)
-            .Where(name => !name.StartsWith("System.", StringComparison.Ordinal));
+            .Where(name => !name.StartsWith("System.", StringComparison.Ordinal) || name == "System.Text.Json");
         Assert.That(external, Is.Empty);
+    }
+
+    [Test]
+    public void SimulationHasNoWritableStaticFieldsOrStaticArrays()
+    {
+        const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        var shared = typeof(CoopWorld).Assembly.GetTypes()
+            .Where(type => !type.IsDefined(typeof(CompilerGeneratedAttribute)))
+            .SelectMany(type => type.GetFields(flags))
+            .Where(field => !field.IsLiteral && (!field.IsInitOnly || field.FieldType.IsArray))
+            .Select(field => $"{field.DeclaringType.Name}.{field.Name}");
+        Assert.That(shared, Is.Empty);
     }
 
     [Test]

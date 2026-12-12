@@ -31,8 +31,7 @@ internal sealed class PerfectBlockDrill
 
     private void BeginAttempt()
     {
-        World = new CoopWorld(GameplayConfiguration.Current, playerCount: 2, arena: Level.Arena, peltastMask: 1);
-        World.FixtureActors[0].Ammo = 0;
+        World = CoopWorld.CreateGuardPractice(GameplayConfiguration.Current, Level.Arena);
         guardTick = 0;
         Resolved = false;
     }
