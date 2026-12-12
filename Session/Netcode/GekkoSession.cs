@@ -11,9 +11,8 @@ using static Tower.Session.Netcode.GekkoNative;
 
 namespace Tower.Session.Netcode;
 
-internal sealed class GekkoSession : IDisposable
+internal sealed partial class GekkoSession : IDisposable
 {
-    private readonly byte[] snapshot;
     internal const int MaxPacket = 16384;
     private readonly byte[] outgoing;
     private readonly IRollbackTransport transport;
@@ -110,7 +109,8 @@ internal sealed class GekkoSession : IDisposable
             tower_close(handle);
             throw;
         }
-        snapshot = new byte[World.SnapshotSize];
+        initialSnapshot = World.InitialSnapshot();
+        snapshot = new byte[initialSnapshot.Length];
         this.handle = handle;
         this.transport = transport;
         this.mesh = mesh;
@@ -130,6 +130,13 @@ internal sealed class GekkoSession : IDisposable
         RemoteCorrection = null;
         int previousTick = World.Tick;
         var previousRemote = World.Actors[remoteSlot];
+        int count = ExchangePackets(input, additionalInputs, pollOnly);
+        ApplyEvents(count, previousTick, previousRemote, onSave, onStep);
+        UpdateStatus();
+    }
+
+    private int ExchangePackets(CoopInput input, ulong additionalInputs, bool pollOnly)
+    {
         transport?.Receive((data, size) => tower_push_packet(handle, data, size));
         if (mesh != null)
             foreach (var (peer, wire) in mesh)
@@ -154,55 +161,11 @@ internal sealed class GekkoSession : IDisposable
             if (length < 0)
                 throw new InvalidOperationException("GekkoNet packet exceeds the transport buffer.");
         }
-        Span<CoopInput> inputs = stackalloc CoopInput[World.PlayerCount];
-        LastResimulated = 0;
-        for (int i = 0; i < count; i++)
-        {
-            tower_event(handle, i, out var e);
-            switch (e.Type)
-            {
-                case GekkoEventKind.Advance:
-                    if (e.Size != World.PlayerCount * 2 || World.Tick != e.Frame)
-                        throw new InvalidOperationException($"Invalid advance {e.Frame} at world tick {World.Tick}.");
-                    for (int slot = 0; slot < inputs.Length; slot++)
-                        inputs[slot] = ReadInput(e.Data, slot * 2);
-                    World.Step(inputs);
-                    if (onStep != null)
-                        onStep(FeedbackFrame.Capture(World));
-                    LastResimulated += e.Rollback;
-                    // Compare the same tick before and after resimulation, excluding ordinary movement.
-                    if (World.PlayerCount == 2 && e.Rollback != 0 && World.Tick == previousTick)
-                        RemoteCorrection = (previousRemote, World.Actors[remoteSlot]);
-                    break;
-                case GekkoEventKind.Save:
-                    if (World.Tick != e.Frame + 1)
-                        throw new InvalidOperationException($"Cannot save frame {e.Frame} at tick {World.Tick}.");
-                    World.Save(snapshot);
-                    uint hash = 2166136261;
-                    foreach (byte value in snapshot)
-                        hash = unchecked((hash ^ value) * 16777619);
-                    Marshal.Copy(snapshot, 0, e.Data, snapshot.Length);
-                    Marshal.WriteInt32(e.Length, snapshot.Length);
-                    Marshal.WriteInt32(e.Checksum, unchecked((int)hash));
-                    onSave?.Invoke(e.Frame, snapshot);
-                    break;
-                case GekkoEventKind.Load:
-                    // Before the first advance the initial state is reconstructible.
-                    if (e.Frame == -1 && e.Size != snapshot.Length)
-                        World.Load(new CoopWorld(World.Tuning, arena: World.Arena, playerCount: World.PlayerCount, peltastMask: World.WeaponMask & 15, chakramMask: World.WeaponMask >> 4).InitialSnapshot());
-                    else
-                    {
-                        if (e.Size != snapshot.Length)
-                            throw new InvalidOperationException("GekkoNet returned an invalid snapshot length.");
-                        Marshal.Copy(e.Data, snapshot, 0, snapshot.Length);
-                        World.Load(snapshot);
-                    }
-                    if (World.Tick != e.Frame + 1)
-                        throw new InvalidOperationException($"Loaded the wrong tick for frame {e.Frame}.");
-                    break;
-            }
-        }
+        return count;
+    }
 
+    private void UpdateStatus()
+    {
         tower_status_v2(handle, out var status);
         Stats = status;
         Connected |= (status.Flags & 1) != 0;
@@ -214,9 +177,6 @@ internal sealed class GekkoSession : IDisposable
         else if ((transport?.Failure ?? mesh?.Values.Select(wire => wire.Failure).FirstOrDefault(f => f != null)) is { } failure)
             Failure = failure;
     }
-
-    private static CoopInput ReadInput(IntPtr data, int offset) =>
-        (CoopInput)(Marshal.ReadByte(data, offset) | Marshal.ReadByte(data, offset + 1) << 8);
 
     public byte[] FinishRecording()
     {
