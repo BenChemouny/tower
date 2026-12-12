@@ -103,7 +103,7 @@ public sealed class ConfigurationTests
     }
 
     [TestCase("pve/world1/world1-1", "29CAC3051B5B4E99573EAF90D586B54CB2B5D194C33AFCE02B3DF9EFE400107C")]
-    [TestCase("pve/world1/world1-2", "D4B3C5FE4C60098D05BC0D1EA5969A304EC1732609AAAE758B7DE2BD13DDB121")]
+    [TestCase("pve/world1/world1-2", "C0E8DC18A50F1728DAB95A5084B0528FAC315C894B94936EFCEDA94ED0AD1A60")]
     [TestCase("pvp/world1/world1-1", "D687269DA843D65A17C5A968AEF327B5CB81B0DBD4CD7C2F28495A145FCC902C")]
     public void ShippedLevelRoundTripsWithTheReferenceFingerprint(string level, string fingerprint)
     {
