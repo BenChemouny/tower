@@ -1,6 +1,6 @@
 using NUnit.Framework;
 using Tower.Session.Netcode;
-using Tower.Session.Playback;
+using Tower.Session.Practice;
 using Tower.Simulation;
 
 namespace Tower.Headless.Tests;

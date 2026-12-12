@@ -5,7 +5,6 @@ namespace Tower.Simulation;
 
 public sealed partial class CoopWorld
 {
-    public const int BulletCapacity = 32;
     private const int BulletLifetimeTicks = 90;
 
     private void FireBullet(int owner, int eyeX, int eyeY, int dx, int dy, long distance, int speedPixelsPerSecond, int muzzleOffsetPixels = 4)

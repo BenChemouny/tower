@@ -40,6 +40,13 @@ public sealed partial class CoopWorld : IMovementWorld
     private readonly List<WorldImpact> impacts = new();
     public IReadOnlyList<WorldImpact> Impacts { get; }
 
+    private void ClearTickFeedback()
+    {
+        Sounds = WorldSound.None;
+        SoloMovement = MovementAction.None;
+        impacts.Clear();
+    }
+
     private void ReportImpact(ImpactKind kind, int target, int x, int y, int vx, int vy, int source = -1, int jumpPad = 0)
     {
         impacts.Add(new WorldImpact(kind, x, y, vx, vy, target, actors[target], source,
@@ -103,9 +110,7 @@ public sealed partial class CoopWorld : IMovementWorld
     {
         if (inputs.Length < PlayerCount)
             throw new ArgumentException("Each active player needs one input.", nameof(inputs));
-        Sounds = WorldSound.None;
-        SoloMovement = MovementAction.None;
-        impacts.Clear();
+        ClearTickFeedback();
         counters.Tick++;
         AdvanceWave();
         KeepOverlappingSpawnsIntangible();

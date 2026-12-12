@@ -94,11 +94,16 @@ internal sealed class PracticeReplay : IDisposable
             Reset();
         }
 
-        public void Reset()
+        public void Reset() => Restore(recording.AsSpan(snapshotOffset, state.Length), 0,
+            FrameCount == 0 || recording[firstFrame + sizeof(ushort)] != 0);
+
+        private void Restore(ReadOnlySpan<byte> snapshot, int position, bool seeking)
         {
-            World.Load(recording.AsSpan(snapshotOffset, state.Length));
-            Seeking = FrameCount == 0 || recording[firstFrame + sizeof(ushort)] != 0;
-            Position = 0;
+            World.Load(snapshot);
+            snapshot.CopyTo(state);
+            SHA256.HashData(state, hash);
+            Position = position;
+            Seeking = seeking;
         }
 
         public void Seek(int frame)
@@ -113,9 +118,7 @@ internal sealed class PracticeReplay : IDisposable
                 else
                 {
                     var saved = checkpoints[checkpoint - 1];
-                    World.Load(saved.State);
-                    Seeking = saved.Seeking;
-                    Position = checkpointFrame;
+                    Restore(saved.State, checkpointFrame, saved.Seeking);
                 }
             }
             while (Position < frame)

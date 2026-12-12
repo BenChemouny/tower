@@ -5,16 +5,6 @@ namespace Tower.Simulation;
 
 public sealed partial class CoopWorld
 {
-    public enum ChakramMode { Held, Flying, Exhausted }
-    public struct Chakram
-    {
-        public ChakramMode Mode;
-        public int X, Y, Vx, Vy, Controller, Energy, Cleared, IgnoreActor;
-        public int LaunchTick, AimX, AimY, BounceTick;
-        public int AimStart { readonly get; internal set; }
-        public readonly ProjectileKind Kind => ProjectileKind.Chakram;
-    }
-
     // Old recordings used the aim word as a bitmask in flight. Reproduce those
     // snapshot bytes only for playback. The renderer always uses Controller.
     private void LegacyChakramContact(ref Chakram ring, int player)
@@ -28,8 +18,6 @@ public sealed partial class CoopWorld
     private readonly int chakramSpeed;
     private readonly (int QuarterTurns, int SlopeMillionths) chakramSpin;
     public bool ChakramOnly(int id) => UsesChakram(id) && !Tuning.LegacyHaloBow;
-    private readonly Chakram[] chakrams = new Chakram[PlayerCapacity];
-    public ReadOnlySpan<Chakram> Chakrams => chakrams;
     public bool UsesChakram(int id) => (uint)id < PlayerCount && actors[id].PatrolX == 2;
     public int WeaponMask
     {
@@ -130,14 +118,6 @@ public sealed partial class CoopWorld
         BounceFromClash(ref arrow, -Math.Sign(arrow.Vx), ProjectileTuning(arrow));
         return true;
     }
-
-    // As with resting arrows, zero means free and positive slots are one-based.
-    private struct ChakramSupport
-    {
-        public int Slot, OffsetX, OffsetY;
-    }
-
-    private readonly ChakramSupport[] chakramSupports = new ChakramSupport[PlayerCapacity];
 
     private void RestChakram(int owner, int index, ref Chakram ring)
     {

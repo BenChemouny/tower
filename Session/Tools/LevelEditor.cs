@@ -122,7 +122,7 @@ internal sealed class LevelEditor(LevelFile file, bool isNew = false)
             var p = pieces[i];
             if (!(visible?.Invoke(p) ?? IsVisible(p)))
                 continue;
-            var r = p.EditorBounds;
+            var r = EditorGeometry.SelectionBounds(p);
             bool enemy = ArenaDefinition.IsEnemySpawn(p.Kind);
             bool marker = ArenaDefinition.PlayerSpawnSlot(p.Kind) >= 0 || enemy;
             var (width, height) = enemy ? ArenaDefinition.EnemySpawnSize(p.Kind) : (13, 8);

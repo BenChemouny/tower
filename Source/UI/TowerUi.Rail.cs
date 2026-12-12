@@ -5,6 +5,7 @@ using Gum.Forms.Controls;
 using Gum.Forms.DefaultVisuals.V3;
 using Gum.GueDeriving;
 using Microsoft.Xna.Framework;
+using Tower.App;
 
 namespace Tower.UI;
 
@@ -65,5 +66,24 @@ internal sealed partial class TowerUi
         marker.FontScale = 2;
         railChoices.Add((button, marker));
         return button;
+    }
+
+    private void CreateRailActions(Game1 game, CoopLobby flow)
+    {
+        RailAction(main, "LOCAL PLAY", 41, game.OpenSolo);
+        RailAction(main, "PLAY ON STEAM", 65, () => game.ChooseLobby(true)).IsEnabled = !OperatingSystem.IsBrowser();
+        RailAction(main, "DIRECT UDP", 89, () => game.ChooseLobby(false)).IsEnabled = !OperatingSystem.IsBrowser();
+        RailAction(main, "TOOLS", 119, () => flow.OpenSubmenu(MainSubmenu.Tools));
+        RailAction(main, "SETTINGS", 143, () => flow.OpenSubmenu(MainSubmenu.Settings));
+        RailAction(main, "QUIT", 172, () => flow.OpenSubmenu(MainSubmenu.Quit));
+
+        RailAction(quit, "RETURN TO MENU", 65, () => flow.OpenSubmenu(MainSubmenu.None));
+        RailAction(quit, "QUIT GAME", 94, game.Exit);
+
+        RailAction(tools, "MOVEMENT LAB", 48, flow.OpenMovementLab);
+        RailAction(tools, "DEBUG PLAYGROUND", 76, game.OpenPlayground);
+        RailAction(tools, "PLAY REPLAY", 104, () => replayBrowserPanel.Open(flow));
+        RailAction(tools, "LEVEL EDITOR", 132, OpenEditor);
+        RailAction(tools, "BACK", 175, () => flow.OpenSubmenu(MainSubmenu.None));
     }
 }

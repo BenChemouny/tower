@@ -28,6 +28,10 @@ public sealed class PropAttachmentTests
             var prop = file.Arena.Pieces[^1];
             var light = file.Lighting.Lights.Single();
             Assert.That((prop.Kind, prop.MountSlot, prop.Bounds.X, prop.Bounds.Y), Is.EqualTo((ArenaPieceKind.GateLantern, 0, 110, 138)));
+            var editor = new LevelEditor(file);
+            Assert.That(EditorGeometry.SelectionBounds(prop), Is.EqualTo(new ArenaRect(106, 126, 9, 18)));
+            Assert.That(editor.HitTest(new(106, 126)), Is.EqualTo(3));
+            Assert.That(editor.HitTest(new(115, 126)), Is.EqualTo(-1));
             Assert.That((light.OwnerPiece, light.PlatformSlot, light.Fixture), Is.EqualTo(((int?)3, (int?)null, (string)null)));
             Assert.That(LevelFiles.Fingerprint(file.Arena), Is.EqualTo(LevelFiles.Fingerprint(arena)));
             LevelFiles.Save(file, root.FullName);

@@ -1,6 +1,6 @@
 using NUnit.Framework;
 using Tower.Session.Configuration;
-using Tower.Session.Playback;
+using Tower.Session.Practice;
 using Tower.Simulation;
 using static Tower.Simulation.CoopInput;
 

@@ -21,7 +21,6 @@ public sealed record CorpseRules
     public bool ArmorArcher { get; init; } = true;
     public bool FlyingEye { get; init; } = true;
     public bool BellEye { get; init; }
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CorpseFadeTuning Fade { get; init; } = new();
 }
 
@@ -137,7 +136,6 @@ public sealed record PeltastTuning
     public ArrowTuning Throw { get; init; } = new();
     public int GuardRadiusPixels { get; init; } = 16;
     public int GuardMinDotPercent { get; init; } = 20;
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PerfectBlockTuning PerfectBlock { get; init; } = new();
 }
 

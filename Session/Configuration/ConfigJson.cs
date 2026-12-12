@@ -17,7 +17,7 @@ namespace Tower.Session.Configuration;
 [JsonSerializable(typeof(ChakramTuning))]
 [JsonSerializable(typeof(TileTuning))]
 [JsonSerializable(typeof(GameplayConfiguration.EnemySettings))]
-[JsonSerializable(typeof(GameplayConfiguration.GameplayFingerprint))]
+[JsonSerializable(typeof(GameplayFingerprint))]
 internal sealed partial class ConfigJson : JsonSerializerContext
 {
 }

@@ -16,8 +16,6 @@ public readonly record struct ArenaPiece
     public CrusherTrigger Trigger { get; init; }
     public int SpawnDelayTicks { get; init; }
     public int? MountSlot { get; init; }
-    public ArenaRect EditorBounds => Kind == ArenaPieceKind.GateLantern ?
-        new ArenaRect(Bounds.X - 4, Bounds.Y - 12, 9, 18) : StartBounds;
     public ArenaRect StartBounds => Flipped && ArenaDefinition.IsMoving(Kind) ?
         new ArenaRect(Bounds.X + (Kind == ArenaPieceKind.HorizontalPlatform ? Travel : 0),
             Bounds.Y + (Kind == ArenaPieceKind.VerticalPlatform ? Travel : 0), Bounds.Width, Bounds.Height) : Bounds;
