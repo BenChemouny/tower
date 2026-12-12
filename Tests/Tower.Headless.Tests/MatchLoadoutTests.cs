@@ -1,51 +1,95 @@
 using NUnit.Framework;
+using Tower.Session.Configuration;
 using Tower.Session.Netcode;
 
 namespace Tower.Headless.Tests;
 
 public sealed class MatchLoadoutTests
 {
+    private static readonly ArcherLoadout Ready = new(1, 0, LoadoutStage.Ready);
+    private static void Send(MatchLoadout from, MatchLoadout to) => to.Receive(from.Peer, from.Snapshot());
+    private static LevelFile Level(int capacity) => LevelFiles.List().First(l => l.Arena?.PlayerSpawnCapacity == capacity);
+
     [Test]
-    public void ReorderedOrRepeatedSnapshotsCannotOverwriteAnotherSlotOrRollBackAChoice()
+    public void TwoPlusTwoRequiresHostLevelAndBothEntrancesBeforeConnecting()
     {
-        var roster = new MatchLoadout(0, 4);
-        var peerRoster = new MatchLoadout(3, 4);
-        var peer = new LoadoutPeer(peerRoster, 0);
-        var inbound = new LoadoutPeer(roster, 3);
-        roster.Choose(new ArcherLoadout(1, 0, LoadoutStage.Character));
-        peerRoster.Choose(new ArcherLoadout(2, 0, LoadoutStage.Character));
-        var old = (peer.Revision, peer.Packed);
-        var current = new ArcherLoadout(3, 0, LoadoutStage.Weapon);
-        peerRoster.Choose(current);
-        Assert.That(inbound.Read(peer.Revision, peer.Packed, 100), Is.True);
-        Assert.That(inbound.Read(old.Revision, old.Packed, 150), Is.True);
-        Assert.That(inbound.Read(peer.Revision, peer.Packed, 200), Is.True);
-        Assert.That(new LoadoutPeer(roster, 2).Read(peer.Revision, peer.Packed, 205), Is.False);
-        Assert.That(roster[0].Character, Is.EqualTo(1));
-        Assert.That(roster[2].Stage, Is.EqualTo(LoadoutStage.Empty));
-        Assert.That(roster[3], Is.EqualTo(current));
+        var host = new MatchLoadout(0, 2);
+        var guest = new MatchLoadout(1, 2);
+        foreach (var party in new[] { host, guest })
+        {
+            party.Choose(0, Ready);
+            party.Choose(2, Ready with { Character = (byte)(party.Peer + 2), Weapon = 1 });
+        }
+        Send(guest, host);
+        Send(host, guest);
+        Assert.That(host.LocalActorMask, Is.EqualTo(0b0011));
+        Assert.That(guest.LocalActorMask, Is.EqualTo(0b1100));
+        Assert.That(guest.OpenPicker(), Is.False);
+        Assert.That(guest.Select(Level(4)), Is.False);
+        Assert.That(host.OpenPicker(), Is.True);
+        Assert.That(host.Select(null), Is.False);
+        Assert.That(host.Select(Level(4)), Is.True);
+        Assert.That(host.Committed, Is.False);
+        Send(host, guest);
+        Assert.That(guest.Prepared, Is.True);
+        var stale = guest.Snapshot();
+        Send(guest, host);
+        Assert.That(host.Committed, Is.True);
+        Send(host, guest);
+        host.FinishIntro();
+        Assert.That(host.CanConnect, Is.False);
+        guest.FinishIntro();
+        Send(guest, host);
+        host.Receive(1, stale);
+        Send(host, guest);
+        Assert.That(host.CanConnect && guest.CanConnect, Is.True);
+        Assert.That(guest.Level.Name, Is.EqualTo(host.Level.Name));
+        Assert.That(guest.Actor(1, 2), Is.EqualTo(3));
+        Assert.That(host.Actor(0, 1), Is.EqualTo(-1));
+        Assert.That(host.PeltastMask, Is.EqualTo(10));
+        Assert.That(guest.PeltastMask, Is.EqualTo(host.PeltastMask));
+        Assert.That(host.Choice(1, 2).Character, Is.EqualTo(3));
     }
 
     [Test]
-    public void BothFinalChoicesSurviveALostAcknowledgment()
+    public void GuestBackingOutDuringHostConfirmationInvalidatesTheProposal()
     {
-        var a = new MatchLoadout(0, 2);
-        var b = new MatchLoadout(1, 2);
-        var ab = new LoadoutPeer(a, 1);
-        var ba = new LoadoutPeer(b, 0);
-        a.Choose(new ArcherLoadout(1, 0, LoadoutStage.Ready));
-        b.Choose(new ArcherLoadout(3, 0, LoadoutStage.Weapon));
-        ba.Read(ab.Revision, ab.Packed, 0);
-        ab.Read(ba.Revision, ba.Packed, 0);
-        Assert.That(ab.Complete || ba.Complete, Is.False);
-        b.Choose(new ArcherLoadout(3, 0, LoadoutStage.Ready));
-        ab.Read(ba.Revision, ba.Packed, 100);
-        Assert.That(ab.Complete, Is.True);
-        Assert.That(ba.Complete, Is.False);
-        ba.Read(ab.Revision, ab.Packed, 300);
-        Assert.That(ba.Complete, Is.True);
-        a.Choose(new ArcherLoadout(2, 0, LoadoutStage.Character));
-        Assert.That(a[0], Is.EqualTo(b[0]));
-        Assert.That(a[1], Is.EqualTo(b[1]));
+        var host = new MatchLoadout(0, 2);
+        var guest = new MatchLoadout(1, 2);
+        guest.Choose(0, Ready);
+        host.Choose(0, Ready);
+        Send(guest, host);
+        host.OpenPicker();
+        host.Select(Level(4));
+        guest.Choose(0, Ready with { Stage = LoadoutStage.Weapon });
+        var edit = guest.Snapshot();
+        Send(host, guest);
+        Assert.That(guest.Prepared, Is.False);
+        host.Receive(1, edit);
+        Assert.That(host.Picking || host.Prepared || host.Committed, Is.False);
+        Send(host, guest);
+        Assert.That(guest.Picking, Is.False);
+        guest.Choose(0, Ready);
+        Send(guest, host);
+        Assert.That(host.OpenPicker(), Is.True);
+    }
+
+    [Test]
+    public void FourLocalPadsCanReturnFromPickerAndKeepTheirBows()
+    {
+        var local = new MatchLoadout(0, 1);
+        for (int i = 0; i < 4; i++) local.Choose(i, Ready with { Character = (byte)i });
+        Assert.That(local.OpenPicker(), Is.True);
+        local.DisconnectPad(3);
+        Assert.That(local.Picking, Is.False);
+        local.Choose(3, Ready);
+        Assert.That(local.OpenPicker(), Is.True);
+        local.BackToParty();
+        Assert.That(local.AllReady, Is.True);
+        local.Choose(3, Ready with { Stage = LoadoutStage.Weapon });
+        Assert.That(local.OpenPicker(), Is.False);
+        local.Choose(3, default);
+        Assert.That(local.OpenPicker(), Is.True);
+        Assert.That(local.Select(Level(4)) && local.Committed, Is.True);
     }
 }

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <AssemblyName>Tower</AssemblyName>
+    <MonoGamePlatform>WebGL2</MonoGamePlatform>
+    <WasmBuildNative>true</WasmBuildNative>
+    <WasmFingerprintDotnetJs>false</WasmFingerprintDotnetJs>
+    <DefineConstants>$(DefineConstants);TOWER_WEB</DefineConstants>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.15" />
+    <PackageReference Include="MonoGame.Framework.Native" Version="3.8.7-preview.1" />
+    <PackageReference Include="MonoGame.Runtime.Browser.WebGL2" Version="3.8.7-preview.1" />
+    <ProjectReference Include="../../Session/Tower.Session.csproj" />
+    <PackageReference Include="Gum.MonoGame" Version="2026.11.2.1" />
+    <TrimmableAssembly Include="Steamworks.NET;Tower.Session" />
+    <Compile Include="../../Source/App/*.cs;../../Source/UI/*.cs;../../Source/Tools/*.cs" />
+    <Compile Include="../../Source/Input/*.cs;../../Source/Presentation/*.cs" />
+    <Content Include="../../Content/Assets/Arena/**/*.png" Link="wwwroot/Content/Arena/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="../../Content/Assets/Players/*.png" Link="wwwroot/Content/Players/%(Filename)%(Extension)" />
+    <Content Include="../../AudioAssets/*.wav" Link="wwwroot/Content/Audio/%(Filename)%(Extension)" />
+    <Content Include="../../UIAssets/**/*" Link="wwwroot/Content/Ui/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="../../Config/*.json" Link="wwwroot/Content/Config/%(Filename)%(Extension)" />
+    <Content Include="../../Levels/**/*.json" Link="wwwroot/Content/Levels/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -12,3 +12,6 @@ Session/obj
 Session/bin
 Tests/Tower.Headless.Tests/bin/
 Tests/Tower.Headless.Tests/obj/
+
+Platforms/Web/bin/
+Platforms/Web/obj/

@@ -13,13 +13,17 @@ internal sealed partial class ArenaView : IDisposable
 {
     private readonly SpriteBatch batch;
     private readonly ArenaLightingRenderer lightingRenderer;
-    private readonly Texture2D gateLantern;
+    private readonly Texture2D gateLantern, bellEyeIris, bulletCore;
     private readonly Texture2D pixel, feather, flyer, bellEye, bullet, dust;
     private readonly Texture2D solidTerrain, oneWay, glassPane, jumpPad, horizontalPlatform, verticalPlatform, falling, breakable, crusher;
     private readonly Texture2D[] backgrounds;
     private readonly Color[] groundArt;
     private ArenaDefinition solidTerrainArena;
     private readonly Texture2D[] arrowSprites;
+    private readonly Texture2D halfMoon;
+    internal Texture2D Pearl { get; }
+    internal const int PearlFrames = 24;
+    internal static Rectangle PearlSource(int frame) => new(frame * 15, 0, 15, 17);
     private const int FeatherFrameCount = 4, FeatherFrameTicks = 10;
     private const int FlyerCellSize = 32, FlyerFlightFrames = 6;
     private const int FlyerShootStart = 7;
@@ -35,7 +39,7 @@ internal sealed partial class ArenaView : IDisposable
         ArenaDisplay display, CoopWorld forecast, ArenaFeedback feedback, CoopWorld demo, ArenaBackdrop backdrop, LightingScene scene = null, LightingView lighting = LightingView.Original)
     {
         for (int i = 0; i < world.PlayerCount; i++)
-            if (PlayerLooks[i].HasValue)
+            if (PlayerLooks[i].HasValue || world.UsesPeltast(i) || world.UsesChakram(i))
                 playerMotion[i].Track(world, i);
         if (solidTerrainArena != world.Arena)
         {
@@ -68,6 +72,9 @@ internal sealed partial class ArenaView : IDisposable
         for (int i = 0; i < world.Arena.Feathers.Length; i++)
             if (world.HasFeather(i))
                 DrawFeather(world.Arena.Feathers[i].Bounds, featherFrame);
+        for (int i = 0; i < world.Arena.Barriers.Length; i++)
+            if (world.HasBarrier(i))
+                DrawPearl(world.Arena.Barriers[i].Bounds, world.Tick / 6 % PearlFrames);
         for (int i = 0; i < world.Arena.Dynamic.Length; i++)
         {
             var tile = world.Tiles[i];
@@ -95,6 +102,8 @@ internal sealed partial class ArenaView : IDisposable
 
         if (lighting == LightingView.Final)
             lightingRenderer.Draw(batch, lighting);
+        if (display != ArenaDisplay.Hitboxes)
+            DrawActors(world, localSlot, remotePosition, display, feedback, shadowsOnly: true);
         foreach (var prop in world.Arena.Pieces)
         {
             if (prop.Kind != ArenaPieceKind.GateLantern) continue;
@@ -109,13 +118,17 @@ internal sealed partial class ArenaView : IDisposable
         {
             DrawActors(forecast, localSlot, null, ArenaDisplay.Hitboxes, predicted: true);
             DrawArrows(forecast, ArenaDisplay.Hitboxes, predicted: true);
+            DrawChakrams(forecast, ArenaDisplay.Hitboxes, predicted: true);
             DrawBullets(forecast, ArenaDisplay.Hitboxes, predicted: true);
         }
         if (demo != null)
             DrawMovementGhost(demo);
-        DrawActors(world, localSlot, remotePosition, display, feedback);
-        DrawArrows(world, display, feedback);
-        DrawBullets(world, display);
+        var entityLights = lighting == LightingView.Final && display != ArenaDisplay.Hitboxes ? lightingRenderer : null;
+        if (display != ArenaDisplay.Hitboxes) DrawCorpses(world, entityLights);
+        DrawActors(world, localSlot, remotePosition, display, feedback, lights: entityLights);
+        DrawArrows(world, display, feedback, lights: entityLights);
+        DrawChakrams(world, display);
+        DrawBullets(world, display, lights: entityLights);
         if (display != ArenaDisplay.Hitboxes)
             DrawParticles(feedback);
     }
@@ -140,6 +153,14 @@ internal sealed partial class ArenaView : IDisposable
         ArenaPieceKind.HorizontalPlatform => horizontalPlatform,
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
+
+    private void DrawPearl(ArenaRect bounds, int frame)
+    {
+        // The two extra rows hold the one-pixel bob. The pickup bounds stay fixed.
+        var source = PearlSource(frame);
+        batch.Draw(Pearl, new Vector2(bounds.Center.X - source.Width / 2, bounds.Center.Y - source.Height / 2),
+            source, Color.White);
+    }
 
     private void DrawFeather(ArenaRect bounds, int frame)
     {
@@ -190,6 +211,30 @@ internal sealed partial class ArenaView : IDisposable
 
     private void DrawParticles(ArenaFeedback feedback)
     {
+        foreach (var parry in feedback.Parries)
+        {
+            int age = feedback.Age(parry);
+            var color = Color.Lerp(Color.White, parry.Color, Math.Min(1, age / 3f)) * (1 - age / 8f);
+            void Dot(Vector2 offset)
+            {
+                var at = parry.Origin + offset;
+                Box(((int)MathF.Round(at.X) + CoopWorld.Width) % CoopWorld.Width,
+                    ((int)MathF.Round(at.Y) + CoopWorld.Height) % CoopWorld.Height, 1, 1, color);
+            }
+            if (age < 6)
+            {
+                int radius = 2 + age * 2;
+                for (int x = -radius; x <= radius; x++)
+                {
+                    int y = (int)MathF.Round(MathF.Sqrt(radius * radius - x * x));
+                    Dot(new(x, y));
+                    Dot(new(x, -y));
+                    Dot(new(y, x));
+                    Dot(new(-y, x));
+                }
+            }
+            for (int i = 0; i < 7; i++) Dot(parry.Direction * (age * 2 + i));
+        }
         foreach (var particle in feedback.Particles)
         {
             var (position, alpha) = feedback.Sample(particle);

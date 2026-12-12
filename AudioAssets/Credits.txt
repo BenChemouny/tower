@@ -22,3 +22,5 @@ Selected clips converted to 16-bit mono PCM WAV for MonoGame.
 dash.wav, jump.wav, and power-up.wav supplied with the project assets.
 arrow-catch.wav uses the first 0.5 seconds of the supplied CatchArrows.wav.
 crusher-warning.wav, crusher-slam.wav, and crusher-stop.wav were synthesized for Tower.
+chakram-brass-tap.wav was synthesized for Tower.
+arcade-clash.wav, arcade-block.wav and arcade-perfect.wav were synthesized for Tower.

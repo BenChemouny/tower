@@ -18,7 +18,7 @@ internal sealed class ArenaPresentation(ArenaView view, GameAudio audio)
         feedback.TrackArcherReleases(frame);
         if (enhanced)
             feedback.Apply(frame, live);
-        audio.Play(frame.Sounds, feedback.KillChain, feedback.CatchChain, enhanced);
+        audio.Play(frame, feedback.KillChain, feedback.CatchChain, enhanced);
     }
 
     public void Advance() => feedback.Advance();

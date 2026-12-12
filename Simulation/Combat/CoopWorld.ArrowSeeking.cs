@@ -7,8 +7,9 @@ public sealed partial class CoopWorld
 {
     private void ApplySeeking(ref Arrow arrow, bool seeking, bool launching = false)
     {
-        int range = launching ? Tuning.Arrows.ArrowLaunchAssistRange : Tuning.Arrows.ArrowSeekingRange;
-        int turnCap = launching ? Tuning.Arrows.ArrowLaunchAssistTurn : Tuning.Arrows.ArrowSeekTurn;
+        var settings = ProjectileTuning(arrow);
+        int range = launching ? settings.ArrowLaunchAssistRange : settings.ArrowSeekingRange;
+        int turnCap = launching ? settings.ArrowLaunchAssistTurn : settings.ArrowSeekTurn;
         if (!seeking || range == 0 || turnCap == 0 || arrow.SeekTarget < 0)
             return;
 

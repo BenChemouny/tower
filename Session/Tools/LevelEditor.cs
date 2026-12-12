@@ -92,6 +92,7 @@ internal sealed class LevelEditor(LevelFile file, bool isNew = false)
             case ArenaPieceKind.GateLantern: x = start.X + 5; y = start.Y; width = height = 1; break;
             case ArenaPieceKind.OneWayPlatform: height = CoopWorld.TileSize; break;
             case ArenaPieceKind.JumpPad: width = 20; height = 3; y -= height; break;
+            case ArenaPieceKind.Barrier: width = height = 14; break;
             case ArenaPieceKind.Feather: width = 15; height = 14; break;
             case ArenaPieceKind.Player1Spawn:
             case ArenaPieceKind.Player2Spawn:

@@ -1,253 +1,206 @@
 # Tower
 
-Tower is an online co-op archery prototype for two to four Steam players. The arena wraps on both axes. PvE rooms can spawn authored waves with any combination of Archers, Armor Archers, Flying Eyes, and Bell Eyes up to 12 active enemies. Each new wave starts after the previous one is defeated. Rooms without enemy markers start with just the player archers. The **s** button (or **F7**) can spawn an enemy in an open slot.
-
-The current build includes Steam friends-only lobbies and invites, Direct UDP for local and LAN testing, a solo movement lab, and an in-game rollback diagnostics popup.
-
-## Project structure
-
-| Area | Entry points and responsibilities |
-| --- | --- |
-| [DesktopVK](Platforms/DesktopVK/) | The .NET 10 executable. [Game1](Source/App/Game1.cs) uses MonoGame’s native game loop, samples keyboard and controller input, and pumps Steam callbacks. [CoopLobby](Source/App/CoopLobby.cs) routes screens and session input. |
-| [Simulation](Simulation/) | The dependency-free .NET 10 library. [CoopWorld](Simulation/CoopWorld.cs) runs both solo and co-op at 60 ticks per second. Its modules cover movement, combat, terrain, enemies, and snapshots. The session validates the [Config](Config/) files and passes typed tuning to the world. |
-| [Session](Session/) | The engine-independent .NET 10 library. [SessionController](Session/Playback/SessionController.cs) owns practice, replay, and match advancement. [MatchSession](Session/Netcode/MatchSession.cs) owns the ready check and online session. [GekkoSession](Session/Netcode/GekkoSession.cs) connects the simulation to GekkoNet. Steam and Direct UDP provide packet transport. |
-| [Presentation](Source/Presentation/) | [TowerUi](Source/UI/TowerUi.cs) builds the menus and HUD. [ArenaView](Source/Presentation/ArenaView.cs) draws the arena. [RemoteArcherView](Source/Presentation/RemoteArcherView.cs) smooths remote position corrections for display. |
-| [Native](Native/) and [Assets](Content/Assets/) | The C++20 rollback bridge and arena assets copied by the desktop project. |
-| [Tests](Tests/) | Headless tests, simulated network impairments, and pre-refactor replays. |
-
-See [AGENTS.md](AGENTS.md) for the detailed module map, simulation invariants, and verification commands.
-
-The main menu and both lobbies use [Kenney nine-slice textures and bitmap fonts](UIAssets/Pixel/). Silkscreen is used for titles and Pixelify Sans for controls and labels. The build ships the atlases with their license files, so players can run it without installing fonts.
-
-## How a tick reaches the screen
-
-```mermaid
-flowchart LR
-    Input["Keyboard or controller"] --> Scene["CoopLobby maps input to CoopInput"]
-    Scene --> Session["SessionController"]
-    Session -->|Solo or replay| World["CoopWorld advances a 60 Hz tick"]
-    Session -->|Co-op| Rollback["GekkoSession and GekkoNet"]
-    Peer["Remote peer"] <-->|Steam or Direct UDP| Rollback
-    Rollback -->|Confirmed or predicted inputs| World
-    World -->|Saved snapshots| Rollback
-    Rollback -->|Load snapshot and replay on correction| World
-    World --> View["ArenaView draws the current state"]
-    Rollback -->|Remote position correction| Smooth["RemoteArcherView"]
-    Smooth -->|Visual offset| View
-```
-
-Solo steps the world directly. In co-op, GekkoNet supplies each tick’s inputs and requests snapshot saves or restores. Rendering uses the latest simulated state. The correction offset affects only the displayed remote archer.
-
-## Libraries and tools
-
-| Library or tool | Role in Tower |
-| --- | --- |
-| **MonoGame 3.8.6.1 DesktopVK** | C# game host, input, graphics, and audio. The project references Vulkan runtime packages for Windows, Linux, and macOS. |
-| **Gum.MonoGame 2026.11.2.1** | In-game menus, lobby controls, HUD, and diagnostics. |
-| **GekkoNet** | Peer input prediction, rollback, confirmed frames, and replay. [CMake](Native/CMakeLists.txt) pins the native revision, and [the C++ bridge](Native/bridge.cpp) exposes it to C#. |
-| **Steamworks.NET.AnyCPU 2026.164.3** | Managed access to Steam lobbies, invitations, user identity, and direct or relayed gameplay datagrams. |
-| **Python standard library** | Starts test peers, proxies packets, and compares confirmed replay snapshots. |
-
-The [DesktopVK project file](Platforms/DesktopVK/Tower.DesktopVK.csproj) lists the direct runtime package references. FMOD, the earlier networking code, and the [old Monocle arena](Legacy/MonocleArena/) are references outside the active game build.
+Tower is a pixel-art archery game set in a 420×240 arena that wraps horizontally and vertically. Play solo, clear authored PvE waves with friends, or duel in a PvP room. The desktop game includes a movement training course, a level editor, and tools for inspecting and replaying a match.
 
 ## Build and run
 
-Install the .NET 10 SDK, CMake, Git, a C++20 compiler, and a Vulkan-capable graphics driver. From this directory:
+Install the .NET 10 SDK, CMake 3.20 or newer, Git, a C++20 compiler, and a Vulkan-capable graphics driver. From the directory containing `Tower.sln`, run the following in Bash.
 
 ```sh
 cmake -S Native -B Native/build -DCMAKE_BUILD_TYPE=Release
 cmake --build Native/build --config Release
 cmake --install Native/build --config Release --prefix "$PWD/Native/artifacts"
-dotnet run --project Platforms/DesktopVK
+dotnet build Tower.sln
+dotnet run --project Platforms/DesktopVK/Tower.DesktopVK.csproj --no-build
 ```
 
-CMake fetches the exact GekkoNet commit pinned in [Native/CMakeLists.txt](Native/CMakeLists.txt). The managed project copies the native bridge and license into its output directory. The co-op path was exercised on Linux x64. On Linux, if the Vulkan window does not open on Wayland, try running with `SDL_VIDEODRIVER=x11`.
+The first CMake configure fetches the pinned GekkoNet source. The desktop build copies the installed native bridge, game assets, levels, and configuration into its output. On Linux, set `SDL_VIDEODRIVER=x11` for the launch if you need X11. To produce a release build with its runtime files, run `dotnet publish Platforms/DesktopVK/Tower.DesktopVK.csproj -c Release`. [Native build definition](Native/CMakeLists.txt) · [Desktop packaging](Platforms/DesktopVK/Tower.DesktopVK.csproj)
 
-Rebuild the native bridge for this version before launching Steam co-op. Previous Windows archives contain an earlier bridge and protocol. Recordings made before the new snapshot format require their original build.
+## WebGL2 preview
 
-## Author enemy waves
+The MonoGame 3.8.7-preview.1 web build opens the local title menu, with character selection, PvE and PvP levels, tools, and replays. Steam and Direct UDP are disabled. Touch or pen input enables the arena controls. Keyboard or mouse use and a browser-detected controller hide them. Editor saves and completed practice recordings are stored for the current browser origin.
 
-The level picker reads the project’s `Levels/` folder when launched through `dotnet run`. A packaged build reads `Levels/` beside its executable. Editor saves go to the same folder the picker reads.
+```sh
+dotnet workload install wasm-tools
+dotnet publish Platforms/Web/Tower.Web.csproj -c Release -o /tmp/tower-web
+python3 -m http.server 8080 --bind 127.0.0.1 --directory /tmp/tower-web/wwwroot
+```
 
-Levels use a 420×240 arena with a 10×10 editor grid. The menu and editor use an 864×480 UI canvas. Matches draw the arena at its own aspect ratio, and the editor, replay player, and Playground tools fit it between their side controls. Use **F5** or **Hide Tools** in the Playground to switch to the full arena view. Earlier 320×240 recordings require their original build.
+Open `http://localhost:8080/` on the build machine. To share a phone preview, run `cloudflared tunnel --url http://127.0.0.1:8080` and open its HTTPS link.
 
-In the level editor, open a room or use **New Level** or **New World** in the editor’s level picker. The right sidebar selects the current wave. New enemies, feathers, and jump pads go into that wave. Terrain and player spawn points are shared by all waves. To reassign a placed object, select it and use the arrows around **Move To**. Each wave can contain up to 12 enemies, and wave numbering must be consecutive. Use **Playtest** to try the draft and return to the same selection.
+## Play
 
-For PvP rooms, use **Waves On/Off** in the editor’s right sidebar. Each wave, including the first, starts with two seconds of half-speed play while its enemies fade in and remain intangible. In play, jump pads stay active from their assigned wave onward. A feather stays available until an actor collects it and returns on a level reset.
-
-The **Tools** tab sits below **Terrain** and opens its controls in the right sidebar. **Clear** empties the draft across all waves. Select a moving platform and use **Flip** to start it at the opposite end of its path. Flip an enemy or player spawn to reverse its starting facing. The arrows beside **Mirror** copy terrain in the direction they point. Each tool supports undo and redo.
-
-The **Terrain** tab includes **Glass** and **Crusher**. Glass blocks bodies and bullets while arrows pass through. A Crusher flashes and marks its lane before slamming down, then returns to its starting position. Select it to set the maximum drop distance or cycle its trigger between **Both**, **Bodies**, and **Arrows**. Solid terrain can stop the drop early.
-
-For three- and four-player layouts, use **P3 Spawn** and **P4 Spawn** under **Spawns**. Older levels can use automatically chosen free starts. Share the same saved level with everyone before starting co-op.
-
-## Networking
-
-Each peer exchanges per-tick inputs and advances its own copy of the world. GekkoNet predicts missing inputs within the configured rollback window. If an input arrives and differs from the prediction, GekkoNet requests a prior snapshot and advances the world again with corrected inputs. If it reaches the prediction limit, simulation advancement can stall while it waits for inputs. The world snapshots include all active players, enemy slots and generations, wave progress, arrows, and terrain. Replay verification compares the serialized state of confirmed frames on both peers.
-
-[ReadyCheck](Session/Netcode/ReadyCheck.cs) uses the same datagram route as gameplay. It exchanges measurements and profile acknowledgments before starting GekkoNet. Steam uses the highest profile reported across the roster. Steam checks the build protocol and simulation tuning in the lobby. The UDP ready check verifies the simulation settings and profiles before starting.
-
-[Smoothing](Source/Presentation/RemoteArcherView.cs) only affects the displayed position of the remote player in two-player matches. Ordinary movement displays immediately. When rollback changes the position at the same tick, the renderer applies a correction offset along the shortest wrapped path. The offset is capped at 24 pixels and retains 70% of its value each tick. The simulation continues to use the exact actor position for collisions. The diagnostics show RTT, jitter, stalls, rollback depth, and the active profile settings.
-
-## Play with Steam friends
-
-Everyone needs to be signed into Steam and running the same Tower build under the same App ID. The DesktopVK build uses the pinned Steamworks.NET.AnyCPU package with its matching native Steam API. Build the GekkoNet bridge on the target OS.
-
-1. Choose **Play on Steam** in the Gum main menu, then select **Create Lobby** to host a friends-only room.
-2. Select **Steam Invite** to open the overlay, or select an online friend with the arrows and click **Invite Friend** to send the invite from Tower.
-3. Guests accept the invite in Steam or enter the host’s lobby ID and select **Join Lobby**. The lobby loads the host’s selected mode and level from each guest’s own `Levels/` folder. If a file is missing or differs from the host’s, copy the host’s level file into the matching folder and use **Recheck Host Level**. Wait for the intended roster to join, then have everyone select **Ready**. The ready check measures each peer link and agrees on one profile for the whole group. The host is Archer 1. Click the **i** icon or press **F3** to open diagnostics from any screen. The pop-up does not pause the match.
-
-Steam transports GekkoNet packets by Steam ID, using its direct or relayed route. This mode does not need an IP address, a manually opened port, or port forwarding. The lobby checks protocol compatibility before starting, and the match overlay reports the active Steam route when available. There is no public matchmaking, mid-game joining, or reconnection.
-
-For a development launch outside the Steam library, create a local `steam_appid.txt` in the launch directory with the App ID your test accounts can access. Keep it out of the distributed Steam build. The workspace's sample file is App ID 480 (Spacewar). It can help with local integration experiments, but an invite accepted while Tower is closed must target a Steam Playtest or other App ID that actually launches Tower on the guest's machine.
-
-To verify a real relay, run two Steam accounts on separate networks without port forwarding. Start each Tower executable with `--steam-relay-only --record-steam /path/to/unique.replay` for the in-game invite test. That mode disables ICE and lets you check for **STEAM RELAY** in the match overlay. Use a different, unused replay filename for each peer. Leave the match normally with F1 to write the replay. Run `dotnet Tower.dll --verify-replay input.replay output.frames` on each and compare the common frame lines. Test accepting another invite while Tower is closed using the configured Steam app launch options.
-
-## Ready check profiles
-
-Edit [Config/network.json](Config/network.json) and restart Tower to tune the automatic profiles. List profiles in ascending order of inclusive `MaxRttMs` with nondecreasing `MaxLossPercent`. The final profile uses `null` for RTT and is the fallback even when measured loss exceeds its budget. Input delay supports 0–6 ticks. Rollback windows support even values from 6–18 ticks. Direct UDP Manual mode offers the same values.
-
-Use matching profile files on both peers. Steam checks the profile fingerprint when joining, and the automatic ready check also compares fingerprints before opening a match. Direct UDP Manual mode uses the settings chosen in the lobby.
-
-Steam and Direct UDP Auto Profile mode probe over the same datagram route used for gameplay. Each peer sends 200 numbered probes. The profile uses the higher median RTT and higher directional loss rate reported by the two peers. If loss exceeds the RTT band’s budget, the ready check moves up to the first band whose budget covers it, capped at Over 300. The lobby shows the profile, input delay, rollback window, measured RTT, and loss before starting the arena.
-
-| Measured RTT | Input delay | Rollback window | Loss budget per direction |
-| --- | ---: | ---: | ---: |
-| 60 ms or less | 0 ticks | 6 ticks | 0% |
-| 61–120 ms | 1 ticks | 8 ticks | 0% |
-| 121–149 ms | 2 ticks | 10 ticks | 0.5% |
-| 150–199 ms | 3 ticks | 12 ticks | 1% |
-| 200–249 ms | 4 ticks | 14 ticks | 1.5% |
-| 250–300 ms | 5 ticks | 16 ticks | 2% |
-| Over 300 ms | 6 ticks | 18 ticks | 3% |
-
-## Direct UDP development mode
-
-Press F4 to switch to Direct UDP. For two windows on one computer, leave the first as Archer 1 and press Right in the second to choose Archer 2. The defaults pair UDP ports 7000 and 7001 over loopback. Select **Ready** in each window to negotiate a profile. For manual comparison, set both windows to **Mode Manual** and select the same input delay and rollback window before connecting. The in-match diagnostics show the settings applied to that session.
-
-Click **Simulated Latency** or press **L** before connecting two loopback peers. It cycles Off, 30, 60, 100, 150, and 200 ms per outgoing packet on that peer. Set 100 ms on each side for about 200 ms added round-trip latency. Set it on only one side for asymmetry. The diagnostics pop-up shows the configured delay separately from measured RTT; Steam and LAN play are unaffected. For packet loss and jitter, use the automated matrix below.
-
-**Correction Smoothing** starts on in Direct UDP. Click its lobby button or press **F6** in the focused game window to toggle it during a match. The HUD and diagnostics show its current state. It affects only the remote archer on that window. For the comparison, set 150 ms outbound on both peers, use 4 ticks of input delay, and repeat with rollback windows of 14 and 18 ticks.
-
-For LAN debugging, choose opposite slots and enter the other player's reachable IPv4 and UDP port. Up/Down selects a field, Left/Right switches archer slots, and Delete clears the selected field.
-
-## Controls
+Open **Local Play** for solo practice or up to four archers on one PC. In Character Selection, the first controller or keyboard controls P1. Additional controllers press **A** to join. Each player chooses an archer, then chooses Bow, Peltast, or Chakram. **B / Backspace** backs up one step. When all joined players are ready, only the host can open the level picker. The selected room must have enough starts for the party. Oath Banners groups arenas by mode and world. Choose a pennant to browse its levels. Back returns to that world. In PvE, defeat a wave’s enemies to advance. PvP levels can also enable waves. Under **Settings**, choose **Integer** for whole-pixel scaling or **Aspect Fit** to fill more of the window.
 
 | Action | Keyboard | Controller |
 | --- | --- | --- |
-| Move / aim | Arrow keys | D-pad or left stick |
+| Move or aim | Arrow keys | D-pad or left stick |
 | Jump | C | A |
-| Draw and shoot | X and Z, separately | X and Y, separately |
-| Dodge / catch | Tab and Shift, separately | Left and right shoulders or triggers, separately. B also uses the left channel. |
+| Hold to aim or guard, release to fire | X, Z | X, Y |
+| Dodge or catch an arrow | Tab, left Shift, right Shift | LB, RB, LT, RT, B |
 
-Allies can pass through each other and dodge-catch each other’s arrows. Set `TeammateDamage` in `Config/arrows.json` to control allied arrow damage. It defaults to on. Returning arrows can hit their shooter with either setting. Enemies can trigger and be hurt by falling platforms. In Solo Practice, **R** resets the arena, **H** toggles seeking, **F** toggles darkness, and **Enter** pauses.
+Chakram equips one reusable ring. Hold **X or Z** on keyboard or **X or Y** on controller to aim and release to throw. Touch the returning ring to catch it while you control it. The entire ring and its trail match the current controller’s color. A Perfect Block changes control and makes the flying ring dangerous to its original thrower. After the last ricochet the ring falls and its original owner can collect it. Edit [chakram.json](Config/chakram.json) and restart to tune speed in pixels per second (240), collision radius in pixels (4), ricochets before exhaustion (6), and clockwise spin in degrees (2.862405). Set the angle to zero for a straight reflection or use a negative value for counterclockwise spin. The ring and four throw animations live in `Art/Players/`. Re-export with `aseprite -b --script Art/Players/export-chakram.lua`.
 
-## Verify the pre-refactor baseline
+Each Peltast starts with one recoverable spear. Respawning preserves whether you were carrying it when you died. Hold either aim button to guard in eight directions. As with bow aim, a running player brakes on the ground and carries momentum through a jump. Release to throw. Hold aim again to guard empty-handed, or hold both aim buttons and release one to throw while keeping the shield raised. Incoming arrows and spears rebound from the guarded side and bullets break against it. Only Peltasts can dash-catch a flying spear, and they need an empty hand to keep it. A dash offers bow users and enemies no protection from a spear hit. Peltasts can also walk over a resting spear to rearm.
 
-[Tests/Baseline](Tests/Baseline/) contains the original confirmed replay, its gameplay tuning, capture metadata, and per-frame SHA-256 hashes. After building the debug executable, run this from the project directory:
+A flying spear knocks arrows aside, breaks bullets and reflects a Chakram without slowing down. The ring spends one ricochet. Ordinary blocks and projectile clashes leave its color and combat ownership unchanged. Two spears still deflect each other. The Chakram trail stays visible through its last active bounce. Once exhausted, the ring pulses gently until the owner collects it. A resting ring rides moving platforms and falls again if its support disappears. A successful Peltast block flashes only the shield.
 
-```sh
-cd Tests/Baseline
-dotnet ../../Platforms/DesktopVK/bin/Debug/net10.0/Tower.dll \
-  --verify-replay arena-v7.replay /tmp/tower-baseline.frames --require-coverage
-cut -d ' ' -f1,2 /tmp/tower-baseline.frames | diff -u arena-v7.sha256 -
-```
+A flying Chakram clears eye bullets without changing direction or spending energy. An arrow clears one bullet and drops for pickup. Only a dangerous arrow in free flight can redirect a ring. Resting, held, deflected and body-carrying arrows leave it alone. A Peltast can guard only when the incoming projectile has a clear path to the defender.
 
-The archived baseline is for snapshot schema v7. Use a v7 build for the command above. The revised arrow rules and moving-platform attachments use a newer snapshot schema and require fresh recordings. An empty diff means the tested build reproduced every baseline snapshot. This checks for shared gameplay regressions that a comparison between two freshly built peers alone would miss.
+**Perfect Block** works during the first six simulation ticks (100 ms at 60 Hz) of a fresh guard. The shield rim lights up during this window. Aim where you want incoming shots to go. A successful block flashes the shield and relaunches every intercepted projectile in your aim direction under your control. Arrows stay arrows, spears stay spears, and returned eye bullets can damage enemies. Bell Eye’s open underside takes at most one hit per returned volley. A reflected Chakram regains its spin. Returning a shot costs no ammunition.
 
-## Reproduce the two-process tests
+After a miss, the window closes for another 20 ticks. A success clears the cooldown. Release guard and raise it again to start a new window. Turning, switching buttons while guarding and holding through the cooldown keep the normal guard active without restarting the window. Tune `PerfectBlock` in [peltast.json](Config/peltast.json) and restart. `WindowTicks` accepts 0–60 (0 disables Perfect Block), `FailedCooldownTicks` accepts 0–600, and `ReflectionSpeedPercent` accepts 25–200. The other switches control cooldown reset, multiple returns and Chakram energy restoration.
 
-Build DesktopVK, then run the Direct UDP latency sweep from this directory:
+A spear passes through an exposed enemy archer or Flying Eye at full speed. A killing arrow, or a spear that kills a player, carries the body and can pin the body to terrain. Once the projectile is embedded, touch it or the body with room for the matching ammunition to recover it. The body drops when the projectile is collected. Bell Eye uses its boss defeat animation.
 
-```sh
-python3 Tests/local_latency_matrix.py Platforms/DesktopVK/bin/Debug/net10.0/Tower.dll /tmp/tower-local-latency.json
-```
+The shoot and dodge bindings track separate presses. For a tap cancel, start a dodge with one binding and tap a second. **Tools → Movement Lab** has a ghost demonstration and drills for chaining dodges, jumps, and catches. In solo practice, **R** resets the arena, **H** toggles seeking, **F** toggles darkness, **Enter** pauses, and **period** steps one paused tick. **F3** opens diagnostics. Where the spawn palette is available, **F7** opens it so you can add an enemy to a free slot. [Input mapping](Source/Input/ArcherInput.cs)
 
-The sweep compares both peers' confirmed snapshots for all 18 combinations at 100 and 150 ms per direction with zero added packet loss.
+## Author a level
 
-To test the ready-check handshake, run the packet proxy with `--ready-check`:
+Open **Tools → Level Editor**. In Archive Rail, use Left/Right to change worlds and Up/Down to preview levels. Select **Studies** for visual studies. Open the focused room, or use **+ Level** or **+ World** to start an unsaved draft. Debug Playground shares this browser; its Open action starts a play session. When launched from the directory containing `Tower.sln`, the editor reads and saves repository levels. A packaged game uses the `Levels/` folder beside the executable. [PvE rooms](Levels/pve/) · [PvP rooms](Levels/pvp/) · [Training and visual studies](Levels/training/)
 
-```sh
-python3 Tests/rollback_matrix.py --dll Platforms/DesktopVK/bin/Debug/net10.0/Tower.dll \
-  --out /tmp/tower-ready --ticks 600 --ready-check \
-  --profiles ready-band-0 ready-band-1 ready-band-2 ready-band-3 ready-band-4 ready-band-5 ready-band-6 ready-loss
-python3 Tests/rollback_matrix.py --dll Platforms/DesktopVK/bin/Debug/net10.0/Tower.dll \
-  --out /tmp/tower-ready-framed --ticks 600 --ready-check --managed-adapter --profiles ready-burst
-```
+### Place and inspect objects
 
-For the seeded jitter and packet loss matrix, run:
+Choose a sprite from **Brushes** on the left. Hover a thumbnail to see its name. Drag on the 10-pixel grid to paint terrain or click to place an entity. Player starts appear as **P1–P4** labels. Place P1 and P2 in clear space. You can author P3 and P4 explicitly for larger groups or let the game choose free starts.
 
-```sh
-python3 Tests/rollback_matrix.py \
-  --dll Platforms/DesktopVK/bin/Debug/net10.0/Tower.dll \
-  --out /tmp/tower-rollback-results
-```
+Use **Select** to move a piece and inspect it on the right. Canvas handles edit properties such as platform travel and terrain size. Drag a number field horizontally to scrub it, or hold **Shift** for finer adjustment. Right-click a placed object to delete it. **Map actions** contains terrain mirroring, clearing the draft, and the PvP wave toggle.
 
-Add `--managed-adapter` to exercise the same native adapter and match-token framing used by Steam over a local UDP test wire. This validates rollback across the adapter without requiring Steam accounts. It does not exercise Steam's invite backend or relay service.
+Glass blocks bodies, rings and bullets. Arrows and spears pass through it. Breakable blocks take three hits from arrows or flying Chakram bounces in any combination. The ring bounces even on the last hit. A direct spear throw shatters a block in one hit and continues at full speed.
 
-The runner starts two headless instances of the same executable and routes their GekkoNet UDP packets through a seeded delay and drop proxy. It verifies each peer's recorded checksums through GekkoNet replay, then compares canonical state bytes for every common confirmed tick. It reports the first differing snapshot word if any tick diverges. Each output folder contains peer logs, replays, and per-frame hashes and snapshots. The summary includes packet drops, rollback counts and depths, stalls, and exercised game events.
+Select a crusher to adjust its drop distance and trigger. **Arrows** accepts arrows, spears and flying Chakrams. **Bodies** accepts players and enemies. **Both** accepts either. Eye bullets and exhausted rings cannot trigger a crusher. Use **Start end** on a moving platform to switch between the near and far ends of its path.
 
-Timing and which packets get dropped can vary with process scheduling, even with the same proxy seed. The expected invariant is zero mismatches over the common confirmed frames.
+### Place a delayed enemy in Wave 2
 
-## Tune arrows
+1. Select **Wave 2** in the bottom timeline.
+2. Pick an enemy thumbnail, such as **Flying Eye**.
+3. Press at its spawn point and drag right to set its delay before releasing. A click uses the current brush delay. The inspector displays the delay in seconds, measured from the end of the wave intro.
 
-Edit `Config/arrows.json` and restart Tower. The default outlined arrow is 14 × 6 pixels. Arrow length and thickness scale the sprite and the pickup and dodge-catch shape. Damage still checks the tip against the smaller player damage box. Arrows moving slower than `ArrowLethalSpeed` (45 pixels per second by default) can be picked up in flight. A shield hit produces a weak, recoverable ricochet. After a lethal hit resolves, the arrow resumes flight with its existing velocity. Standing archers and ground enemies occupy 9 × 18 pixels, and terrain uses a 10 × 10 pixel grid. Arrow speeds are in pixels per second, gravity in pixels per second squared, and durations in 60 Hz ticks. The default straight burst is 15 ticks. A catch stops movement for 4 ticks, set in `Config/player.json`. Steam checks the tuning values before starting a match. For Direct UDP and replay verification, use the same tuning on both sides.
+Use the selected enemy’s **Wave** and **Spawn delay** fields to revise it. A room supports up to 16 waves and up to 12 enemies per wave. Enemies, feathers, barriers, and jump pads have wave assignments. Place a **Barrier** from **Interactives** to grant one hit of protection. The Half Moon arcs use the player’s color. A protected player leaves additional barriers for teammates. **Reorder** swaps the active wave with its neighbor. Toggle **All waves / Solo wave** to isolate one wave. The lower-right **Layers** controls toggle Terrain, Entities, and Lighting independently. Shift-click a layer to solo it, then Shift-click again to restore the previous visibility.
 
-## Debug Playground
+### Set the scene or light a prop
 
-Open **Debug Playground** from the main menu. **F5** toggles the inspector, **B** cycles sprite and hitbox views, **Enter** pauses or resumes, and **period** advances one tick while paused. Pause and step shortcuts also work in Solo Practice. Cyan outlines show bodies, red shows the arrow damage zones and attack markers, green shows pickup geometry, pink marks the drawn pivot, and white marks the simulated position. The current placeholder art uses static frame 0. Start and end recording in the inspector. Replays get unique names under `Tower/Replays` in the user’s local application data directory and can be verified with `--verify-replay input.replay output.frames`. A reset or exit closes an active recording.
+Open **Environment** to choose **Cumulus Blue**, **Crescent Drift**, or **Lancet Chapel**, adjust ambient or directional lighting, or place a standalone point or area light. The arena toolbar cycles through the final scene, original art, and lighting map.
 
-The movement readout shows input edges, velocity, dodge and cooldown, jump windows, catch stop, wings, and pad state. Velocity is shown in fixed-point units (256 units per pixel per tick). The green strip on the right is a jump pad. Touch the gold wings in the center shaft to gain a wing jump that refreshes when you land.
+For a lantern, place **Brushes → Props → Gate Lantern**. It starts unlit. Select it, expand **Advanced**, and choose **+ Point light** for a local glow or **+ Area light** for a rectangular source. Adjust the light’s swatch, intensity, and geometry, then choose **Back to object**. Any placed piece can own multiple lights. Moving the piece carries its lights with it. A lantern also has a **Mount platform** setting for attaching it to moving terrain. Older rooms with lantern fixtures load with the original glow attached to the prop.
 
-- **Tap cancel:** Start a dodge and press the other Dodge button on the next tick. Pressing both on the same tick starts one dodge. Hold a Dodge button through its normal duration to stall for up to five additional ticks.
-- **Super and hyper jump:** Hold Down and a horizontal direction as you dodge on a floor. For a super jump, release Down and jump. For a hyper jump, tap cancel the slide and jump while the boost is active.
-- **Vertical cancels:** Aim the dodge Up or Down before tap cancelling. Repeat upward cancels as cooldown ends to hover. For an elevator jump, start from a platform, cancel an upward dodge, use the delayed jump, then dodge upward again at the peak once cooldown clears.
-- **Walls and wings:** Jump beside a wall during the dodge and then tap cancel to carry the wall boost. With wings, jump while airborne, then dodge up and tap cancel.
-- **Twitch and miracle:** Dodge during the pending-hit window to catch a late arrow. An ordinary catch stops you. During the stop, deliberately tap Dodge again or jump from an eligible surface to cancel early.
-- **Stagger shot:** Draw with X and Z (or the two controller Shoot buttons) and release them on successive ticks.
+### Review and playtest
 
-Movement timing and boost tuning are in `Config/player.json`. Projectile tuning is in `Config/arrows.json`. Restart after edits. Builds that change the input format or snapshot layout require matching peers and fresh recordings.
+**Save** and **Playtest** validate the draft, including required player starts, enemy spawns intersecting terrain, and empty gaps between enemy waves. **Playtest** opens the current draft in the Debug Playground. Press **Esc** to return to editing. With panels visible, the arena uses a clean 3× scale at 1920×1080 and 4× at 2560×1440. Focus view hides the panels and recenters the arena at the same scale.
 
-Body size and crouch height are in `Config/player.json`. Arrow pickup padding and damage inset are in `Config/arrows.json`. Default standing arrow zones are 13 × 22 for ground pickups and dodge catches, and 7 × 16 for damage.
-
-### Configuration files
-
-Edit the files in `Config/` and restart Tower. The build includes the same folder beside the executable. Tower reads each file from `Config/` under the current working directory when present, then falls back to the packaged file.
-
-| File | Settings |
+| Editor action | Shortcut |
 | --- | --- |
-| [player.json](Config/player.json) | Movement, body dimensions, dodge, shield, and quiver |
-| [arrows.json](Config/arrows.json) | Arrow physics, hit and pickup zones, aim assist, and friendly fire |
-| [enemies.json](Config/enemies.json) | Enemy AI, movement, projectiles, health, and hit reactions |
-| [tiles.json](Config/tiles.json) | Jump-pad strength and Crusher timing and speeds |
-| [network.json](Config/network.json) | Latency and loss thresholds, input delay, and rollback windows |
-| [gamefeel.json](Config/gamefeel.json) | Local effects and audio presentation |
+| Select / brush / erase | V / B / E |
+| Delete at pointer | Right-click |
+| Undo / redo | Ctrl+Z / Ctrl+Shift+Z or Ctrl+Y |
+| Save | Ctrl+S |
+| Toggle grid / focus view / fullscreen | G / Tab / F11 |
 
-Set `Crusher.WarningTicks` in `Config/tiles.json` to change the time between the trigger and the start of the drop. The default is 18 simulation ticks (0.30 seconds at normal speed). Set it to 0 for no warning. The impact time also depends on the drop distance and slam speed. Each Crusher’s maximum travel and trigger mode are saved in its level file.
+## Train, inspect, and replay
 
-Existing custom settings from `gameplay.json` and `rollback.json` can be moved to the corresponding new files. Co-op peers must use matching simulation and network settings. Older recordings use the original configuration fingerprint and should be opened with their original build.
-
-### Enemy tuning
-
-Edit [Config/enemies.json](Config/enemies.json) and restart Tower. Speeds are in pixels per second and times are in 60 Hz simulation ticks.
-
-| Enemy | Settings |
+| Tools menu | What to do there |
 | --- | --- |
-| Archer (shared by ArmorArcher) | Run speed, how often it checks for a dodge, and arrow shot interval |
-| FlyingEye | Flight speed, patrol periods, bullet speed, initial shot delay, retry interval when it has no target, shot interval, shooting frame duration, and range |
-| BellEye | Flight speed, noise patrol periods, health, stagger, bullet speed, range, and cooldown |
+| **Movement Lab** | Press **1–7** to switch between Dash, Slide, Stored Jump, Wave Dash, Wall Jump, Air Hypers, and Catch. Hover or focus a row to preview its instructions. Confirm to start the drill. The paired input strips show the last 16 ticks, oldest first. Open **Trace** for timing and recent actions. Use **G** to change ghost speed, or press **T** in Catch to feed an arrow. |
+| **Debug Playground** | Pick a room, then use **F5** to toggle the inspector. Switch weapons live or paused with **1** Bow, **2** Peltast or **3** Chakram, or use the buttons below the arena. Each weapon keeps its ammo and shots in flight. Switching cancels aim. **R** resets the room with the selected weapon. Switching is unavailable during recording and the Perfect Block drill. **B** cycles sprites, hitboxes, and both. **Timing** lets you try input delay and preview a simulation forecast. **Effects** lets you compare presentation and lighting. **Scenarios → Start drill** puts you on the left with an empty Peltast shield. Hold X or Z (controller X or Y) just before contact, then release between shots. A stationary archer shoots every 2.5 seconds. Adjust local delay from 0 to 12 frames. Changing delay or pressing R resets the scores. Return to level restores the room you left. Pause and step to inspect a particular tick. Back returns to the selected room in Archive Rail. In both tools, **F8** or controller **Start** switches between playing and navigating the inspector, and **F5** recenters the arena at the same scale. |
+| **Play Replay** | Open a recording and scrub its timeline. Use **Enter** to pause, **comma** or **period** to step backward or forward while paused, and **R** to restart. |
 
-By default the Flying Eye shoots at 145 pixels per second within 120 pixels. Its shot interval is 120 ticks with up to 12 ticks of variation in either direction. Set `ShotIntervalVariationTicks` to 0 for a fixed interval. The shortest interval must exceed the six-frame animation. The Flying Eye checks its target again on frame four before firing. Terrain blocks sight along the same wrapped path used by projectiles. Dashing into a bullet destroys it without dealing damage or adding ammo. Peers and replay verification use the same enemy settings.
+Start and stop a practice recording in the Playground inspector. Recordings are saved under `Tower/Replays` in the user’s local application data directory. The same desktop executable can verify a replay headlessly.
 
-BellEye deflects arrows off its shell. Shoot upward through the exposed eye in the center of its underside to deal damage. BellEye fires three five-shot pulses when it has a player in range and sight, with a 90-tick cooldown after the last scheduled pulse by default. It commits to the aim direction at the start of windup and keeps it for the full volley.
+## Play online
 
-Edit [Config/gamefeel.json](Config/gamefeel.json) and restart Tower to tune hitstop, flashes, shake, squash and stretch, particles, and audio layers and pitch. It does not affect rollback checksums or replay compatibility. In **Debug Playground → Effects**, use **FX ON/OFF** to compare the presentation. With effects off, the base sound cues still play. The **Timing** tab contains the forecast and input delay controls.
+All peers need a compatible build, gameplay tuning, and the host’s level. Tower exchanges tick inputs and runs the same simulation on each machine. GekkoNet predicts missing inputs, restores a snapshot when a prediction differs, and replays the corrected ticks. Local Perfect Block cues play immediately on the predicted contact tick for each local controller. Remote block cues wait for confirmation. A prediction corrected by rollback can leave a brief flash or sound even if the block did not succeed. Diagnostics show RTT, stalls, rollback depth, and the active settings.
 
-The Steamworks.NET.AnyCPU package selects the native Steam API for the target platform. If the lobby reports a load error, extract the entire ZIP rather than copying only Tower.exe.
+### Steam friends
 
+1. Sign in to Steam, choose **Play on Steam** and select **Create Lobby** for a friends-only room.
+2. Use **Steam Invite** for the overlay or **Invite Friend** in Tower. Guests can accept an invite or enter the lobby ID and select **Join Lobby**.
+3. Once the intended PCs have joined, each selects **Ready** to enter Character Selection. Up to four archers can play, including two controllers on each of two PCs. After everyone chooses a weapon, the host chooses the level. Each peer checks its local copy against the host’s level fingerprint.
 
-To exercise wave completion and slot reuse through the two-process proxy:
+The ready check measures the gameplay route and agrees on one network profile for the roster. Steam handles direct and relayed connections. For development outside the Steam library, use a local `steam_appid.txt` for an App ID accessible to both accounts. Testing an invite that launches a closed copy of Tower requires an App ID configured to launch Tower.
+
+To test a relay, launch each peer with `--steam-relay-only --record-steam /path/to/unique.replay` using a different unused filename on each machine. Check for **STEAM RELAY** in the match overlay. Leave with **F1** to finish the recording, then verify each replay and compare its common confirmed frames.
+
+### Direct UDP and ready checks
+
+For a loopback match, open two instances, choose **Direct UDP**, and set one instance to **Host** and the other to **Guest**. The defaults pair ports 7000 and 7001. Select **Ready** on both peers to negotiate a profile. For LAN play, enter the other peer’s reachable IPv4 address and UDP port. In **Manual** mode choose the same input delay and rollback window on both peers, then select **Connect**.
+
+To try an asymmetric connection on loopback, use **Simulated Latency** on one peer. A setting of 100 ms on *both* adds about 200 ms of round-trip latency. Use **F6** to compare remote correction smoothing during a Direct UDP match. The automated peer harness can also introduce seeded loss and jitter.
+
+The automatic profiles pair RTT and loss thresholds with input delay and rollback window sizes. Each peer sends 200 probes. The first band covering both measurements wins, and the final band handles higher values. Edit the shipped profile file and restart both peers to change the bands. [Network profiles and current defaults](Config/network.json)
+
+## Configuration and assets
+
+Tower reads each configuration file from `Config/` in the working directory when present, falling back to the packaged copy. Restart after edits. Gameplay tuning is part of match and replay compatibility. Game feel and level lighting affect presentation.
+
+| File | What it controls |
+| --- | --- |
+| [player.json](Config/player.json) | Movement, body dimensions, dodge and jump timing, shields, and quivers |
+| [peltast.json](Config/peltast.json) | Spear launch, flight and pickup settings under `Throw`. The shield uses `GuardRadiusPixels` and `GuardMinDotPercent`, the minimum cosine of the half-angle as a percentage. Lower values widen the guard. |
+| [arrows.json](Config/arrows.json) | Launch and flight, ricochet, catch and damage zones, seeking, and teammate damage |
+| [corpses.json](Config/corpses.json) | Enable physical corpses by entity type. At 60 ticks per second, `Fade.DelayTicks` sets the hold after defeat and `Fade.DurationTicks` sets the fade length, including while pinned |
+| [enemies.json](Config/enemies.json) | Archer, Armor Archer, Flying Eye, and Bell Eye behavior, movement, and attacks |
+| [tiles.json](Config/tiles.json) | Jump-pad strength and crusher warning, slam, and return |
+| [network.json](Config/network.json) | Ready-check thresholds, input delay, and rollback windows |
+| [gamefeel.json](Config/gamefeel.json) | Hitstop, shake, stretch, particles, audio, and contact-shadow reach and intensity |
+
+Players and enemies cast contact shadows onto terrain beneath them. In `gamefeel.json`, `ContactShadowReachPixels` is the height at which a shadow disappears (default 24 native pixels, range 1–60). `ContactShadowIntensity` scales its opacity (default 0.75, range 0–1). Set intensity to 0 to turn contact shadows off. Arrows and bullets have no contact shadow.
+
+The menus use the shipped [pixel UI art and fonts](UIAssets/Pixel/). The editor uses its own [workbench font assets](UIAssets/Workbench/).
+
+## Edit art in Aseprite
+
+Open the layered source to draw, animate, or recolor. Export at the original canvas size, then rebuild and relaunch Tower. DesktopVK copies the exported textures into the game when it builds. Aseprite is needed for authoring and export only.
+
+| Art | Editable source | Files used by the game |
+| --- | --- | --- |
+| Smith, Diver, Herder, Claw | [Player sprites](Art/Players/) | [Player atlases](Content/Assets/Players/) such as `Smith.png`, `SmithBow.png`, and `SmithPeltast.png` |
+| Archer and Armor Archer | [Enemy archers](Art/Enemies/) | [Arena atlases](Content/Assets/Arena/) such as `ArmorArcherBody.png` and `ArmorArcherBow.png` |
+| Bell Eye | [BellEye.aseprite](Content/Assets/Arena/BellEye.aseprite) | [BellEye.png](Content/Assets/Arena/BellEye.png), 16 columns of 56×52 frames |
+| Terrain and Gate Lantern | [Terrain sheets and export instructions](Art/Terrain/README.md) · [Lantern source](Art/Environment/GateLantern.aseprite) | [Arena textures](Content/Assets/Arena/) |
+| Cumulus Blue, Crescent Drift, Lancet Chapel | [Layered backgrounds](Art/Backgrounds/) | One static [420×240 PNG per backdrop](Content/Assets/Arena/Backgrounds/) |
+| Character Selection | [36×36 portraits](Art/Players/Selection/) · [Banner Hall stage](Art/UI/BannerHall.aseprite) | [Selection assets](UIAssets/Pixel/Selection/) including a PNG and frame-timing JSON per portrait |
+
+From the repository root, run the exporter for the family you edited. Each script regenerates the body and bow sheets for every member of that family.
 
 ```sh
-python3 Tests/rollback_matrix.py --dll Platforms/DesktopVK/bin/Debug/net10.0/Tower.dll   --out /tmp/tower-waves --ticks 900 --profiles jitter --wave-fixture
+aseprite -b --script Art/Players/export-atlases.lua
+aseprite -b --script Art/Enemies/export-archers.lua
 ```
+
+Each playable character and enemy has a single `defeated` frame in its own Aseprite source and body atlas. The [anchor table](Art/Defeated/Defeated.tsv) uses zero-based atlas rows and columns. Pivot and floor-edge coordinates are measured within the native frame. The [pose reference](Art/Defeated/Anchor-reference.png) shows the pivot and resting edge.
+
+For a selection portrait, export the full cells and their durations together. This example updates Smith. Use the matching character name for Diver, Herder, or Claw.
+
+```sh
+aseprite -b Art/Players/Selection/Smith.aseprite --sheet-type horizontal \
+  --format json-array --sheet UIAssets/Pixel/Selection/Smith.png \
+  --data UIAssets/Pixel/Selection/Smith.json
+```
+
+For a static backdrop, keep the editable layers in Aseprite and export their visible composite. For example, run `aseprite -b Art/Backgrounds/CrescentDrift.aseprite --save-as Content/Assets/Arena/Backgrounds/CrescentDrift.png`. The `Studies/` folders hold design alternatives.
+
+To review a portrait, cycle the leftmost slot in **Solo Practice**, confirm the character, then select **Bow**. To review arena art, open **Debug Playground** and choose **visuals_1**. Compare **Original**, **Lighting Only**, and **Final**. Move from shadow into lantern light to check that the bow and hand stay lit with the body. [Moon Gate level](Levels/training/visuals_1/visuals_1.json)
+
+## Verify a build
+
+From the repository root, after building Debug, run the headless tests, simulation diagnostics, and the current reference replay.
+
+```sh
+dotnet test Tower.sln
+tower_dll="$PWD/Platforms/DesktopVK/bin/Debug/net10.0/Tower.dll"
+dotnet "$tower_dll" --check-simulation
+dotnet "$tower_dll" --verify-replay Tests/Baseline/solo-v42.replay /tmp/tower-solo.frames
+```
+
+The v42 fixture verifies 660 ticks. The archived `arena-v7.replay` needs its original build and tuning. For rollback work, run the two-process matrices as well. They replay both recordings and compare canonical state bytes for common confirmed ticks. The contributor guide lists commands for jitter, ready checks, loopback latency, and comparing against a reference executable. [Contributor guide](AGENTS.md) · [Replay fixtures](Tests/Baseline/)
+
+## Code map
+
+| Area | Responsibility |
+| --- | --- |
+| [Simulation](Simulation/) | Engine-independent, fixed-point 60 Hz movement, combat, enemies, terrain, waves, and rollback snapshots |
+| [Session](Session/) | Level files and editing model, tuning, network sessions, Steam, local playback, and training |
+| [Desktop host](Source/App/) and [DesktopVK project](Platforms/DesktopVK/) | MonoGame loop and input routing, executable and diagnostic entry points, asset packaging |
+| [Presentation](Source/Presentation/), [UI](Source/UI/), and [Tools](Source/Tools/) | Arena rendering and lighting, Gum menus and HUD, workbench, lab, Playground, and replay UI |
+| [Native](Native/) and [Tests](Tests/) | C++20 GekkoNet bridge, NUnit headless suite, peer harnesses, and replay fixtures |
+
+The [visual theme guide](theme.md) covers menu colors, focus, picker transitions, art handoff and screen review.

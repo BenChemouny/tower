@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Tower.Simulation;
 
-public enum ArenaPieceKind { SolidBlock, OneWayPlatform, FallingPlatform, BreakableBlock, HorizontalPlatform, VerticalPlatform, JumpPad, Feather, Player1Spawn, Player2Spawn, Archer, FlyingEye, BellEye, Player3Spawn, Player4Spawn, Glass, Crusher, ArmorArcher, GateLantern }
+public enum ArenaPieceKind { SolidBlock, OneWayPlatform, FallingPlatform, BreakableBlock, HorizontalPlatform, VerticalPlatform, JumpPad, Feather, Player1Spawn, Player2Spawn, Archer, FlyingEye, BellEye, Player3Spawn, Player4Spawn, Glass, Crusher, ArmorArcher, GateLantern, Barrier }
 public enum CrusherTrigger { Both, Bodies, Arrows }
 
 public readonly record struct ArenaPiece
@@ -37,7 +37,7 @@ public sealed class ArenaDefinition
     private readonly ArenaPiece[] pieces, dynamic;
     private readonly int[] crushers;
     private readonly ArenaRect[] solids, oneWays, glassPane;
-    private readonly ArenaPiece[] jumpPads, feathers;
+    private readonly ArenaPiece[] jumpPads, feathers, barriers;
     private readonly ArenaPoint[] spawns;
     private readonly int[] spawnFacings = new int[CoopWorld.PlayerCapacity];
     private readonly ArenaPiece[] enemies;
@@ -61,7 +61,7 @@ public sealed class ArenaDefinition
     internal static int DefaultSpawnFacing(int playerSlot) => playerSlot is 1 or 3 ? -1 : 1;
     public static bool CanFlip(ArenaPieceKind kind) => IsMoving(kind) || IsSpawn(kind);
     public static bool IsWavePiece(ArenaPieceKind kind) =>
-        IsEnemySpawn(kind) || kind is ArenaPieceKind.Feather or ArenaPieceKind.JumpPad;
+        IsEnemySpawn(kind) || kind is ArenaPieceKind.Feather or ArenaPieceKind.Barrier or ArenaPieceKind.JumpPad;
     public static bool IsMoving(ArenaPieceKind kind) => kind is ArenaPieceKind.HorizontalPlatform or ArenaPieceKind.VerticalPlatform;
     public static bool HasVerticalTravel(ArenaPieceKind kind) => kind is ArenaPieceKind.VerticalPlatform or ArenaPieceKind.Crusher;
     public static bool HasTravel(ArenaPieceKind kind) => kind == ArenaPieceKind.HorizontalPlatform || HasVerticalTravel(kind);
@@ -84,6 +84,7 @@ public sealed class ArenaDefinition
     public ReadOnlySpan<ArenaRect> Glass => glassPane;
     public ReadOnlySpan<ArenaPiece> JumpPads => jumpPads;
     public ReadOnlySpan<ArenaPiece> Feathers => feathers;
+    public ReadOnlySpan<ArenaPiece> Barriers => barriers;
     public ArenaPoint Spawn(int player) => spawns[player];
     public int SpawnFacing(int player) => spawnFacings[player] == 0 ? DefaultSpawnFacing(player) : spawnFacings[player];
 
@@ -98,6 +99,7 @@ public sealed class ArenaDefinition
         var oneWay = new List<ArenaRect>();
         var glass = new List<ArenaRect>();
         var pads = new List<ArenaPiece>();
+        var shields = new List<ArenaPiece>();
         var pickups = new List<ArenaPiece>();
         var moving = new List<ArenaPiece>();
         var crusherIndices = new List<int>();
@@ -116,7 +118,7 @@ public sealed class ArenaDefinition
                 r.X > CoopWorld.Width - r.Width || r.Y > CoopWorld.Height - r.Height)
                 throw new ArgumentException($"Arena pieces must be inside the {CoopWorld.Width}x{CoopWorld.Height} arena.");
             if (piece.Wave < 0 || piece.Wave >= MaxWaves || (piece.Wave != 0 && !IsWavePiece(piece.Kind)))
-                throw new ArgumentException("Only enemies, feathers, and jump pads can be assigned to waves 1–16.");
+                throw new ArgumentException("Only enemies, pickups, and jump pads can be assigned to waves 1–16.");
             int travelLimit = piece.Kind == ArenaPieceKind.HorizontalPlatform ? CoopWorld.Width - r.Right :
                 HasVerticalTravel(piece.Kind) ? CoopWorld.Height - r.Bottom : 0;
             if (piece.Travel < 0 || piece.Travel > travelLimit || (HasTravel(piece.Kind) && piece.Travel == 0))
@@ -138,6 +140,7 @@ public sealed class ArenaDefinition
                 case ArenaPieceKind.OneWayPlatform: oneWay.Add(r); break;
                 case ArenaPieceKind.Glass: glass.Add(r); break;
                 case ArenaPieceKind.JumpPad: pads.Add(piece); break;
+                case ArenaPieceKind.Barrier: shields.Add(piece); break;
                 case ArenaPieceKind.Feather: pickups.Add(piece); break;
                 case ArenaPieceKind.Player1Spawn:
                 case ArenaPieceKind.Player2Spawn:
@@ -240,6 +243,7 @@ public sealed class ArenaDefinition
         glassPane = glass.ToArray();
         jumpPads = pads.ToArray();
         feathers = pickups.ToArray();
+        barriers = shields.ToArray();
         dynamic = moving.ToArray();
         crushers = crusherIndices.ToArray();
     }

@@ -18,6 +18,7 @@ struct Bridge {
     GekkoGameEvent** events = nullptr;
     int local = 0, remote = 1;
     bool online = false, udp = false;
+    unsigned local_mask = 0;
     struct Packet { uint64_t peer; std::vector<uint8_t> data; };
     std::array<uint64_t, 4> roster{};
     int players = 2;
@@ -118,10 +119,14 @@ static Bridge* open_session(int slot, unsigned short port, const char* endpoint,
         bridge->remote = slot == 0 ? 1 : 0;
         for (int i = 0; i < players; i++) {
             if (!endpoint) peer = {&bridge->roster[i], sizeof(uint64_t)};
-            if (gekko_add_actor(bridge->sdk, i == slot ? GekkoLocalPlayer : GekkoRemotePlayer,
-                                i == slot ? nullptr : &peer) != i) throw 0;
+            const bool local = i == slot || (roster && roster[i] == roster[slot]);
+            if (gekko_add_actor(bridge->sdk, local ? GekkoLocalPlayer : GekkoRemotePlayer,
+                                local ? nullptr : &peer) != i) throw 0;
+            if (local) {
+                bridge->local_mask |= 1u << i;
+                gekko_set_local_delay(bridge->sdk, i, delay);
+            }
         }
-        gekko_set_local_delay(bridge->sdk, slot, delay);
         gekko_set_disconnect_timeout(bridge->sdk, 8000);
         if (recording && (!gekko_start_recording(bridge->sdk, false, true) ||
                           !gekko_record_checksums(bridge->sdk, 1))) throw 0;
@@ -189,9 +194,27 @@ EXPORT Bridge* tower_replay(const unsigned char* replay, uint32_t length) {
     return nullptr;
 }
 
-EXPORT int tower_tick(Bridge* bridge, uint16_t input) {
-    uint8_t bytes[] = {static_cast<uint8_t>(input), static_cast<uint8_t>(input >> 8)};
-    if (bridge->online) gekko_add_local_input(bridge->sdk, bridge->local, bytes);
+// Warm the native connection during the arena entrance without submitting frame zero.
+EXPORT int tower_poll(Bridge* bridge) {
+    try {
+        active_bridge = bridge;
+        gekko_network_poll(bridge->sdk);
+        active_bridge = nullptr;
+        bridge->incoming.clear();
+        return 0;
+    } catch (...) {
+        active_bridge = nullptr;
+        return -1;
+    }
+}
+
+EXPORT int tower_tick_party(Bridge* bridge, uint64_t inputs) {
+    for (int i = 0; i < bridge->players; ++i) {
+        if ((bridge->local_mask & (1u << i)) == 0) continue;
+        const auto input = static_cast<uint16_t>(inputs >> (16 * i));
+        uint8_t bytes[] = {static_cast<uint8_t>(input), static_cast<uint8_t>(input >> 8)};
+        gekko_add_local_input(bridge->sdk, i, bytes);
+    }
     int count = 0;
     try {
         active_bridge = bridge;
@@ -203,6 +226,10 @@ EXPORT int tower_tick(Bridge* bridge, uint16_t input) {
         active_bridge = nullptr;
         return -1;
     }
+}
+
+EXPORT int tower_tick(Bridge* bridge, uint16_t input) {
+    return tower_tick_party(bridge, static_cast<uint64_t>(input) << (16 * bridge->local));
 }
 
 EXPORT void tower_event(Bridge* bridge, int index, GameEvent* output) {
@@ -255,7 +282,7 @@ EXPORT void tower_status_v2(Bridge* bridge, Status* output) {
     GekkoNetworkStats network{};
     GekkoRollbackStats rollback{};
     for (int i = 0; i < bridge->players; i++) {
-        if (i == bridge->local) continue;
+        if (bridge->local_mask & (1u << i)) continue;
         GekkoNetworkStats peer{};
         gekko_network_stats(bridge->sdk, i, &peer);
         if (peer.avg_ping >= network.avg_ping) network = peer;

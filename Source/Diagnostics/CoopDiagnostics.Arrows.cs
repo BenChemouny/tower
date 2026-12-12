@@ -512,8 +512,10 @@ internal static partial class CoopDiagnostics
         world.FixtureArrows[0] = Shot(133, 31, 7, 0);
         for (int tick = 0; tick < 6; tick++)
             world.Step(0, 0, seeking: false);
-        Require(world.Stats.Hits == 2 && world.Arrows[0].Mode == 1 && world.Arrows[0].Vx == 7 * s,
-            "two light flyers pierced by the same arrow");
+        Require(world.Stats.Hits == 1 && world.IsTangible(CoopWorld.FirstFlyer + 1) &&
+            world.Corpses[0].Target == CoopWorld.FirstFlyer && world.Corpses[0].Phase == CoopWorld.CorpsePhase.Attached &&
+            world.Arrows[0].Mode == 1 && world.Arrows[0].Vx == 7 * s,
+            "the arrow carries the first flyer past the second");
 
         world = Arena();
         foreach (var (direction, x, y) in new[]
@@ -543,7 +545,7 @@ internal static partial class CoopDiagnostics
             }
         }
 
-        Console.WriteLine("Regular arrow launch, seeking, terrain, full inventory, tinks, rearming, light pierce passed.");
+        Console.WriteLine("Regular arrow launch, seeking, terrain, full inventory, tinks, rearming, corpse carry passed.");
     }
 
     private static void CheckArrowAssist()

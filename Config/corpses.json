@@ -1,0 +1,11 @@
+{
+  "Players": true,
+  "Archer": true,
+  "ArmorArcher": true,
+  "FlyingEye": true,
+  "BellEye": false,
+  "Fade": {
+    "DelayTicks": 30,
+    "DurationTicks": 30
+  }
+}

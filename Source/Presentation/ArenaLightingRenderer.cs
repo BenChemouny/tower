@@ -195,14 +195,19 @@ internal sealed class ArenaLightingRenderer : IDisposable
         if ((uint)index >= pieces.Length) return false;
         var p = pieces[index];
         if (p.MountSlot is int mount) return FollowPlatform(world, mount, ref center);
-        if (ArenaDefinition.IsDynamic(p.Kind) || p.Kind is ArenaPieceKind.JumpPad or ArenaPieceKind.Feather)
+        if (ArenaDefinition.IsDynamic(p.Kind) || p.Kind is ArenaPieceKind.JumpPad or ArenaPieceKind.Feather or ArenaPieceKind.Barrier)
         {
             bool dynamic = ArenaDefinition.IsDynamic(p.Kind);
             int slot = 0;
             for (int i = 0; i < index; i++)
                 if (dynamic ? ArenaDefinition.IsDynamic(pieces[i].Kind) : pieces[i].Kind == p.Kind) slot++;
             if (dynamic) return FollowPlatform(world, slot, ref center);
-            return p.Kind == ArenaPieceKind.Feather ? world.HasFeather(slot) : world.HasJumpPad(slot);
+            return p.Kind switch
+            {
+                ArenaPieceKind.Barrier => world.HasBarrier(slot),
+                ArenaPieceKind.Feather => world.HasFeather(slot),
+                _ => world.HasJumpPad(slot)
+            };
         }
         if (!ArenaDefinition.IsSpawn(p.Kind)) return true;
         int player = ArenaDefinition.PlayerSpawnSlot(p.Kind);
@@ -217,6 +222,15 @@ internal sealed class ArenaLightingRenderer : IDisposable
             return true;
         }
         return false;
+    }
+
+    public Color EntityTint(Vector2 position, int heightOffset = 0)
+    {
+        int x = ((int)MathF.Floor(position.X) % Width + Width) % Width;
+        int y = (((int)MathF.Floor(position.Y) - heightOffset) % Height + Height) % Height;
+        var light = illumination[y * Width + x].ToVector3();
+        // Preserve silhouettes in deep shadow. In bright light the original palette is the ceiling.
+        return new Color(Vector3.Min(Vector3.One, new Vector3(.62f) + light * .82f));
     }
 
     public void Draw(SpriteBatch batch, LightingView view) =>

@@ -11,7 +11,7 @@ internal sealed partial class ArenaView
 {
     private ArenaRect[] previewSolids;
 
-    public void DrawLevelPreview(ArenaPiece[] pieces, ArenaBackdrop? backdrop, bool editing, ArenaPiece? selected, LightingScene scene, LightingView lightView = LightingView.Final)
+    public void DrawLevelPreview(ArenaPiece[] pieces, ArenaBackdrop? backdrop, bool editing, ArenaPiece? selected, LightingScene scene, LightingView lightView = LightingView.Final, int pearlFrame = 0)
     {
         var solids = pieces.Where(p => p.Kind == ArenaPieceKind.SolidBlock).Select(p => p.Bounds).ToArray();
         if (solidTerrainArena != null || previewSolids == null || !solids.AsSpan().SequenceEqual(previewSolids))
@@ -43,6 +43,7 @@ internal sealed partial class ArenaView
                 case ArenaPieceKind.OneWayPlatform: DrawOneWay(r); break;
                 case ArenaPieceKind.Glass: DrawGlass(r); break;
                 case ArenaPieceKind.JumpPad: DrawJumpPad(r, 0); break;
+                case ArenaPieceKind.Barrier: DrawPearl(r, pearlFrame); break;
                 case ArenaPieceKind.Feather: DrawFeather(r, 0); break;
                 default:
                     if (ArenaDefinition.IsDynamic(piece.Kind))
@@ -66,7 +67,7 @@ internal sealed partial class ArenaView
         }
         foreach (var piece in pieces)
             if (ArenaDefinition.IsSpawn(piece.Kind))
-                DrawSpawnPreview(piece);
+                DrawSpawnPreview(piece, scene != null && lightView == LightingView.Final ? lightingRenderer : null);
         if (selected is { } selection)
         {
             var r = selection.EditorBounds;
@@ -116,6 +117,7 @@ internal sealed partial class ArenaView
             ArenaPieceKind.BellEye => new Rectangle(0, 0, 44, 42),
             ArenaPieceKind.FlyingEye => new Rectangle(7, 12, 28, 17),
             ArenaPieceKind.Archer or ArenaPieceKind.ArmorArcher => new Rectangle(12, 13, 21, 20),
+            ArenaPieceKind.Barrier => new Rectangle(15, 14, 15, 17),
             ArenaPieceKind.Feather => new Rectangle(18, 16, 9, 12),
             _ => new Rectangle(11, 16, 22, 12)
         };
@@ -146,28 +148,30 @@ internal sealed partial class ArenaView
             else if (kind == ArenaPieceKind.OneWayPlatform) DrawOneWay(r);
             else if (kind == ArenaPieceKind.Glass) DrawGlass(r);
             else if (kind == ArenaPieceKind.JumpPad) DrawJumpPad(new ArenaRect(r.X, y - 3, 20, 6), 0);
+            else if (kind == ArenaPieceKind.Barrier) DrawPearl(r, 0);
             else if (kind == ArenaPieceKind.Feather) DrawFeather(r, 0);
         }
         batch.End();
         device.SetRenderTarget(null);
     }
 
-    private void DrawSpawnPreview(ArenaPiece piece)
+    private void DrawSpawnPreview(ArenaPiece piece, ArenaLightingRenderer lights = null)
     {
         var feet = new Vector2(piece.Bounds.X, piece.Bounds.Y);
+        var tint = lights?.EntityTint(feet, SampleHeight(piece.Kind)) ?? Color.White;
         int facing = piece.SpawnFacing;
         switch (piece.Kind)
         {
             case ArenaPieceKind.FlyingEye:
-                DrawFlyerFrame(feet, 0, facing, 1);
+                DrawFlyerFrame(feet, 0, facing, tint);
                 break;
             case ArenaPieceKind.BellEye:
-                DrawBellEyeFrame(feet, 0, Color.White);
+                DrawBellEyeFrame(feet, 0, tint, Color.White);
                 break;
             case ArenaPieceKind.Archer:
             case ArenaPieceKind.ArmorArcher:
                 DrawEnemyArcherFrame(piece.Kind == ArenaPieceKind.ArmorArcher, (0, facing, 1, 0),
-                    feet, Vector2.One, Color.White);
+                    feet, Vector2.One, tint);
                 break;
             default:
                 int slot = ArenaDefinition.PlayerSpawnSlot(piece.Kind);

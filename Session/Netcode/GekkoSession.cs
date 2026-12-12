@@ -13,7 +13,7 @@ namespace Tower.Session.Netcode;
 
 internal sealed class GekkoSession : IDisposable
 {
-    private readonly byte[] snapshot = new byte[CoopWorld.StateSize];
+    private readonly byte[] snapshot;
     internal const int MaxPacket = 16384;
     private readonly byte[] outgoing;
     private readonly IRollbackTransport transport;
@@ -66,16 +66,16 @@ internal sealed class GekkoSession : IDisposable
 
     public static GekkoSession ConnectRoster(int slot, ulong[] roster,
         IReadOnlyDictionary<ulong, IRollbackTransport> peers, bool recording, byte delay, byte prediction,
-        ArenaDefinition arena)
+        ArenaDefinition arena, int weaponMask = 0)
     {
         ValidateSettings(delay, prediction);
         if (roster.Length is < 2 or > CoopWorld.PlayerCapacity || slot < 0 || slot >= roster.Length ||
-            roster.Contains(0UL) || roster.Distinct().Count() != roster.Length || peers.Count != roster.Length - 1 ||
-            roster.Where((_, i) => i != slot).Any(id => !peers.ContainsKey(id)))
+            roster.Contains(0UL) || peers.Count != roster.Distinct().Count() - 1 ||
+            roster.Where(id => id != roster[slot]).Any(id => !peers.ContainsKey(id)))
             throw new ArgumentException("Invalid rollback roster.");
         return new GekkoSession(tower_open_roster(slot, roster, roster.Length, (uint)CoopWorld.StateSize,
             delay, prediction, recording ? 1 : 0), slot: slot, delay: delay, prediction: prediction,
-            arena: arena, playerCount: roster.Length, mesh: peers);
+            arena: arena, playerCount: roster.Length, mesh: peers, weaponMask: weaponMask);
     }
 
     public static bool SupportsSettings(byte delay, byte prediction) =>
@@ -89,30 +89,32 @@ internal sealed class GekkoSession : IDisposable
 
     public static GekkoSession Replay(byte[] recording)
     {
-        var (arena, playerCount, data, tuning) = GekkoReplay.Decode(recording);
-        return new GekkoSession(tower_replay(data, checked((uint)data.Length)), arena: arena, playerCount: playerCount, tuning: tuning);
+        var (arena, playerCount, data, tuning, weaponMask) = GekkoReplay.Decode(recording);
+        return new GekkoSession(tower_replay(data, checked((uint)data.Length)), arena: arena, playerCount: playerCount, tuning: tuning, weaponMask: weaponMask);
     }
 
-    private readonly int remoteSlot;
+    private readonly int remoteSlot, localSlot;
 
     private GekkoSession(IntPtr handle, IRollbackTransport transport = null, int slot = 0,
         byte delay = DefaultLocalDelay, byte prediction = DefaultPrediction, ArenaDefinition arena = null,
-        int playerCount = 2, IReadOnlyDictionary<ulong, IRollbackTransport> mesh = null, GameplayTuning tuning = null)
+        int playerCount = 2, IReadOnlyDictionary<ulong, IRollbackTransport> mesh = null, GameplayTuning tuning = null, int weaponMask = 0)
     {
         if (handle == IntPtr.Zero)
             throw new InvalidOperationException("GekkoNet could not start the session.");
         try
         {
-            World = new CoopWorld(tuning ?? GameplayConfiguration.Current, arena: arena, playerCount: playerCount);
+            World = new CoopWorld(tuning ?? GameplayConfiguration.Current, arena: arena, playerCount: playerCount, peltastMask: weaponMask & 15, chakramMask: weaponMask >> 4);
         }
         catch
         {
             tower_close(handle);
             throw;
         }
+        snapshot = new byte[World.SnapshotSize];
         this.handle = handle;
         this.transport = transport;
         this.mesh = mesh;
+        localSlot = slot;
         remoteSlot = slot == 0 ? 1 : 0;
         InputDelay = delay;
         Prediction = prediction;
@@ -120,7 +122,7 @@ internal sealed class GekkoSession : IDisposable
             outgoing = new byte[MaxPacket];
     }
 
-    public void Update(CoopInput input, Action<int, byte[]> onSave = null, Action<FeedbackFrame> onStep = null)
+    public void Update(CoopInput input, Action<int, byte[]> onSave = null, Action<FeedbackFrame> onStep = null, ulong additionalInputs = 0, bool pollOnly = false)
     {
         ObjectDisposedException.ThrowIf(handle == IntPtr.Zero, this);
         if (Failure != null || Finished)
@@ -132,7 +134,8 @@ internal sealed class GekkoSession : IDisposable
         if (mesh != null)
             foreach (var (peer, wire) in mesh)
                 wire.Receive((data, size) => tower_push_peer_packet(handle, peer, data, size));
-        int count = tower_tick(handle, (ushort)input);
+        int count = pollOnly ? tower_poll(handle) : additionalInputs == 0 ? tower_tick(handle, (ushort)input) :
+            tower_tick_party(handle, additionalInputs | ((ulong)(ushort)input << (16 * localSlot)));
         if (count < 0)
             throw new InvalidOperationException("GekkoNet could not process packets.");
         if (transport != null)
@@ -186,7 +189,7 @@ internal sealed class GekkoSession : IDisposable
                 case GekkoEventKind.Load:
                     // Before the first advance the initial state is reconstructible.
                     if (e.Frame == -1 && e.Size != snapshot.Length)
-                        World.Load(new CoopWorld(World.Tuning, arena: World.Arena, playerCount: World.PlayerCount).InitialSnapshot());
+                        World.Load(new CoopWorld(World.Tuning, arena: World.Arena, playerCount: World.PlayerCount, peltastMask: World.WeaponMask & 15, chakramMask: World.WeaponMask >> 4).InitialSnapshot());
                     else
                     {
                         if (e.Size != snapshot.Length)
@@ -222,7 +225,7 @@ internal sealed class GekkoSession : IDisposable
             throw new InvalidOperationException("No confirmed recording.");
         byte[] recording = new byte[size];
         Marshal.Copy(data, recording, 0, recording.Length);
-        return GekkoReplay.Encode(World.Arena, World.PlayerCount, recording);
+        return GekkoReplay.Encode(World.Arena, World.PlayerCount, recording, World.WeaponMask);
     }
 
     public void Dispose()

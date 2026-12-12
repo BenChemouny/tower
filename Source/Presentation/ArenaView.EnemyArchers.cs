@@ -40,13 +40,13 @@ internal sealed partial class ArenaView
     }
 
     private void DrawEnemyArcher(CoopWorld world, int id, CoopWorld.Actor actor, ArenaFeedback feedback,
-        Vector2 feet, Vector2 scale, bool flash, float alpha)
+        Vector2 feet, Vector2 scale, bool flash, float alpha, Color tint)
     {
         var pose = EnemyArcherPose(world, id, actor, feedback?.LastArcherRelease(id) ?? default);
         bool armored = actor.Kind == ArenaPieceKind.ArmorArcher;
         int? stride = !armored && pose.Frame >= 12 && actor.Vx != 0 && actor.Vy == 0
             ? 4 + (world.ActionTick + id * 7) / 5 % 8 : null;
-        var color = (flash ? Color.LightSkyBlue : Color.White) * alpha;
+        var color = (flash ? Color.LightSkyBlue : tint) * alpha;
         DrawEnemyArcherFrame(armored, pose, feet, scale, color, stride);
     }
 

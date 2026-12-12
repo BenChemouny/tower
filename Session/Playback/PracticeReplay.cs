@@ -65,7 +65,7 @@ internal sealed class PracticeReplay : IDisposable
         private const int FrameSize = sizeof(ushort) + sizeof(bool) + SHA256.HashSizeInBytes;
         private readonly byte[] recording;
         private readonly int snapshotOffset, firstFrame;
-        private readonly byte[] state = new byte[CoopWorld.StateSize];
+        private readonly byte[] state;
         private readonly byte[] hash = new byte[SHA256.HashSizeInBytes];
         public CoopWorld World { get; }
         public int Position { get; private set; }
@@ -84,18 +84,19 @@ internal sealed class PracticeReplay : IDisposable
             input.BaseStream.Position = Magic.Length;
             var tuning = GameplayConfiguration.ReplayTuning(input.ReadString());
             World = new CoopWorld(tuning, solo: true, arena: LevelFiles.Decode(input.ReadString()));
+            state = new byte[World.SnapshotSize];
             snapshotOffset = (int)input.BaseStream.Position;
-            if (recording.Length - snapshotOffset < CoopWorld.StateSize ||
-                (recording.Length - snapshotOffset - CoopWorld.StateSize) % FrameSize != 0)
+            if (recording.Length - snapshotOffset < state.Length ||
+                (recording.Length - snapshotOffset - state.Length) % FrameSize != 0)
                 throw new InvalidDataException("The recording is incomplete or incompatible.");
-            firstFrame = snapshotOffset + CoopWorld.StateSize;
+            firstFrame = snapshotOffset + state.Length;
             FrameCount = (recording.Length - firstFrame) / FrameSize;
             Reset();
         }
 
         public void Reset()
         {
-            World.Load(recording.AsSpan(snapshotOffset, CoopWorld.StateSize));
+            World.Load(recording.AsSpan(snapshotOffset, state.Length));
             Seeking = FrameCount == 0 || recording[firstFrame + sizeof(ushort)] != 0;
             Position = 0;
         }

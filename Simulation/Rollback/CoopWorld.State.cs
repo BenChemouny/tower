@@ -27,6 +27,9 @@ public sealed partial class CoopWorld
         public int LedgeGraceTicks, LedgeGraceDir, LedgeJumpDir;
         public int LedgeJumpSupport; // One-based dynamic tile slot while hopping onto a moving ledge.
 
+        // PatrolX belongs to AI actors. Player slots use the same v42 snapshot word for the loadout.
+        internal bool Peltast { readonly get => PatrolX == 1; set => PatrolX = value ? 1 : 0; }
+
         public int Pressed
         {
             readonly get => pressedAndShot & ushort.MaxValue;
@@ -72,6 +75,8 @@ public sealed partial class CoopWorld
         // Zero means no recovery. Store the start tick plus one in a player-only slot.
         internal int BellEyeRecoveryStart { readonly get => LedgeGraceTicks; set => LedgeGraceTicks = value; }
     }
+    public enum ProjectileKind { Unspecified, Arrow, Spear, Chakram, Bullet }
+
     [StructLayout(LayoutKind.Sequential)]
     public struct Arrow
     {
@@ -81,6 +86,8 @@ public sealed partial class CoopWorld
         public int ImpactHoldUntil;
         // One-based tile slot. Zero means the arrow has no moving support.
         public int SupportTile, SupportOffsetX, SupportOffsetY;
+        public ProjectileKind Kind;
+        public int OriginalOwner;
     }
     [StructLayout(LayoutKind.Sequential)]
     public struct Tile
@@ -106,6 +113,9 @@ public sealed partial class CoopWorld
     public struct Bullet
     {
         public int X, Y, Vx, Vy, Born, Expires;
+        public int OriginalOwner, Owner, LaunchSpeed, VolleyBossHits;
+        public readonly ProjectileKind Kind => ProjectileKind.Bullet;
+        public readonly bool Reflected => LaunchSpeed > 0 && (uint)Owner < PlayerCapacity;
     }
 
     public enum CrusherPhase { Idle, Warning, Slamming, Holding, Returning, Resetting }
@@ -123,6 +133,7 @@ public sealed partial class CoopWorld
 
     // Headless fixtures seed states that would otherwise need long input sequences.
     internal Actor[] FixtureActors => actors;
+    internal Chakram[] FixtureChakrams => chakrams;
     internal Arrow[] FixtureArrows => arrows;
     internal Tile[] FixtureTiles => tiles;
     internal Bullet[] FixtureBullets => bullets;
@@ -130,6 +141,6 @@ public sealed partial class CoopWorld
 
     private readonly int[] previousSpawnInputs = new int[PlayerCapacity];
     private readonly int[] introInputs = new int[PlayerCapacity];
-    private const int FeatherWords = (ArenaDefinition.PieceCapacity + 31) / 32;
-    private readonly int[] collectedWings = new int[FeatherWords];
+    private const int PickupWords = (ArenaDefinition.PieceCapacity + 31) / 32;
+    private readonly int[] collectedPickups = new int[PickupWords];
 }

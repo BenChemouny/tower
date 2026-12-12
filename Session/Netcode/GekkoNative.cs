@@ -55,6 +55,10 @@ internal static class GekkoNative
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void tower_close(IntPtr session);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int tower_poll(IntPtr session);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int tower_tick_party(IntPtr session, ulong inputs);
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern int tower_tick(IntPtr session, ushort input);
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void tower_event(IntPtr session, int index, out GekkoGameEvent result);

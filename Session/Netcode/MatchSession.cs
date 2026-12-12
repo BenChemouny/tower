@@ -32,8 +32,6 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
     private string steamRoute;
     private int waitingTicks;
     private (byte Delay, byte Window)? manualSettings;
-    public ArenaDefinition Arena { get; set; }
-
 
     public MatchLoadout Loadout { get; private set; }
     public bool SelectingLoadout => Loadout != null && Active && !Playing;
@@ -41,10 +39,10 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
     private void BeginLoadout(int slot, int count)
     {
         Loadout = new MatchLoadout(slot, count);
-        Loadout.Choose(new ArcherLoadout(0, 0, LoadoutStage.Character));
     }
 
     public int Slot { get; private set; }
+    public bool ReadyForEntrance => session != null && Loadout is { Committed: true };
     public bool Playing => session is { Connected: true };
     public bool Connecting => SteamChecking || readyCheck != null || session != null && !Playing;
     public bool Active => SteamChecking || readyCheck != null || session != null;
@@ -65,7 +63,6 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
     public bool SteamOverlayActive => steam.OverlayActive;
     public bool InSteamLobby => steam.InLobby;
     public bool IsSteamHost => steam.IsHost;
-    public string SteamLevel => steam.LevelSelection;
     public SteamLobbyStatus ReadSteamLobby() =>
         new(steam.Online, steam.Busy, steam.LobbyId, steam.IsHost, steam.LocalReady, steam.PeerReady, steam.MemberCount,
             steam.LocalName, steam.PeerName, steam.SelectedFriendName, steam.Status,
@@ -74,12 +71,11 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
     public void QueueSteamInvite(ulong id) => steam.QueueInvite(id);
     public bool IsSteamLobby(ulong id) => steam.LobbyId == id;
     public void JoinSteamLobby(ulong id) => steam.Join(id);
-    public void HostSteamLobby(LevelFile level) => steam.Host(level);
-    public bool SetSteamLevel(LevelFile level) => steam.SetLevel(level);
+    public void HostSteamLobby() => steam.Host();
     public void InviteThroughSteam() => steam.Invite();
     public void SelectSteamFriend(int direction) => steam.SelectFriend(direction);
     public void InviteSelectedSteamFriend() => steam.InviteSelected();
-    public void ToggleSteamReady(LevelFile level) => steam.ToggleReady(SteamLevelSelection.Encode(level));
+    public void ToggleSteamReady() => steam.ToggleReady();
 
     public void Leave()
     {
@@ -131,8 +127,8 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
             manualSettings = manual ? (delay, prediction) : null;
             sessionPeer = (ulong)(2 - slot);
             BeginLoadout(slot, 2);
-            readyCheck = new ReadyCheck(new LocalUdpDatagrams(localPort, remote, latency), Arena, manualSettings,
-                new LoadoutPeer(Loadout, 1 - slot));
+            readyCheck = new ReadyCheck(new LocalUdpDatagrams(localPort, remote, latency), null, manualSettings,
+                Loadout, 1 - slot);
             ReadyStatus = readyCheck.Status;
             Error = null;
         }
@@ -163,8 +159,10 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
             var profile = check.Profile;
             check.BeginGameplay();
             readyCheck = null;
-            session = GekkoSession.ConnectTransport(Slot, sessionPeer, new MatchDatagrams(check, check.MatchToken),
-                false, manualSettings?.Delay ?? profile.Delay, manualSettings?.Window ?? profile.Window, Arena);
+            Slot = Loadout.Actor(Loadout.Peer, 0);
+            session = GekkoSession.ConnectRoster(Slot, ActorOwners([1, 2]),
+                new Dictionary<ulong, IRollbackTransport> { [sessionPeer] = new MatchDatagrams(check, check.MatchToken) },
+                false, manualSettings?.Delay ?? profile.Delay, manualSettings?.Window ?? profile.Window, Loadout.Level.Arena, Loadout.WeaponMask);
             waitingTicks = 0;
         }
         catch (Exception failure) when (IsConnectionError(failure))
@@ -182,13 +180,7 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
 
     public void StartSteamWhenReady()
     {
-        if (Arena == null || Active)
-            return;
-        if (steam.MemberCount > Arena.PlayerSpawnCapacity)
-        {
-            Error = $"THIS LEVEL HAS ROOM FOR {Arena.PlayerSpawnCapacity} PLAYER STARTS";
-            return;
-        }
+        if (Active) return;
         steam.BeginReadyCheck();
         if (!steam.TryStart(out steamStart, out int slot))
             return;
@@ -202,7 +194,7 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
                 continue;
             ulong peer = steamStart.Roster[i];
             var wire = new SteamDatagrams(peer, slot, i);
-            steamLinks.Add(peer, new SteamLink(wire, new ReadyCheck(new MatchDatagrams(wire, steamStart.Token), Arena, loadout: new LoadoutPeer(Loadout, i))));
+            steamLinks.Add(peer, new SteamLink(wire, new ReadyCheck(new MatchDatagrams(wire, steamStart.Token), null, loadout: Loadout, remotePeer: i)));
         }
         reportedProfile = false;
         ReadyStatus = "MEASURING PEER CONNECTIONS…";
@@ -246,9 +238,10 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
             var profile = NetworkProfile.Get(index);
             foreach (var link in steamLinks.Values)
                 link.Check.BeginGameplay();
-            session = GekkoSession.ConnectRoster(Slot, steamStart.Roster,
+            Slot = Loadout.Actor(Loadout.Peer, 0);
+            session = GekkoSession.ConnectRoster(Slot, ActorOwners(steamStart.Roster),
                 steamLinks.ToDictionary(link => link.Key, link => (IRollbackTransport)link.Value.Check),
-                recordingPath != null, profile.Delay, profile.Window, Arena);
+                recordingPath != null, profile.Delay, profile.Window, Loadout.Level.Arena, Loadout.WeaponMask);
             ReadyStatus = $"{profile.Name} profile   {profile.Delay}f delay / {profile.Window}f rollback";
             waitingTicks = 0;
         }
@@ -273,7 +266,16 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
         steamLinks = null;
     }
 
-    public void Update(CoopInput input)
+    private ulong[] ActorOwners(ulong[] peers)
+    {
+        var owners = new ulong[Loadout.Count];
+        for (int peer = 0; peer < peers.Length; peer++)
+            for (int pad = 0; pad < 4; pad++)
+                if (Loadout.Actor(peer, pad) is >= 0 and var actor) owners[actor] = peers[peer];
+        return owners;
+    }
+
+    public void Update(CoopInput input, ulong additionalInputs = 0)
     {
         if (SteamChecking)
         {
@@ -296,9 +298,9 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
                 Leave();
                 return;
             }
-            session.Update(input, onStep: feedback.Record);
+            session.Update(input, onStep: feedback.Record, additionalInputs: additionalInputs, pollOnly: !Loadout.CanConnect);
             if (session.Connected && session.Failure == null)
-                feedback.Present(session.World.Tick, session.ConfirmedTick, Slot, present);
+                feedback.Present(session.World.Tick, session.ConfirmedTick, Slot, present, Loadout.LocalActorMask);
             if (steamLinks != null && (waitingTicks % 15 == 0 || steamRoute == null))
                 steamRoute = steamLinks.Count == 1 ? steamLinks.Values.First().Wire.Route() :
                     $"STEAM {steamLinks.Count} PEERS / {Stats.AveragePing:0} ms MAX AVG";

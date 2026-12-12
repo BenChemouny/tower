@@ -38,6 +38,18 @@ internal sealed class MovementLab
     public string LastAction { get; private set; }
     public Trace Recent(int index) => history[(nextTrace - 1 - index + history.Length) % history.Length];
 
+    public const int InputWindow = 16;
+    private readonly (CoopInput Player, CoopInput Ghost)[] samples = new (CoopInput, CoopInput)[InputWindow];
+    private int nextSample;
+
+    public void TrackInputs(CoopInput player)
+    {
+        samples[nextSample] = (player, (CoopInput)Demo.World.Actors[0].Previous);
+        nextSample = (nextSample + 1) % samples.Length;
+    }
+
+    public (CoopInput Player, CoopInput Ghost) Sample(int column) => samples[(nextSample + column) % samples.Length];
+
     public void ToggleGhostSpeed() => GhostFullSpeed = !GhostFullSpeed;
 
     public void AdvanceGhost(bool singleStep) => Demo.Advance(singleStep, GhostFullSpeed);
@@ -45,6 +57,8 @@ internal sealed class MovementLab
     public CoopWorld Restart(Drill drill)
     {
         Selected = drill;
+        nextSample = 0;
+        Array.Clear(samples);
         var pieces = layout.Pieces.ToArray();
         int start = Array.FindIndex(pieces, piece => piece.Kind == ArenaPieceKind.Player1Spawn);
         pieces[start] = new ArenaPiece(ArenaPieceKind.Player1Spawn, Current.Start.X, Current.Start.Y, 1, 1);

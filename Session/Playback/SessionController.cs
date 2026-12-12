@@ -29,7 +29,7 @@ internal sealed class SessionController : IDisposable
     private CoopInput pendingSpawn;
     private bool spawnRelease;
 
-    public bool CanSpawn(CoopInput command) => (Playing || (InPractice && !InReplay && Lab == null)) && pendingSpawn == 0 &&
+    public bool CanSpawn(CoopInput command) => (Playing || (InPractice && !InReplay && Lab == null && BlockDrill == null)) && pendingSpawn == 0 &&
         World.HasSpawnSlot(command);
 
     public void RequestSpawn(CoopInput command)
@@ -68,7 +68,52 @@ internal sealed class SessionController : IDisposable
     public string ReplayError { get; private set; }
     public bool PracticePaused => practicePaused;
     public bool Seeking => playback?.Seeking ?? practiceSeeking;
-    public CoopWorld World => practice ?? Match.World;
+    public CoopWorld World => BlockDrill?.World ?? practice ?? Match.World;
+    public PerfectBlockDrill BlockDrill { get; private set; }
+    public LevelFile DisplayLevel => BlockDrill == null ? SelectedLevel : PerfectBlockDrill.Level;
+    private bool pausedBeforeDrill;
+
+    public bool CanChangeWeapon => InPlayground && BlockDrill == null && !Recording && practice.Solo;
+
+    public void ChangePlaygroundWeapon(PracticeWeapon weapon)
+    {
+        if (!CanChangeWeapon || practice.EquippedWeapon == weapon) return;
+        Playground.SwitchWeapon(practice, weapon);
+        heldPlaygroundInput &= ~(CoopInput.Shoot | CoopInput.ShootAlt);
+    }
+
+    public void ToggleBlockDrill()
+    {
+        if (!InPlayground || Recording) return;
+        if (BlockDrill == null)
+        {
+            pausedBeforeDrill = practicePaused;
+            practicePaused = false;
+            BlockDrill = new();
+        }
+        else
+        {
+            BlockDrill = null;
+            practicePaused = pausedBeforeDrill;
+        }
+        ResetDrillInputs();
+    }
+
+    private void ResetDrillInputs()
+    {
+        pendingSpawn = heldPlaygroundInput = 0;
+        stepRequested = spawnRelease = false;
+        Playground.ResetInputs();
+        PresentationReset?.Invoke();
+    }
+
+    public void AdjustPlaygroundDelay(int delta)
+    {
+        int before = Playground.DelayTicks;
+        Playground.AdjustDelay(delta);
+        if (BlockDrill != null && before != Playground.DelayTicks) ResetPractice();
+    }
+
     public bool InPlayground { get; private set; }
     public MovementLab Lab { get; private set; }
     public PlaygroundTools Playground { get; } = new();
@@ -138,75 +183,32 @@ internal sealed class SessionController : IDisposable
     }
 
     public LevelFile SelectedLevel { get; private set; }
-    private string advertisedSteamLevel;
 
     public void SelectLevel(LevelFile level)
     {
         SelectedLevel = level;
-        Match.Arena = level?.Arena;
         Match.Error = null;
-    }
-
-    public void SelectSteamLevel(LevelFile level)
-    {
-        if (Match.SetSteamLevel(level))
-            SelectLevel(level);
-        else
-            Match.Error = "COULD NOT CHANGE THE STEAM LOBBY LEVEL";
-    }
-
-    public void SyncSteamLevel(bool reload = false)
-    {
-        if (!Match.InSteamLobby || Match.IsSteamHost || Match.Active)
-            return;
-        string advertised = Match.SteamLevel;
-        if (!reload && advertised == advertisedSteamLevel)
-            return;
-        advertisedSteamLevel = advertised;
-        try
-        {
-            var level = SteamLevelSelection.Resolve(advertised, LevelFiles.List(), out string error);
-            SelectLevel(level);
-            Match.Error = error;
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
-        {
-            SelectLevel(null);
-            Match.Error = "COULD NOT READ THE LEVELS FOLDER";
-            Console.Error.WriteLine(failure.Message);
-        }
     }
 
     public void ConnectUdp(int slot, string port, string remote, int latency, bool manual, byte delay, byte prediction)
     {
-        if (SelectedLevel == null)
-        {
-            Match.Error = "SELECT A LEVEL FIRST";
-            return;
-        }
         Match.ConnectUdp(slot, port, remote, latency, manual, delay, prediction);
     }
 
     public void ToggleSteamReady()
     {
-        SyncSteamLevel();
-        if (SelectedLevel == null)
-        {
-            Match.Error ??= Match.InSteamLobby && !Match.IsSteamHost
-                ? "WAITING FOR THE HOST TO SELECT A LEVEL" : "SELECT A LEVEL FIRST";
-            return;
-        }
         Match.Error = null;
-        Match.ToggleSteamReady(SelectedLevel);
+        Match.ToggleSteamReady();
     }
 
-    public void OpenPractice(bool playground = false, LevelFile level = null)
+    public void OpenPractice(bool playground = false, LevelFile level = null, int players = 1, int weaponMask = 0)
     {
         Leave();
         SelectLevel(level);
         InPlayground = playground;
         ReplayStatus = "";
-        practice = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: level?.Arena);
+        practice = new CoopWorld(GameplayConfiguration.Current, playerCount: players, arena: level?.Arena, peltastMask: weaponMask & 15, chakramMask: weaponMask >> 4);
+        if (InPlayground) Playground.ResetWeapons(practice);
         practicePaused = false;
     }
 
@@ -247,7 +249,7 @@ internal sealed class SessionController : IDisposable
 
     public void TogglePracticeRecording()
     {
-        if (!InPlayground)
+        if (!InPlayground || BlockDrill != null)
             return;
         if (Recording)
             EndPracticeRecording();
@@ -275,6 +277,7 @@ internal sealed class SessionController : IDisposable
         try
         {
             replay.Dispose();
+            LocalSaveStore.Persist?.Invoke(replay.Path);
             ReplayStatus = Path.GetFileName(replay.Path);
             Console.WriteLine($"Saved Playground replay to {replay.Path}");
         }
@@ -289,25 +292,32 @@ internal sealed class SessionController : IDisposable
     {
         if (practice == null || InReplay)
             return;
+        if (BlockDrill != null)
+        {
+            BlockDrill = new();
+            ResetDrillInputs();
+            return;
+        }
         if (Lab != null)
         {
             SelectMovementDrill(Lab.Selected);
             return;
         }
         EndPracticeRecording();
-        practice = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: practice.Arena);
+        practice = new CoopWorld(GameplayConfiguration.Current, playerCount: practice.PlayerCount, arena: practice.Arena, peltastMask: practice.WeaponMask & 15, chakramMask: practice.WeaponMask >> 4);
+        if (InPlayground) Playground.ResetWeapons(practice);
         Playground.ResetInputs();
         PresentationReset?.Invoke();
     }
 
     public void ToggleSeeking()
     {
-        if (practice != null && !InReplay && Lab == null)
+        if (practice != null && !InReplay && Lab == null && BlockDrill == null)
             practiceSeeking = !practiceSeeking;
     }
 
     public CoopWorld Forecast() => InPlayground
-        ? Playground.Predict(practice, heldPlaygroundInput, practiceSeeking)
+        ? Playground.Predict(World, heldPlaygroundInput, practiceSeeking, BlockDrill)
         : null;
 
     public void Leave()
@@ -315,10 +325,9 @@ internal sealed class SessionController : IDisposable
         EndPracticeRecording();
         playback = null;
         SelectedLevel = null;
-        advertisedSteamLevel = null;
-        Match.Arena = null;
         ReplayError = null;
         InPlayground = false;
+        BlockDrill = null;
         Lab = null;
         Playground.ResetInputs();
         heldPlaygroundInput = 0;
@@ -331,7 +340,7 @@ internal sealed class SessionController : IDisposable
         PresentationReset?.Invoke();
     }
 
-    public void Update(CoopInput sampled)
+    public void Update(CoopInput sampled, ulong additionalInputs = 0)
     {
         if (InReplay)
         {
@@ -347,7 +356,8 @@ internal sealed class SessionController : IDisposable
             {
                 Lab?.AdvanceGhost(stepRequested);
                 if (stepRequested || !waitingForDrill)
-                    AdvancePractice(sampled);
+                    AdvancePractice(sampled, additionalInputs);
+                Lab?.TrackInputs(sampled);
             }
             return;
         }
@@ -355,7 +365,7 @@ internal sealed class SessionController : IDisposable
         if (!Match.Active)
             return;
         int previousTick = Match.World?.Tick ?? 0;
-        Match.Update(sampled | SpawnInput);
+        Match.Update(sampled | SpawnInput, additionalInputs);
         if (Match.World is { } advanced && advanced.Tick > previousTick)
         {
             AdvanceSpawnInput();
@@ -369,15 +379,24 @@ internal sealed class SessionController : IDisposable
         }
     }
 
-    private void AdvancePractice(CoopInput sampled)
+    private void AdvancePractice(CoopInput sampled, ulong additionalInputs)
     {
         stepRequested = false;
+        if (BlockDrill != null)
+        {
+            BlockDrill.Step(Playground, sampled);
+            Feedback?.Invoke(FeedbackFrame.Capture(World));
+            return;
+        }
         var controls = InPlayground ? Playground.ApplyDelay(sampled) : sampled;
         var input = controls | SpawnInput;
         var before = Lab != null ? practice.Actors[0] : default;
         int shotsBefore = Lab != null ? practice.Stats.Shots : 0;
         Lab?.BeforeStep(practice);
-        practice.Step(input, 0, practiceSeeking);
+        Span<CoopInput> inputs = stackalloc CoopInput[CoopWorld.PlayerCapacity];
+        inputs[0] = input;
+        for (int i = 1; i < practice.PlayerCount; i++) inputs[i] = (CoopInput)(ushort)(additionalInputs >> (16 * i));
+        practice.Step(inputs, practiceSeeking);
         Lab?.AfterStep(practice, input, before, shotsBefore);
         try
         {

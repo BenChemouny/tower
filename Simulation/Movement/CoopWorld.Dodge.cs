@@ -13,6 +13,7 @@ public sealed partial class CoopWorld
         {
             ClearDashShot(ref a);
             a.DashAimButtons = (CoopInput)a.Aiming;
+            if (UsesChakram(id)) a.DashAimButtons &= ~CoopInput.Shoot;
         }
         a.Aiming = 0;
         a.Dash = Tuning.Player.DodgeTicks;

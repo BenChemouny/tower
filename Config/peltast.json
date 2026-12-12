@@ -1,0 +1,41 @@
+{
+  "Throw": {
+    "TeammateDamage": true,
+    "ArrowSelfDamage": true,
+    "ArrowLaunchAssistRange": 36,
+    "ArrowLaunchAssistTurn": 320,
+    "ArrowSeekTurn": 16,
+    "ArrowTinkRadiusPixels": 3,
+    "ArrowTinkBounceSpeed": 58,
+    "ArrowShieldBounceSpeed": 42,
+    "ArrowShieldHopSpeed": 90,
+    "ArrowTinkHopSpeed": 108,
+    "ArrowTerrainSkimPercent": 18,
+    "ArrowBounceHorizontalDragPercent": 20,
+    "ArrowDeflectionGraceTicks": 10,
+    "ArrowDeflectionLethalFallSpeed": 60,
+    "ShieldDeflectionsCanRearm": true,
+    "ArrowLethalSpeed": 45,
+    "ArrowLaunchSpeed": 205,
+    "ArrowLengthPixels": 21,
+    "ArrowThicknessPixels": 7,
+    "ArrowBurstTicks": 15,
+    "ArrowGravity": 380,
+    "ArrowTerminalSpeed": 240,
+    "ShooterGraceTicks": 6,
+    "ArrowSeekingRange": 70,
+    "DeflectedFallDistance": 18,
+    "ArrowPickupPaddingPixels": 2,
+    "ArrowDamageInsetPixels": 1
+  },
+  "GuardRadiusPixels": 16,
+  "GuardMinDotPercent": 20,
+  "PerfectBlock": {
+    "WindowTicks": 6,
+    "FailedCooldownTicks": 20,
+    "ResetCooldownOnSuccess": true,
+    "ReflectMultipleProjectiles": true,
+    "RestoreChakramEnergy": true,
+    "ReflectionSpeedPercent": 100
+  }
+}

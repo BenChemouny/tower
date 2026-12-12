@@ -19,10 +19,12 @@ internal sealed class ReadyCheck : IRollbackTransport
     private const int FingerprintOffset = 25, LevelOffset = FingerprintOffset + 32, TuningOffset = LevelOffset + 34;
     private const int PacketSize = TuningOffset + 32, Samples = 200, TimeoutMs = 20000, WaitForPeerMs = 45000;
     private readonly IRollbackTransport wire;
-    private readonly LoadoutPeer loadout;
+    private readonly MatchLoadout loadout;
+    private readonly int remotePeer;
+    private long nextParty, lastParty;
     private bool playing;
     private long loadoutGraceEnd;
-    public bool LoadoutComplete => loadout == null || loadout.Complete;
+    public bool LoadoutComplete => loadout == null || loadout.Committed;
     public void CancelLoadout()
     {
         if (loadout != null && peer != 0 && !playing)
@@ -53,8 +55,8 @@ internal sealed class ReadyCheck : IRollbackTransport
     public int Rtt { get; private set; }
     public int Lost { get; private set; }
     public bool Ready => agreedAt >= 0 && clock.ElapsedMilliseconds - agreedAt >= 900;
-    public string Failure => configurationFailure ?? wire.Failure ??
-        (!playing && Ready && loadout?.TimedOut(clock.ElapsedMilliseconds) == true ? "LOST PEER IN CHARACTER SELECT" : null) ?? (!Ready && Expired(clock.ElapsedMilliseconds)
+    public string Failure => configurationFailure ?? loadout?.Failure ?? wire.Failure ??
+        (!playing && Ready && loadout != null && clock.ElapsedMilliseconds - lastParty > 45000 ? "LOST PEER IN CHARACTER SELECT" : null) ?? (!Ready && Expired(clock.ElapsedMilliseconds)
         ? "READY CHECK TIMED OUT. CHECK THE CONNECTION." : null);
 
     private bool Expired(long now) => peer == 0 ? now >= WaitForPeerMs : now - probeStarted >= TimeoutMs;
@@ -63,9 +65,10 @@ internal sealed class ReadyCheck : IRollbackTransport
         ? $"{Profile.Name} profile   {Profile.Delay}f delay / {Profile.Window}f rollback   |   {Rtt} ms RTT, {Lost / 2.0:0.#}% loss"
         : peer == 0 ? "READY. WAITING FOR PEER…" : $"MEASURING CONNECTION… {sent}/{Samples}";
 
-    public ReadyCheck(IRollbackTransport wire, ArenaDefinition arena = null, (byte Delay, byte Window)? manual = null, LoadoutPeer loadout = null)
+    public ReadyCheck(IRollbackTransport wire, ArenaDefinition arena = null, (byte Delay, byte Window)? manual = null, MatchLoadout loadout = null, int remotePeer = -1)
     {
         this.loadout = loadout;
+        this.remotePeer = remotePeer;
         this.wire = wire;
         this.manual = manual;
         levelFingerprint = LevelFiles.Fingerprint(arena ?? ArenaDefinition.Default);
@@ -92,8 +95,11 @@ internal sealed class ReadyCheck : IRollbackTransport
     {
         wire.Receive((data, size) => Read(data, size, packet));
         long now = clock.ElapsedMilliseconds;
-        if (peer != 0 && loadout != null && (!playing || now < loadoutGraceEnd) && loadout.ShouldSend(now))
-            SendControl(Kind.Loadout, peer, loadout.Revision, loadout.Packed);
+        if (peer != 0 && loadout != null && (!playing || now < loadoutGraceEnd) && now >= nextParty)
+        {
+            nextParty = now + 80;
+            SendControl(Kind.Loadout, peer);
+        }
         if (Expired(now))
             return;
         if (now >= nextHello && peer == 0)
@@ -146,7 +152,8 @@ internal sealed class ReadyCheck : IRollbackTransport
     private unsafe void Read(IntPtr data, int size, Action<IntPtr, int> packet)
     {
         var bytes = new ReadOnlySpan<byte>((void*)data, size);
-        if (size != PacketSize || BinaryPrimitives.ReadUInt32LittleEndian(bytes) != Magic)
+        if (size < PacketSize || BinaryPrimitives.ReadUInt32LittleEndian(bytes) != Magic ||
+            (size != PacketSize && (bytes[4] != (byte)Kind.Loadout || size > PacketSize + 1024)))
         {
             if (Ready)
                 packet?.Invoke(data, size);
@@ -163,12 +170,12 @@ internal sealed class ReadyCheck : IRollbackTransport
 
         if (kind == Kind.Hello && target == 0)
         {
-            SendControl(Kind.HelloReply, source, loadout == null ? 0 : 1);
+            SendControl(Kind.HelloReply, source, loadout == null ? 0 : 2);
             return;
         }
         if (target != nonce)
             return;
-        if (kind == Kind.HelloReply && first != (loadout == null ? 0 : 1))
+        if (kind == Kind.HelloReply && first != (loadout == null ? 0 : 2))
         {
             configurationFailure = "PEERS USE DIFFERENT CHARACTER SELECTION PROTOCOLS";
             return;
@@ -183,7 +190,7 @@ internal sealed class ReadyCheck : IRollbackTransport
             configurationFailure = "PEERS SELECTED DIFFERENT LEVELS OR LEVEL FILES";
             return;
         }
-        if (!bytes[TuningOffset..].SequenceEqual(GameplayConfiguration.FingerprintBytes))
+        if (!bytes.Slice(TuningOffset, 32).SequenceEqual(GameplayConfiguration.FingerprintBytes))
         {
             configurationFailure = "PEERS HAVE DIFFERENT SIMULATION SETTINGS";
             return;
@@ -211,8 +218,8 @@ internal sealed class ReadyCheck : IRollbackTransport
                 configurationFailure = "A PLAYER LEFT CHARACTER SELECT";
                 break;
             case Kind.Loadout when loadout != null:
-                if (!loadout.Read(first, second, now))
-                    configurationFailure = "INCOMPATIBLE MULTIPLAYER SLOT OR LOADOUT";
+                lastParty = now;
+                loadout.Receive(remotePeer, bytes[PacketSize..]);
                 break;
             case Kind.Probe when first < Samples:
                 if (!seen[first])
@@ -252,7 +259,15 @@ internal sealed class ReadyCheck : IRollbackTransport
         outgoing[LevelOffset + 32] = manual?.Delay ?? 255;
         outgoing[LevelOffset + 33] = manual?.Window ?? 255;
         GameplayConfiguration.FingerprintBytes.CopyTo(outgoing.AsSpan(TuningOffset));
-        wire.Send(outgoing, outgoing.Length);
+        if (kind == Kind.Loadout)
+        {
+            var party = loadout.Snapshot();
+            var message = new byte[outgoing.Length + party.Length];
+            outgoing.CopyTo(message, 0);
+            party.CopyTo(message, outgoing.Length);
+            wire.Send(message, message.Length);
+        }
+        else wire.Send(outgoing, outgoing.Length);
     }
 
     public void Send(byte[] packet, int length) => wire.Send(packet, length);

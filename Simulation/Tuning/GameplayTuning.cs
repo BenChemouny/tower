@@ -8,8 +8,36 @@ internal enum BellEyeAimMode
     LockOnAcquisition
 }
 
+public sealed record CorpseFadeTuning
+{
+    public int DelayTicks { get; init; } = 30;
+    public int DurationTicks { get; init; } = 30;
+}
+
+public sealed record CorpseRules
+{
+    public bool Players { get; init; } = true;
+    public bool Archer { get; init; } = true;
+    public bool ArmorArcher { get; init; } = true;
+    public bool FlyingEye { get; init; } = true;
+    public bool BellEye { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CorpseFadeTuning Fade { get; init; } = new();
+}
+
 public sealed record GameplayTuning
 {
+    internal CorpseRules CorpseRules { get; init; } = new();
+    internal bool LegacyProjectileInteractions { get; init; }
+    internal bool LegacyFreeChakrams { get; init; }
+    internal bool LegacyChakramQuarters { get; init; }
+    internal bool LegacyReflections { get; init; }
+    internal bool LegacySpearPassThrough { get; init; }
+    internal bool LegacySingleColorChakram { get; init; }
+    internal bool LegacyHaloBow { get; init; }
+    internal ChakramTuning Chakram { get; init; } = new();
+    internal bool LegacyHalo { get; init; }
+    internal bool LegacyCorpses { get; init; }
     internal BellEyeAimMode BellEyeAim { get; init; }
     internal bool BellEyeArmorCycle { get; init; } = true;
     internal bool DashCancelShots { get; init; } = true;
@@ -17,9 +45,14 @@ public sealed record GameplayTuning
     internal bool SlideJumpPriority { get; init; } = true;
     internal bool WallJumpTapBoost { get; init; } = true;
     internal bool ExpandedArrowContact { get; init; } = true;
+    internal bool LegacySpearContacts { get; init; }
+    internal bool LegacyDashBlocksSpears { get; init; }
+    internal bool LegacySpearRefill { get; init; }
+    internal bool LegacyPlantedGuard { get; init; }
     internal bool LegacySpawnShield { get; init; }
     internal bool DodgeJumpPriority { get; init; } = true;
     public PlayerTuning Player { get; init; } = new();
+    internal PeltastTuning Peltast { get; init; } = new();
     public ArrowTuning Arrows { get; init; } = new();
     public EnemyTuning Enemies { get; init; } = new();
     public TileTuning Tiles { get; init; } = new();
@@ -99,8 +132,30 @@ public sealed record PlayerTuning
     public int StompBounceSpeed { get; init; } = 420;
 }
 
+public sealed record PeltastTuning
+{
+    public ArrowTuning Throw { get; init; } = new();
+    public int GuardRadiusPixels { get; init; } = 16;
+    public int GuardMinDotPercent { get; init; } = 20;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PerfectBlockTuning PerfectBlock { get; init; } = new();
+}
+
+public sealed record PerfectBlockTuning
+{
+    public int WindowTicks { get; init; } = 6;
+    public int FailedCooldownTicks { get; init; } = 20;
+    public bool ResetCooldownOnSuccess { get; init; } = true;
+    public bool ReflectMultipleProjectiles { get; init; } = true;
+    public bool RestoreChakramEnergy { get; init; } = true;
+    public int ReflectionSpeedPercent { get; init; } = 100;
+}
+
 public sealed record ArrowTuning
 {
+    internal const int TipAnchorNumerator = 13;
+    internal const int TipAnchorDenominator = 14;
+
     public bool TeammateDamage { get; init; } = true;
     public bool ArrowSelfDamage { get; init; } = true;
     public int ArrowLaunchAssistRange { get; init; } = 28;

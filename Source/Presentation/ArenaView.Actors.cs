@@ -8,11 +8,14 @@ namespace Tower.Presentation;
 internal sealed partial class ArenaView
 {
     private void DrawActors(CoopWorld world, int localSlot, Vector2? remotePosition, ArenaDisplay display,
-        ArenaFeedback feedback = null, bool predicted = false)
+        ArenaFeedback feedback = null, bool predicted = false, ArenaLightingRenderer lights = null, bool shadowsOnly = false)
     {
         for (int i = 0; i < world.Actors.Length; i++)
         {
             var actor = world.Actors[i];
+            if (actor.Respawn != 0 && world.UsesCorpse(i)) continue;
+            if (i >= CoopWorld.PlayerCapacity && world.Tick < actor.SpawnStart)
+                continue;
             CoopWorld.Actor pose = default;
             bool held = display != ArenaDisplay.Hitboxes && feedback != null && feedback.TryGetHeldPose(i, out pose);
             if (actor.Respawn != 0 && i >= CoopWorld.PlayerCapacity && display != ArenaDisplay.Hitboxes &&
@@ -22,32 +25,50 @@ internal sealed partial class ArenaView
                 held = true;
             }
             held &= pose.Generation == actor.Generation;
-            if (actor.Respawn == 0 || held || display != ArenaDisplay.Hitboxes && world.BellEyeDefeatAge(actor) >= 0)
-                WrappedActor(world, i, localSlot, held ? null : remotePosition, display, predicted,
-                    held ? pose : actor, feedback);
+            if (actor.Respawn != 0 && !held && (display == ArenaDisplay.Hitboxes || world.BellEyeDefeatAge(actor) < 0))
+                continue;
+            if (!held)
+                pose = actor;
+            Vector2 feet = !held && i == 1 - localSlot && remotePosition is { } position
+                ? position
+                : new Vector2(pose.X / (float)CoopWorld.Scale, pose.Y / (float)CoopWorld.Scale);
+            float alpha = SpawnOpacity(world.Tick, i, actor);
+            if (shadowsOnly)
+            {
+                if (pose.Respawn == 0)
+                    DrawContactShadow(world, feet, pose.Kind, alpha);
+            }
+            else
+                WrappedActor(world, i, localSlot, feet, display, predicted, pose, feedback, lights, alpha);
         }
     }
 
-    private void DrawBullets(CoopWorld world, ArenaDisplay display, bool predicted = false)
+    private void DrawBullets(CoopWorld world, ArenaDisplay display, bool predicted = false, ArenaLightingRenderer lights = null)
     {
         foreach (var shot in world.Bullets)
         {
             if (shot.Expires == 0)
                 continue;
             var center = new Vector2(shot.X / CoopWorld.Scale, shot.Y / CoopWorld.Scale);
+            var color = shot.Reflected ? ActorColor(shot.Owner) : BulletColor;
+            var rim = new Color(color.ToVector3() * (lights?.EntityTint(center) ?? Color.White).ToVector3());
             for (int dy = -CoopWorld.Height; dy <= CoopWorld.Height; dy += CoopWorld.Height)
                 for (int dx = -CoopWorld.Width; dx <= CoopWorld.Width; dx += CoopWorld.Width)
                 {
                     var at = center + new Vector2(dx, dy);
                     if (display != ArenaDisplay.Hitboxes)
-                        batch.Draw(bullet, at - new Vector2(bullet.Width / 2, bullet.Height / 2), BulletColor);
+                    {
+                        var origin = at - new Vector2(bullet.Width / 2, bullet.Height / 2);
+                        batch.Draw(bullet, origin, rim);
+                        batch.Draw(bulletCore, origin, color);
+                    }
                     if (display != ArenaDisplay.Sprites)
-                        Cross(at, predicted ? ForecastDamage : BulletColor, 1);
+                        Cross(at, predicted ? ForecastDamage : color, 1);
                 }
         }
     }
 
-    private void DrawArrows(CoopWorld world, ArenaDisplay display, ArenaFeedback feedback = null, bool predicted = false)
+    private void DrawArrows(CoopWorld world, ArenaDisplay display, ArenaFeedback feedback = null, bool predicted = false, ArenaLightingRenderer lights = null)
     {
         for (int i = 0; i < world.Arrows.Length; i++)
         {
@@ -55,7 +76,7 @@ internal sealed partial class ArenaView
             if (arrow.Mode == 0)
                 continue;
             if (display != ArenaDisplay.Hitboxes)
-                DrawWrappedArrow(feedback?.DrawnArrow(i, arrow) ?? arrow, world, drawSprite: true, predicted);
+                DrawWrappedArrow(feedback?.DrawnArrow(i, arrow) ?? arrow, world, drawSprite: true, predicted, lights: lights);
             if (display != ArenaDisplay.Sprites)
                 DrawWrappedArrow(arrow, world, drawSprite: false, predicted);
         }
@@ -87,16 +108,19 @@ internal sealed partial class ArenaView
                 DrawWrappedArrow(arrow, world, drawSprite: true, predicted: false, tint: MovementGhostColor * .65f);
     }
 
-    private void DrawWrappedArrow(CoopWorld.Arrow arrow, CoopWorld world, bool drawSprite, bool predicted, Color? tint = null)
+    private void DrawWrappedArrow(CoopWorld.Arrow arrow, CoopWorld world, bool drawSprite, bool predicted, Color? tint = null, ArenaLightingRenderer lights = null)
     {
         var tuning = world.Tuning;
         var at = new Vector2(arrow.X / (float)CoopWorld.Scale, arrow.Y / (float)CoopWorld.Scale);
+        Color arrowColor = tint ?? lights?.EntityTint(at) ?? Color.White;
         float rotation = MathF.Atan2(arrow.Vy, arrow.Vx);
         if (drawSprite && arrow.Mode == 1 && arrow.Ricochet == 4)
             rotation += Math.Clamp(world.ActionTick - arrow.ImpactHoldUntil + 1, 0, 12) * MathHelper.Pi / 6;
-        float length = tuning.Arrows.ArrowLengthPixels;
-        float halfThickness = tuning.Arrows.ArrowThicknessPixels / 2f;
-        int margin = Math.Max(tuning.Arrows.ArrowLengthPixels, tuning.Arrows.ArrowThicknessPixels);
+        var projectile = world.ProjectileTuning(arrow);
+        float length = projectile.ArrowLengthPixels;
+        float halfThickness = projectile.ArrowThicknessPixels / 2f;
+        const float tipAnchor = (float)ArrowTuning.TipAnchorNumerator / ArrowTuning.TipAnchorDenominator;
+        int margin = Math.Max(projectile.ArrowLengthPixels, projectile.ArrowThicknessPixels);
         for (int y = -CoopWorld.Height; y <= CoopWorld.Height; y += CoopWorld.Height)
             for (int x = -CoopWorld.Width; x <= CoopWorld.Width; x += CoopWorld.Width)
             {
@@ -105,11 +129,15 @@ internal sealed partial class ArenaView
                     position.Y < -margin || position.Y >= CoopWorld.Height + margin)
                     continue;
                 if (drawSprite)
-                    batch.Draw(arrowSprites[Math.Min(arrow.Owner, CoopWorld.PlayerCapacity)], position, null, tint ?? Color.White, rotation,
-                        new Vector2(13, 3), new Vector2(length / 14f, halfThickness / 3f), SpriteEffects.None, 0);
+                {
+                    var sprite = world.IsSpear(arrow) ? spearSprites[arrow.Owner] : arrowSprites[Math.Min(arrow.Owner, CoopWorld.PlayerCapacity)];
+                    batch.Draw(sprite, position, null, arrowColor, rotation,
+                        new Vector2(sprite.Width * tipAnchor, sprite.Height / 2f),
+                        new Vector2(length / sprite.Width, 2 * halfThickness / sprite.Height), SpriteEffects.None, 0);
+                }
                 else
                 {
-                    Outline(position, -length * 13 / 14, -halfThickness, length, 2 * halfThickness,
+                    Outline(position, -length * tipAnchor, -halfThickness, length, 2 * halfThickness,
                         predicted ? ForecastPickup : Color.LimeGreen, rotation);
                     if (tuning.ExpandedArrowContact)
                         Outline(position, -1, -1, 2, 2, predicted ? ForecastDamage : Color.OrangeRed);
@@ -119,27 +147,22 @@ internal sealed partial class ArenaView
             }
     }
 
-    private void WrappedActor(CoopWorld world, int id, int localSlot, Vector2? remotePosition,
-        ArenaDisplay display, bool predicted, CoopWorld.Actor pose, ArenaFeedback feedback)
+    private void WrappedActor(CoopWorld world, int id, int localSlot, Vector2 at,
+        ArenaDisplay display, bool predicted, CoopWorld.Actor pose, ArenaFeedback feedback, ArenaLightingRenderer lights, float alpha)
     {
         var actor = world.Actors[id];
-        if (world.Tick < actor.SpawnStart && id >= CoopWorld.PlayerCapacity)
-            return;
-        float alpha = SpawnOpacity(world.Tick, id, actor);
-        Vector2 at = id == 1 - localSlot && remotePosition is { } position
-            ? position
-            : new Vector2(pose.X / (float)CoopWorld.Scale, pose.Y / (float)CoopWorld.Scale);
+        var tint = lights?.EntityTint(at, SampleHeight(pose.Kind, pose.Duck != 0)) ?? Color.White;
         for (int dy = -CoopWorld.Height; dy <= CoopWorld.Height; dy += CoopWorld.Height)
             for (int dx = -CoopWorld.Width; dx <= CoopWorld.Width; dx += CoopWorld.Width)
             {
                 Vector2 drawn = new((int)at.X + dx, (int)at.Y + dy);
                 if (display != ArenaDisplay.Hitboxes && pose.Kind == ArenaPieceKind.FlyingEye)
-                    DrawFlyer(world, id, pose, drawn, alpha);
+                    DrawFlyer(world, id, pose, drawn, alpha, tint);
                 else if (display != ArenaDisplay.Hitboxes && pose.Kind == ArenaPieceKind.BellEye)
-                    DrawBellEye(world, id, pose, drawn, alpha);
+                    DrawBellEye(world, id, pose, drawn, alpha, tint);
                 else if (display != ArenaDisplay.Hitboxes)
                     DrawActor(world, pose, feedback, id, localSlot, (int)drawn.X, (int)drawn.Y,
-                        feedback?.GetScale(id) ?? Vector2.One, feedback?.IsFlashing(id) == true, alpha);
+                        feedback?.GetScale(id) ?? Vector2.One, feedback?.IsFlashing(id) == true, alpha, tint);
                 if (display != ArenaDisplay.Sprites && world.IsTangible(id))
                 {
                     var simulated = new Vector2(actor.X / (float)CoopWorld.Scale + dx, actor.Y / (float)CoopWorld.Scale + dy);
@@ -147,6 +170,13 @@ internal sealed partial class ArenaView
                 }
             }
     }
+
+    private static int SampleHeight(ArenaPieceKind kind, bool crouched = false) => kind switch
+    {
+        ArenaPieceKind.BellEye => 20,
+        ArenaPieceKind.FlyingEye => 5,
+        _ => crouched ? 5 : 12
+    };
 
     private static float SpawnOpacity(int tick, int id, CoopWorld.Actor actor)
     {
@@ -160,40 +190,42 @@ internal sealed partial class ArenaView
         return Math.Clamp((tick - actor.SpawnStart - delay) / (float)(duration - delay), 0f, 1f);
     }
 
-    private void DrawFlyer(CoopWorld world, int id, CoopWorld.Actor pose, Vector2 position, float alpha)
+    private void DrawFlyer(CoopWorld world, int id, CoopWorld.Actor pose, Vector2 position, float alpha, Color tint)
     {
         int shotFrame = pose.Health > 0 ? EnemyAnimation.FlyerShotFrame(world, pose) : -1;
         int frame = shotFrame >= 0 ? FlyerShootStart + shotFrame : FlyerFlightFrame(world.Tick, id, pose);
-        DrawFlyerFrame(position, frame, pose.Facing, alpha);
+        DrawFlyerFrame(position, frame, pose.Facing, tint * alpha);
     }
 
-    private void DrawFlyerFrame(Vector2 position, int frame, int direction, float alpha)
+    private void DrawFlyerFrame(Vector2 position, int frame, int direction, Color color)
     {
         int columns = flyer.Width / FlyerCellSize;
         var source = new Rectangle(frame % columns * FlyerCellSize, frame / columns * FlyerCellSize,
             FlyerCellSize, FlyerCellSize);
         // The sheet faces left. The shared pivot keeps the eye near the center of the collision body.
         var facing = direction > 0 ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-        batch.Draw(flyer, position, source, Color.White * alpha, 0, new Vector2(16, 18), 1, facing, 0);
+        batch.Draw(flyer, position, source, color, 0, new Vector2(16, 18), 1, facing, 0);
     }
 
-    private void DrawBellEye(CoopWorld world, int id, CoopWorld.Actor pose, Vector2 position, float alpha)
+    private void DrawBellEye(CoopWorld world, int id, CoopWorld.Actor pose, Vector2 position, float alpha, Color tint)
     {
         var (frame, flash, defeated) = EnemyAnimation.BellEyePose(world, id, pose);
         Color color = flash ? new Color(255, 170, 145) : Color.White;
-        DrawBellEyeFrame(position, frame, color * alpha);
+        DrawBellEyeFrame(position, frame, (flash ? color : tint) * alpha, color * alpha);
         if (!defeated)
             for (int i = 0; i < pose.Health; i++)
                 Box((int)position.X - (pose.Health * 5 - 2) / 2 + i * 5, (int)position.Y - 44, 3, 2, BulletColor * alpha);
     }
 
-    private void DrawBellEyeFrame(Vector2 position, int frame, Color color)
+    private void DrawBellEyeFrame(Vector2 position, int frame, Color color, Color iris)
     {
         const int cellWidth = 56, cellHeight = 52;
         int columns = bellEye.Width / cellWidth;
         var source = new Rectangle(frame % columns * cellWidth, frame / columns * cellHeight, cellWidth, cellHeight);
         // The exposed eye ends at the simulation's bottom edge in the neutral pose.
-        batch.Draw(bellEye, position, source, color, 0, new Vector2(28, 44), 1, SpriteEffects.None, 0);
+        var pivot = new Vector2(28, 44);
+        batch.Draw(bellEye, position, source, color, 0, pivot, 1, SpriteEffects.None, 0);
+        batch.Draw(bellEyeIris, position, source, iris, 0, pivot, 1, SpriteEffects.None, 0);
     }
 
     private static int FlyerFlightFrame(int tick, int id, CoopWorld.Actor pose)
@@ -207,7 +239,7 @@ internal sealed partial class ArenaView
         return Math.Min(phase, cycle - phase);
     }
 
-    private void DrawActor(CoopWorld world, CoopWorld.Actor a, ArenaFeedback feedback, int id, int localSlot, int x, int y, Vector2 scale, bool flash, float alpha)
+    private void DrawActor(CoopWorld world, CoopWorld.Actor a, ArenaFeedback feedback, int id, int localSlot, int x, int y, Vector2 scale, bool flash, float alpha, Color tint)
     {
         Color color = ActorColor(id, a.Kind);
         if (flash || a.Dash != 0)
@@ -215,22 +247,24 @@ internal sealed partial class ArenaView
         color *= alpha;
         int height = (int)MathF.Round(world.BodyHeight(id, a) * scale.Y);
         int width = (int)MathF.Round(world.BodyWidth(id) * scale.X);
-        if (id < world.PlayerCount && PlayerLooks[id] is { } appearance)
-            DrawPlayer(id, appearance, world, a, x, y, scale, flash, alpha);
+        if (id < world.PlayerCount && (PlayerLooks[id].HasValue || world.UsesPeltast(id) || world.UsesChakram(id)))
+            DrawPlayer(id, PlayerLooks[id] ?? default, world, a, x, y, scale, flash, alpha, tint,
+                feedback?.IsShieldFlashing(id) == true);
         else if (id >= CoopWorld.PlayerCapacity && ArenaDefinition.IsArcher(a.Kind))
-            DrawEnemyArcher(world, id, a, feedback, new Vector2(x, y), scale, flash, alpha);
+            DrawEnemyArcher(world, id, a, feedback, new Vector2(x, y), scale, flash, alpha, tint);
         else
         {
-            Box(x - width / 2, y - height, width, height, color);
+            Box(x - width / 2, y - height, width, height, flash ? color : new Color(color.ToVector4() * tint.ToVector4()));
             if (!flash)
                 Box(x + a.Facing - 1, y - height + 2, 2, 2, new Color(35, 24, 49) * alpha);
         }
         if (a.Shield != 0)
         {
-            Box(x - width / 2 - 1, y - height, 1, height, Color.LightSkyBlue);
-            Box(x - width / 2 + width, y - height, 1, height, Color.LightSkyBlue);
+            int frame = world.ActionTick / 4 % (halfMoon.Width / 21);
+            batch.Draw(halfMoon, new Vector2(x - 10, y - 18), new Rectangle(frame * 21, 0, 21, 19),
+                ActorColor(id, a.Kind) * alpha);
         }
-        if (a.Aiming != 0)
+        if (a.Aiming != 0 && !world.UsesPeltast(id))
         {
             int aimX = x + a.AimX * 14, aimY = y - world.ArrowOriginHeight(id, a) + a.AimY * 14;
             Box(aimX - 2, aimY, 5, 1, Color.White);

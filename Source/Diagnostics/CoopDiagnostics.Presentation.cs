@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using Microsoft.Xna.Framework.Input.Touch;
 using Tower.Input;
 using Tower.Presentation;
 using Tower.Session.Configuration;
@@ -13,6 +14,44 @@ namespace Tower.Diagnostics;
 
 internal static partial class CoopDiagnostics
 {
+    private static void CheckContactShadows()
+    {
+        var arena = new ArenaDefinition([
+            new(ArenaPieceKind.Player1Spawn, 100, 100, 1, 1), new(ArenaPieceKind.Player2Spawn, 200, 100, 1, 1),
+            new(ArenaPieceKind.SolidBlock, 417, 1, 3, 4), new(ArenaPieceKind.SolidBlock, 0, 1, 3, 4),
+            new(ArenaPieceKind.SolidBlock, 0, 5, 3, 10), new(ArenaPieceKind.OneWayPlatform, 1, 235, 2, 5),
+            new(ArenaPieceKind.Glass, 40, 80, 10, 4), new(ArenaPieceKind.HorizontalPlatform, 40, 70, 10, 3, 20)
+        ]);
+        var world = new CoopWorld(GameplayConfiguration.Current, solo: true, arena);
+        int reach = new GameFeelTuning().ContactShadowReachPixels;
+        var strip = new ArenaView.ShadowColumn[8];
+        ArenaView.FindShadowSurfaces(world, -4, 233, reach, strip);
+        ArenaView.ShadowColumn[] expected = [default, new(8, 4), new(8, 4), new(8, 4), new(8, 14),
+            new(2, 2), new(2, 2), default];
+        if (!strip.SequenceEqual(expected))
+            throw new InvalidOperationException("Contact shadow did not respect both seams, receiver depth, or ledge clipping.");
+        ArenaView.FindShadowSurfaces(world, CoopWorld.Width - 4, 233 - CoopWorld.Height, reach, strip);
+        if (!strip.SequenceEqual(expected))
+            throw new InvalidOperationException("Unwrapped draw coordinates changed a contact shadow.");
+        ArenaView.FindShadowSurfaces(world, 0, 5, reach, strip);
+        if (strip[0] != default)
+            throw new InvalidOperationException("A buried tile edge received a contact shadow.");
+        ArenaView.FindShadowSurfaces(world, 40, 70 - reach, reach, strip);
+        if (strip[0] != default)
+            throw new InvalidOperationException("A distant platform still received a contact shadow.");
+        ArenaView.FindShadowSurfaces(world, 40, 70 - reach, reach + 1, strip);
+        if (strip[0] != new ArenaView.ShadowColumn(reach, 3))
+            throw new InvalidOperationException("Increasing shadow reach did not include the newly reachable platform.");
+        world.FixtureTiles[0].X = 45 * CoopWorld.Scale;
+        ArenaView.FindShadowSurfaces(world, 40, 60, reach, strip);
+        if (strip[0].Gap != 20 || strip[5].Gap != 10)
+            throw new InvalidOperationException("Contact shadow did not follow the moving platform above glass.");
+        world.FixtureTiles[0].Mode = 3;
+        ArenaView.FindShadowSurfaces(world, 40, 60, reach, strip);
+        if (strip[5].Gap != 20)
+            throw new InvalidOperationException("A removed platform still received a contact shadow.");
+    }
+
     private static void CheckArenaLightWrap()
     {
         const int width = CoopWorld.Width, height = CoopWorld.Height;
@@ -106,6 +145,7 @@ internal static partial class CoopDiagnostics
 
     private static void CheckHostInput()
     {
+        CheckTouchControls();
         var held = new KeyboardState(Keys.Right, Keys.Up, Keys.C, Keys.X, Keys.Z, Keys.Tab, Keys.RightShift);
         var keyboard = new HostInput(held, default, default, true);
         var expected = CoopInput.Right | CoopInput.Up | CoopInput.Jump | CoopInput.Shoot | CoopInput.ShootAlt |
@@ -141,6 +181,28 @@ internal static partial class CoopDiagnostics
         if (world.SoloMovement != MovementAction.TapCancel || (world.Actors[0].Pressed & (int)CoopInput.DodgeLeftTrigger) == 0)
             throw new InvalidOperationException("A trigger tap was swallowed by an already held shoulder button.");
         Console.WriteLine("Keyboard fallback, focus, and independent controller dodge edges passed.");
+    }
+
+    private static void CheckTouchControls()
+    {
+        const int width = 720, height = 360;
+        var controls = new TouchControls();
+        var origin = new Vector2(96, 252);
+        var shoot = TouchControls.Bounds(2, width, height).Center.ToVector2();
+        var jump = TouchControls.Bounds(0, width, height).Center.ToVector2();
+        var dash = TouchControls.Bounds(1, width, height).Center.ToVector2();
+        CoopInput Read(params TouchLocation[] points) => controls.Read(new TouchCollection(points), width, height);
+        var press = TouchLocationState.Pressed;
+        var move = TouchLocationState.Moved;
+        if (Read(new(1, press, origin), new(2, press, shoot)) != CoopInput.Shoot || controls.Offset != Vector2.Zero)
+            throw new InvalidOperationException("Touch anchor or shoot press changed.");
+        if (Read(new(1, move, origin + new Vector2(60, -60)), new(2, move, dash), new(3, press, jump)) !=
+            (CoopInput.Right | CoopInput.Up | CoopInput.Shoot | CoopInput.Jump) || controls.Offset.Length() > 28.01f)
+            throw new InvalidOperationException("Diagonal touch movement, stick radius, or captured buttons changed.");
+        if (Read(new(2, TouchLocationState.Released, dash), new(4, press, dash)) != CoopInput.Dodge ||
+            controls.Offset != Vector2.Zero || Read() != 0)
+            throw new InvalidOperationException("Touch controls retained a missing or released finger.");
+        Console.WriteLine("Touch anchor, offset, simultaneous controls, and release passed.");
     }
 
     private static void CheckRemoteView()
@@ -414,6 +476,11 @@ internal static partial class CoopDiagnostics
         feedback.Apply(new FeedbackFrame(21, WorldSound.Catch, new[] { otherCatch }));
         Require(feedback.CatchChain == 1, "another actor starts their own combo");
         feedback.Apply(new FeedbackFrame(22, WorldSound.Catch, new[] { catchImpact }));
+        for (int i = 0; i < 6; i++)
+        {
+            var tap = new WorldImpact(ImpactKind.ChakramRicochet, 0, 0, 0, 0, spinBefore: 6 - i, spinCapacity: 6);
+            Require(Math.Abs(GameAudio.ChakramPitch([tap]) + i / 24f) < .00001f, "Chakram pitch follows spin");
+        }
         Require(feedback.CatchChain == 2 && GameAudio.ComboPitch(2, feel) > GameAudio.ComboPitch(1, feel), "combo pitch rises");
         feedback.Apply(new FeedbackFrame(100, WorldSound.Catch, new[] { catchImpact }));
         Require(feedback.CatchChain == 1, "combo expires after the window");

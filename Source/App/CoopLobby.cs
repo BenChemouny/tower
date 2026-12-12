@@ -11,11 +11,13 @@ using Tower.Simulation;
 
 namespace Tower.App;
 
-internal enum MainSubmenu { None, Tools, Replays, Settings }
+internal enum MainSubmenu { None, Tools, Replays, Settings, Quit }
 
 internal sealed class CoopLobby : IDisposable
 {
     private readonly ArenaPresentation presentation;
+    internal MatchLoadout LocalParty { get; set; }
+    internal MatchLoadout Party => Match.Active ? Match.Loadout : LocalParty;
     internal PlayerAppearance SelectedAppearance { get; set; }
     public SessionController Session { get; }
     private MatchSession Match => Session.Match;
@@ -23,7 +25,7 @@ internal sealed class CoopLobby : IDisposable
     public bool ManualUdp { get; private set; }
     public void ToggleManualUdp() => ManualUdp = !ManualUdp;
     private bool practiceDark;
-    public bool InspectLighting => Session.InPlayground && Session.SelectedLevel?.Lighting != null;
+    public bool InspectLighting => Session.InPlayground && Session.DisplayLevel?.Lighting != null;
     public LightingView Lighting { get; private set; } = LightingView.Final;
     public void SelectLighting(LightingView lighting) => Lighting = lighting;
     public bool PlaygroundEffects { get; private set; } = true;
@@ -88,7 +90,8 @@ internal sealed class CoopLobby : IDisposable
 
     public void OpenSubmenu(MainSubmenu page)
     {
-        ReturnToMenu();
+        if (!MainMenu)
+            ReturnToMenu();
         Submenu = page;
     }
 
@@ -117,6 +120,7 @@ internal sealed class CoopLobby : IDisposable
 
     public void OpenPractice(bool playground = false, LevelFile level = null)
     {
+        LocalParty = null;
         Session.OpenPractice(playground, level);
         MainMenu = false;
         Submenu = MainSubmenu.None;
@@ -142,6 +146,7 @@ internal sealed class CoopLobby : IDisposable
 
     public void OpenLobby(bool useSteam, LevelFile level = null)
     {
+        if (OperatingSystem.IsBrowser()) return;
         LeaveMatch();
         MainMenu = false;
         steamMode = useSteam;
@@ -206,6 +211,7 @@ internal sealed class CoopLobby : IDisposable
 
     private void LeaveMatch()
     {
+        LocalParty = null;
         Session.Leave();
         Submenu = MainSubmenu.None;
     }
@@ -230,7 +236,7 @@ internal sealed class CoopLobby : IDisposable
             {
                 CoopInput input = keys.IsActive && (!steamMode || !Match.SteamOverlayActive)
                     ? ArcherInput.Read(keys) : 0;
-                Session.Update(input);
+                Session.Update(input, OtherInputs(keys));
                 if (Session.Playing && Session.World.PlayerCount == 2 && SmoothRemoteCorrections)
                     presentation.UpdateRemote(Session.World.Actors[1 - Match.Slot], Match.RemoteCorrection);
             }
@@ -290,6 +296,12 @@ internal sealed class CoopLobby : IDisposable
             if (keys.Pressed(Keys.F))
                 practiceDark = !practiceDark;
         }
+        if (Session.CanChangeWeapon)
+        {
+            if (keys.Pressed(Keys.D1)) Session.ChangePlaygroundWeapon(PracticeWeapon.Bow);
+            if (keys.Pressed(Keys.D2)) Session.ChangePlaygroundWeapon(PracticeWeapon.Peltast);
+            if (keys.Pressed(Keys.D3)) Session.ChangePlaygroundWeapon(PracticeWeapon.Chakram);
+        }
         if (Session.Lab is { } lab)
         {
             for (int i = 0; i < MovementLab.Stations.Length; i++)
@@ -312,7 +324,7 @@ internal sealed class CoopLobby : IDisposable
         else if (keys.Pressed(Keys.OemPeriod))
             Session.RequestPracticeStep();
 
-        Session.Update(Session.InReplay ? 0 : ArcherInput.Read(keys));
+        Session.Update(Session.InReplay ? 0 : ArcherInput.Read(keys), OtherInputs(keys));
     }
 
     public void ToggleUdpSlot()
@@ -330,7 +342,7 @@ internal sealed class CoopLobby : IDisposable
         Session.ConnectUdp(udpSlot, port, remote, SimulatedLatency, ManualUdp, UdpInputDelay, UdpPrediction);
 
     public SteamLobbyStatus ReadSteamLobby() => Match.ReadSteamLobby();
-    public void HostSteamLobby() => Match.HostSteamLobby(Session.SelectedLevel);
+    public void HostSteamLobby() => Match.HostSteamLobby();
     public void InviteThroughSteam() => Match.InviteThroughSteam();
     public void SelectSteamFriend(int direction) => Match.SelectSteamFriend(direction);
     public void InviteSelectedSteamFriend() => Match.InviteSelectedSteamFriend();
@@ -339,7 +351,7 @@ internal sealed class CoopLobby : IDisposable
 
     private void UpdateSteam(HostInput keys)
     {
-        Session.SyncSteamLevel();
+
         if (!Match.SteamOverlayActive)
         {
             if (keys.Pressed(Keys.F1))
@@ -365,24 +377,70 @@ internal sealed class CoopLobby : IDisposable
         Match.StartSteamWhenReady();
     }
 
+    internal void StartLocalParty(MatchLoadout party)
+    {
+        SelectedAppearance = new(party.Local(0).Character, party.Local(0).Weapon);
+        Session.OpenPractice(level: party.Level, players: party.Count, weaponMask: party.WeaponMask);
+        MainMenu = false;
+        Display = ArenaDisplay.Sprites;
+        practiceDark = false;
+    }
+
+    private ulong OtherInputs(HostInput input)
+    {
+        var party = Party;
+        if (party == null || !input.IsActive || Match.SteamOverlayActive) return 0;
+        ulong result = 0;
+        for (int pad = 1; pad < 4; pad++)
+        {
+            int actor = party.Actor(party.Peer, pad);
+            if (actor < 0) continue;
+            var keys = new HostInput(default, default, GamePad.GetState((PlayerIndex)pad), true);
+            result |= (ulong)(ushort)ArcherInput.Read(keys) << (actor * 16);
+        }
+        return result;
+    }
+
+    private void ApplyParty(MatchLoadout party)
+    {
+        for (int peer = 0; peer < party.Peers; peer++)
+            for (int pad = 0; pad < 4; pad++)
+            {
+                int actor = party.Actor(peer, pad);
+                if (actor < 0) continue;
+                var choice = party.Choice(peer, pad);
+                presentation.SetPlayerAppearance(actor, new PlayerAppearance(choice.Character, choice.Weapon));
+            }
+    }
+
+    internal void DrawEntrance(CoopWorld world, MatchLoadout party)
+    {
+        ApplyParty(party);
+        presentation.Render(world, party.Actor(party.Peer, 0), false, false, Matrix.Identity,
+            ArenaDisplay.Sprites, null, null, party.Level, LightingView.Final);
+    }
+
     public void Render(Matrix transform)
     {
         if (Session.Playing || Session.InPractice)
         {
             var forecast = Session.InPlayground && Display != ArenaDisplay.Sprites ? Session.Forecast() : null;
-            for (int i = 0; i < Session.World.PlayerCount; i++)
+            if (Party is { Committed: true } party) ApplyParty(party);
+            else for (int i = 0; i < Session.World.PlayerCount; i++)
             {
                 PlayerAppearance? appearance = null;
-                if (Session.Playing && Match.Loadout?[i] is { Stage: LoadoutStage.Ready } choice)
-                    appearance = new PlayerAppearance(choice.Character, choice.Weapon);
-                else if (i == 0 && Session.InPractice && (!Session.InPlayground || InspectLighting) && !Session.InReplay && Session.Lab == null)
+                if (Session.BlockDrill != null)
+                    appearance = i == 0 ? new PlayerAppearance(0, 1) : new PlayerAppearance(2, 0);
+                else if (i == 0 && Session.InPlayground)
+                    appearance = SelectedAppearance with { Weapon = (int)Session.World.EquippedWeapon };
+                else if (i == 0 && Session.InPractice && !Session.InReplay && Session.Lab == null)
                     appearance = SelectedAppearance;
                 presentation.SetPlayerAppearance(i, appearance);
             }
             presentation.Render(Session.World, Session.InPractice ? 0 : Match.Slot, Session.InPractice && practiceDark,
                 Session.Playing && Session.World.PlayerCount == 2 && SmoothRemoteCorrections, transform,
                 Session.InPlayground || Session.InReplay || Session.Lab != null ? Display : ArenaDisplay.Sprites,
-                forecast, Session.Lab?.Demo.World, Session.SelectedLevel, InspectLighting ? Lighting : LightingView.Final);
+                forecast, Session.Lab?.Demo.World, Session.DisplayLevel, InspectLighting ? Lighting : LightingView.Final);
         }
     }
 

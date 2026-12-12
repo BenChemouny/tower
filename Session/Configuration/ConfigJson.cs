@@ -13,6 +13,8 @@ namespace Tower.Session.Configuration;
 [JsonSerializable(typeof(NetworkProfile.Configuration))]
 [JsonSerializable(typeof(PlayerTuning))]
 [JsonSerializable(typeof(ArrowTuning))]
+[JsonSerializable(typeof(PeltastTuning))]
+[JsonSerializable(typeof(ChakramTuning))]
 [JsonSerializable(typeof(TileTuning))]
 [JsonSerializable(typeof(GameplayConfiguration.EnemySettings))]
 [JsonSerializable(typeof(GameplayConfiguration.GameplayFingerprint))]

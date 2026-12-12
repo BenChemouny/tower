@@ -21,6 +21,10 @@ internal sealed partial record GameFeelTuning
     public int CatchHoldFrames { get; init; } = 3;
     public int ClashHoldFrames { get; init; } = 3;
     public int DefeatHoldFrames { get; init; } = 5;
+    public int PerfectBlockFlashFrames { get; init; } = 4;
+    public int PerfectBlockHoldFrames { get; init; } = 3;
+    public float PerfectBlockShakePixels { get; init; } = 2;
+    public int PerfectBlockSparkCount { get; init; } = 16;
     public int FlashFrames { get; init; } = 2;
     public int LightShakeFrames { get; init; } = 6;
     public float LightShakePixels { get; init; } = 1;
@@ -31,6 +35,8 @@ internal sealed partial record GameFeelTuning
     public float JumpScaleY { get; init; } = 1.17f;
     public float LandScaleX { get; init; } = 1.24f;
     public float LandScaleY { get; init; } = .78f;
+    public int ContactShadowReachPixels { get; init; } = 24;
+    public float ContactShadowIntensity { get; init; } = .75f;
     public int DustCount { get; init; } = 5;
     public int JumpDustCount { get; init; } = 3;
     public int WallJumpDustCount { get; init; } = 3;
@@ -44,6 +50,7 @@ internal sealed partial record GameFeelTuning
     public float ComboPitchSemitones { get; init; } = 2;
     public float PitchVariationPercent { get; init; } = 7;
     public float CatchLayerVolume { get; init; } = .10f;
+    // Accepted for older gamefeel.json files. Arcade blocks use a single clip.
     public float ShieldLayerVolume { get; init; } = .09f;
     public float DefeatLayerVolume { get; init; } = .10f;
     public int CrusherShakeFrames { get; init; } = 7;
@@ -56,11 +63,15 @@ internal sealed partial record GameFeelTuning
     {
         var t = ConfigFile.DeserializeWithDefaults(File.ReadAllText(path), GameFeelJson.Default.GameFeelTuning, new GameFeelTuning());
         if (t == null || !Duration(t.CatchHoldFrames) || !Duration(t.ClashHoldFrames) ||
+            !Duration(t.PerfectBlockFlashFrames) || !Duration(t.PerfectBlockHoldFrames) ||
+            !InRange(t.PerfectBlockShakePixels, 0, 12) || !Count(t.PerfectBlockSparkCount) ||
             !Duration(t.DefeatHoldFrames) || !Duration(t.FlashFrames) || !Duration(t.LightShakeFrames) ||
             !Duration(t.DefeatShakeFrames) || !Duration(t.StretchFrames) ||
             !InRange(t.LightShakePixels, 0, 12) || !InRange(t.DefeatShakePixels, 0, 12) ||
             !InRange(t.JumpScaleX, .25f, 2) || !InRange(t.JumpScaleY, .25f, 2) ||
             !InRange(t.LandScaleX, .25f, 2) || !InRange(t.LandScaleY, .25f, 2) ||
+            // The shadow column mask reserves three extra bits for terrain sampling.
+            t.ContactShadowReachPixels is < 1 or > 60 || !InRange(t.ContactShadowIntensity, 0, 1) ||
             !Count(t.DustCount) || !Count(t.JumpDustCount) || !Count(t.WallJumpDustCount) ||
             !Count(t.CatchSparkCount) || !Count(t.ClashSparksPerDirection) ||
             !Count(t.ShieldSparkCount) || !Count(t.DefeatSparkCount) || t.ParticleLifeFrames is < 1 or > 120 ||

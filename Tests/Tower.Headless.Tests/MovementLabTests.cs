@@ -38,6 +38,22 @@ public sealed class MovementLabTests
         Assert.That(lab.Demo.World.Tick, Is.Zero);
     }
 
+    [Test]
+    public void InputStripKeepsPairedSamplesInTimeOrderAndClearsOnRetry()
+    {
+        var lab = new MovementLab();
+        lab.Restart(MovementLab.Drill.WallJump);
+        for (int i = 0; i < MovementLab.InputWindow; i++)
+            lab.TrackInputs(Left);
+        lab.AdvanceGhost(singleStep: true);
+        lab.TrackInputs(Jump);
+        Assert.That(lab.Sample(0), Is.EqualTo((Left, (CoopInput)0)));
+        Assert.That(lab.Sample(MovementLab.InputWindow - 1), Is.EqualTo((Jump, Up | Dodge)));
+        lab.Restart(lab.Selected);
+        for (int i = 0; i < MovementLab.InputWindow; i++)
+            Assert.That(lab.Sample(i), Is.EqualTo(((CoopInput)0, (CoopInput)0)));
+    }
+
     [TestCase((int)MovementLab.Drill.Dash, 0, MovementAction.TapCancel)]
     [TestCase((int)MovementLab.Drill.Dash, 1, MovementAction.DashJump)]
     [TestCase((int)MovementLab.Drill.Slide, 0, MovementAction.SlideHop)]

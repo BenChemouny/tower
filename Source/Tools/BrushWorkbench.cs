@@ -136,6 +136,9 @@ internal sealed partial class BrushWorkbench : IDisposable
         (layers & (ArenaDefinition.IsTerrain(p.Kind) ? Layers.Terrain : Layers.Entities)) != 0 &&
         (!waveSolo || model.IsVisible(p));
 
+    public int PearlFrame { get; set; }
+    public bool HasAnimatedPreview { get; private set; }
+
     public void DrawScene(ArenaView view)
     {
         var pieces = model.Pieces.Where(Visible).ToList();
@@ -151,7 +154,8 @@ internal sealed partial class BrushWorkbench : IDisposable
         var lighting = lit ? model.Lighting : null;
         if (waveSolo && lighting?.Lights is { } lights && lights.Any(l => l.OwnerPiece is int i && !model.IsVisible(model.Pieces[i])))
             lighting = lighting with { Lights = lights.Where(l => l.OwnerPiece is not int i || model.IsVisible(model.Pieces[i])).ToArray() };
-        view.DrawLevelPreview(pieces.ToArray(), model.Background, !focus && grid, selected, lighting, lightView);
+        HasAnimatedPreview = pieces.Exists(p => p.Kind == ArenaPieceKind.Barrier);
+        view.DrawLevelPreview(pieces.ToArray(), model.Background, !focus && grid, selected, lighting, lightView, PearlFrame);
     }
 
     private void Changed()

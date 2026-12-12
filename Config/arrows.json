@@ -17,7 +17,7 @@
   "ArrowLethalSpeed": 45,
   "ArrowLaunchSpeed": 180,
   "ArrowLengthPixels": 14,
-  "ArrowThicknessPixels": 6,
+  "ArrowThicknessPixels": 5,
   "ArrowBurstTicks": 25,
   "ArrowGravity": 285,
   "ArrowTerminalSpeed": 240,

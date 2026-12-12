@@ -13,7 +13,7 @@ internal sealed partial class BrushWorkbench
     [
         ("Terrain", [ArenaPieceKind.SolidBlock, ArenaPieceKind.OneWayPlatform, ArenaPieceKind.Glass, ArenaPieceKind.BreakableBlock,
             ArenaPieceKind.FallingPlatform, ArenaPieceKind.HorizontalPlatform, ArenaPieceKind.VerticalPlatform, ArenaPieceKind.Crusher]),
-        ("Interactives", [ArenaPieceKind.JumpPad, ArenaPieceKind.Feather]),
+        ("Interactives", [ArenaPieceKind.JumpPad, ArenaPieceKind.Feather, ArenaPieceKind.Barrier]),
         ("Player starts", [ArenaPieceKind.Player1Spawn, ArenaPieceKind.Player2Spawn, ArenaPieceKind.Player3Spawn, ArenaPieceKind.Player4Spawn]),
         ("Enemies", [ArenaPieceKind.Archer, ArenaPieceKind.ArmorArcher, ArenaPieceKind.FlyingEye, ArenaPieceKind.BellEye]),
         ("Props", [ArenaPieceKind.GateLantern])
@@ -119,12 +119,13 @@ internal sealed partial class BrushWorkbench
             Center("P" + (slot + 1), bounds, 15, Text, true);
             return;
         }
-        var frame = ArenaView.BrushFrame(kind);
+        bool pearl = kind == ArenaPieceKind.Barrier;
+        var frame = pearl ? ArenaView.PearlSource(PearlFrame) : ArenaView.BrushFrame(kind);
         float fit = Math.Min((bounds.Width - 6) / (float)frame.Width, (bounds.Height - 8) / (float)frame.Height);
         float scale = Math.Max(1, MathF.Floor(fit * ui.Scale)) / ui.Scale;
         scale = Math.Min(scale, fit);
         int w = Math.Max(1, (int)MathF.Round(frame.Width * scale)), h = Math.Max(1, (int)MathF.Round(frame.Height * scale));
-        ui.Art(thumbnails, new Rectangle(bounds.Center.X - w / 2, bounds.Center.Y - h / 2, w, h), frame);
+        ui.Art(pearl ? art.Pearl : thumbnails, new Rectangle(bounds.Center.X - w / 2, bounds.Center.Y - h / 2, w, h), frame);
     }
 
     private void DrawMapTools()

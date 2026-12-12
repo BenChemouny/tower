@@ -17,6 +17,18 @@ public sealed class ConfigurationTests
             Is.EqualTo("99AFABB0E028F4C8AF1E83278377F52718AFC1B73085BFBE75186291D434409B"));
     }
 
+    [TestCase("B66B697AF4300BC715827AAEC5E36ED69D690B90BBEF5A2B4CB8801FA2512241", 13, 4)]
+    [TestCase("AA38D8AC9247E1D7DAC09D931F1FD4A07EF3FB05AE4533894C4E31AACF8E7BD2", 14, 6)]
+    public void ArrowResizeRetainsThePreviousReplayTuning(string previousFingerprint, int length, int thickness)
+    {
+        var replay = GameplayConfiguration.ReplayTuning(previousFingerprint);
+        var current = GameplayConfiguration.Current;
+
+        Assert.That((current.Arrows.ArrowLengthPixels, current.Arrows.ArrowThicknessPixels), Is.EqualTo((14, 5)));
+        Assert.That((replay.Arrows.ArrowLengthPixels, replay.Arrows.ArrowThicknessPixels), Is.EqualTo((length, thickness)));
+        Assert.That(GameplayConfiguration.Fingerprint, Is.Not.EqualTo(previousFingerprint));
+    }
+
     [Test]
     public void TuningLoaderPreservesDefaultsAndRejectsUnknownFields()
     {

@@ -9,10 +9,10 @@ internal static class GekkoReplay
 {
     private static ReadOnlySpan<byte> RecordingMagic => "TOWERCOOP2"u8;
 
-    public static (ArenaDefinition Arena, int PlayerCount, byte[] Data, GameplayTuning Tuning) Decode(byte[] recording)
+    public static (ArenaDefinition Arena, int PlayerCount, byte[] Data, GameplayTuning Tuning, int WeaponMask) Decode(byte[] recording)
     {
         ArenaDefinition arena = null;
-        int playerCount = 2;
+        int playerCount = 2, weaponMask = 0;
         var tuning = GameplayConfiguration.LegacyReplayTuning;
         if (recording.AsSpan().StartsWith("TOWERCOOP1"u8))
             throw new InvalidDataException("This replay requires the previous build.");
@@ -21,22 +21,35 @@ internal static class GekkoReplay
             using var reader = new BinaryReader(new MemoryStream(recording));
             reader.BaseStream.Position = RecordingMagic.Length;
             tuning = GameplayConfiguration.ReplayTuning(reader.ReadString());
-            playerCount = reader.ReadByte();
+            int roster = reader.ReadByte();
+            playerCount = roster & 7;
+            weaponMask = roster >> 4;
+            // Bit 3 extends the old count + spear-mask byte only for parties carrying rings.
+            if ((roster & 8) != 0)
+            {
+                int chakrams = reader.ReadByte();
+                if ((chakrams >> playerCount) != 0 || (chakrams & weaponMask) != 0)
+                    throw new InvalidDataException("Invalid replay weapon slots.");
+                weaponMask |= chakrams << 4;
+            }
             if (playerCount is < 2 or > CoopWorld.PlayerCapacity)
                 throw new InvalidDataException("Invalid replay roster size.");
             arena = LevelFiles.Decode(reader.ReadString());
             recording = reader.ReadBytes(checked((int)(reader.BaseStream.Length - reader.BaseStream.Position)));
         }
-        return (arena, playerCount, recording, tuning);
+        return (arena, playerCount, recording, tuning, weaponMask);
     }
 
-    public static byte[] Encode(ArenaDefinition arena, int playerCount, byte[] recording)
+    public static byte[] Encode(ArenaDefinition arena, int playerCount, byte[] recording, int weaponMask = 0)
     {
         using var result = new MemoryStream();
         using var writer = new BinaryWriter(result);
         writer.Write(RecordingMagic);
         writer.Write(GameplayConfiguration.Fingerprint);
-        writer.Write((byte)playerCount);
+        int chakrams = weaponMask >> 4;
+        int spears = weaponMask & 15;
+        writer.Write((byte)(playerCount | (chakrams != 0 ? 8 : 0) | (spears << 4)));
+        if (chakrams != 0) writer.Write((byte)chakrams);
         writer.Write(LevelFiles.Encode(arena));
         writer.Write(recording);
         return result.ToArray();

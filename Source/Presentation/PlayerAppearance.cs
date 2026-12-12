@@ -14,7 +14,7 @@ internal readonly record struct PlayerAppearance(int Character, int Weapon)
         ("Smith", 8), ("Diver", 6),
         ("Herder", 8), ("Claw", 6)
     ];
-    internal static readonly string[] Weapons = ["Bow"];
+    internal static readonly string[] Weapons = ["Bow", "Peltast", "Chakram"];
 }
 
 internal sealed partial class ArenaView
@@ -171,20 +171,25 @@ internal sealed partial class ArenaView
         }
 
         var body = Load(stem);
-        var weapon = Load(stem + PlayerAppearance.Weapons[appearance.Weapon]);
+        var weapon = appearance.Weapon == 2 ? null : Load(stem + PlayerAppearance.Weapons[appearance.Weapon]);
+        return playerAtlases[appearance] = (body, weapon, WhiteSilhouette(body, weapon));
+    }
+
+    private static Texture2D WhiteSilhouette(Texture2D body, Texture2D weapon = null)
+    {
         var mask = new Color[body.Width * body.Height];
         var overlay = new Color[mask.Length];
         body.GetData(mask);
-        weapon.GetData(overlay);
+        weapon?.GetData(overlay);
         for (int i = 0; i < mask.Length; i++)
             mask[i] = mask[i].A != 0 || overlay[i].A != 0 ? Color.White : Color.Transparent;
-        var flash = new Texture2D(pixel.GraphicsDevice, body.Width, body.Height);
+        var flash = new Texture2D(body.GraphicsDevice, body.Width, body.Height);
         flash.SetData(mask);
-        return playerAtlases[appearance] = (body, weapon, flash);
+        return flash;
     }
 
     private void DrawPlayer(int id, PlayerAppearance appearance, CoopWorld world, CoopWorld.Actor actor,
-        int x, int y, Vector2 scale, bool flash, float alpha)
+        int x, int y, Vector2 scale, bool flash, float alpha, Color tint, bool shieldFlash)
     {
         var (row, frame, flip) = playerMotion[id].Pose(appearance, world, actor);
         if (row is 15 or 17)
@@ -196,22 +201,39 @@ internal sealed partial class ArenaView
             scale = Vector2.One;
         }
 
-        DrawPlayerFrame(appearance, row, frame, flip, new Vector2(x, y), scale, flash, alpha);
+        if (world.UsesChakram(id))
+        {
+            if (DrawChakramPose(id, appearance.Character, world, actor, new Vector2(x, y), tint, alpha)) return;
+            if (world.Chakrams[id].Mode == CoopWorld.ChakramMode.Held && actor.Dash == 0)
+            {
+                int hip = x - actor.Facing * 5;
+                int belt = y - (actor.Duck != 0 ? 5 : 9);
+                batch.Draw(ChakramTexture("Chakram"), new Vector2(hip - 8, belt - 8),
+                    new Rectangle(0, 0, 16, 16), ActorColor(id) * alpha);
+            }
+        }
+        if (world.UsesPeltast(id))
+        {
+            DrawPeltast(id, appearance.Character, actor, new Vector2(x, y), row, frame, flip, scale,
+                (flash ? Color.White : tint) * alpha, flash, shieldFlash, world.PerfectBlockActive(id));
+            return;
+        }
+        DrawPlayerFrame(appearance with { Weapon = world.ChakramOnly(id) ? 2 : 0 }, row, frame, flip, new Vector2(x, y), scale, flash, (flash ? Color.White : tint) * alpha);
     }
 
     private void DrawPlayerFrame(PlayerAppearance appearance, int row, int frame, bool flip, Vector2 feet,
-        Vector2 scale, bool flash, float alpha)
+        Vector2 scale, bool flash, Color color)
     {
         var atlas = PlayerAtlas(appearance);
         var source = new Rectangle(frame * 32, row * 26, 32, 26);
-        void Draw(Texture2D texture) => batch.Draw(texture, feet, source, Color.White * alpha,
+        void Draw(Texture2D texture) => batch.Draw(texture, feet, source, color,
             0, new Vector2(16, 23), scale, flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
         if (flash)
             Draw(atlas.Flash);
         else
         {
             Draw(atlas.Body);
-            Draw(atlas.Weapon);
+            if (atlas.Weapon != null) Draw(atlas.Weapon);
         }
     }
 }

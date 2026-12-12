@@ -361,6 +361,7 @@
           "width": 1,
           "height": 1,
           "castsShadows": true,
+          "platformSlot": null,
           "intensity": 60
         }
       ]
@@ -381,6 +382,49 @@
           "width": 1,
           "height": 1,
           "castsShadows": true,
+          "platformSlot": null,
+          "intensity": 60
+        }
+      ]
+    },
+    {
+      "kind": "Feather",
+      "x": 290,
+      "y": 70,
+      "width": 15,
+      "height": 14,
+      "travel": 0,
+      "lights": [
+        {
+          "color": "#FFD39A",
+          "x": 0,
+          "y": 0,
+          "radius": 43,
+          "width": 1,
+          "height": 1,
+          "castsShadows": true,
+          "platformSlot": null,
+          "intensity": 100
+        }
+      ]
+    },
+    {
+      "kind": "GateLantern",
+      "x": 275,
+      "y": 120,
+      "width": 1,
+      "height": 1,
+      "travel": 0,
+      "lights": [
+        {
+          "color": "#FFD39A",
+          "x": 0,
+          "y": 0,
+          "radius": 64,
+          "width": 1,
+          "height": 1,
+          "castsShadows": true,
+          "platformSlot": null,
           "intensity": 60
         }
       ]

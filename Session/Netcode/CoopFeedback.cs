@@ -28,6 +28,7 @@ internal sealed class CoopFeedback
     {
         public WorldSound Singles;
         public int BowReleases;
+        public int PerfectBlockActors;
     }
     private readonly PlayedActions[] localActionsPlayed = new PlayedActions[Capacity];
     private int playedThrough;
@@ -38,7 +39,7 @@ internal sealed class CoopFeedback
             pending[frame.Tick % pending.Length] = frame;
     }
 
-    public void Present(int visibleTick, int confirmedTick, int localSlot, Action<FeedbackFrame> play)
+    public void Present(int visibleTick, int confirmedTick, int localSlot, Action<FeedbackFrame> play, int localActorMask = 0)
     {
         // Only inspect the final timeline after all loads and advances in the update.
         for (int tick = playedThrough + 1; tick <= visibleTick; tick++)
@@ -47,7 +48,7 @@ internal sealed class CoopFeedback
             var frame = pending[index];
             bool confirmed = tick <= confirmedTick;
             if (frame.Tick == tick)
-                PresentFrame(frame, confirmed, localSlot, ref localActionsPlayed[index], play);
+                PresentFrame(frame, confirmed, localSlot, localActorMask | (1 << localSlot), ref localActionsPlayed[index], play);
             if (confirmed)
             {
                 playedThrough = tick;
@@ -57,7 +58,7 @@ internal sealed class CoopFeedback
         }
     }
 
-    private static void PresentFrame(FeedbackFrame frame, bool confirmed, int localSlot,
+    private static void PresentFrame(FeedbackFrame frame, bool confirmed, int localSlot, int localActorMask,
         ref PlayedActions played, Action<FeedbackFrame> play)
     {
         int localReleases = 0;
@@ -68,7 +69,16 @@ internal sealed class CoopFeedback
             if (sound == WorldSound.None)
                 continue;
             actionSounds |= sound;
-            if (impact.Target == localSlot)
+            // A volley produces one cue per defender. Remember predicted cues across
+            // rewrites at this tick, including a second controller on the same peer.
+            if (sound == WorldSound.PerfectBlock)
+            {
+                int defender = 1 << impact.Target;
+                if ((!confirmed && (localActorMask & defender) == 0) ||
+                    (played.PerfectBlockActors & defender) != 0) continue;
+                played.PerfectBlockActors |= defender;
+            }
+            else if (impact.Target == localSlot)
             {
                 if (sound == WorldSound.Bow)
                 {
@@ -104,6 +114,7 @@ internal sealed class CoopFeedback
     private static WorldSound LocalActionSound(WorldImpact impact) => impact.Kind switch
     {
         ImpactKind.Jump or ImpactKind.WallJump => WorldSound.Jump,
+        ImpactKind.PerfectBlock => WorldSound.PerfectBlock,
         ImpactKind.DodgeStart => WorldSound.Dash,
         ImpactKind.BowRelease or ImpactKind.ArcherRelease => WorldSound.Bow,
         _ => WorldSound.None

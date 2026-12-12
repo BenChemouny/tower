@@ -49,12 +49,12 @@ internal static class ArcherInput
         if (direction.X > 0) buttons |= Right;
         if (direction.Y < 0) buttons |= Up;
         if (direction.Y > 0) buttons |= Down;
-        return buttons;
+        return buttons | input.Touch;
     }
 
     private static int Axis(bool positive, bool negative) => (positive ? 1 : 0) - (negative ? 1 : 0);
 
-    private static Vector2 Stick(Vector2 stick)
+    internal static Vector2 Stick(Vector2 stick)
     {
         if (stick.LengthSquared() < .35f * .35f)
             return Vector2.Zero;

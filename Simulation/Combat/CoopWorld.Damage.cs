@@ -5,7 +5,7 @@ namespace Tower.Simulation;
 
 public sealed partial class CoopWorld
 {
-    private void Hurt(int target, int vx = 0, int vy = Scale, int source = -1, bool bellEyeWeakHit = false)
+    private void Hurt(int target, int vx = 0, int vy = Scale, int source = -1, bool bellEyeWeakHit = false, int arrowSlot = -1)
     {
         ref Actor a = ref actors[target];
         if (!IsTangible(target))
@@ -51,12 +51,13 @@ public sealed partial class CoopWorld
             Sounds |= WorldSound.Hit;
         }
         else
-            Kill(target, vx, vy, source);
+            Kill(target, vx, vy, source, arrowSlot);
     }
 
-    private void Kill(int target, int vx = 0, int vy = Scale, int source = -1)
+    private void Kill(int target, int vx = 0, int vy = Scale, int source = -1, int arrowSlot = -1)
     {
         ref Actor actor = ref actors[target];
+        if (UsesCorpse(target)) CreateCorpse(target, vx, vy, arrowSlot, source);
         ReportImpact(ImpactKind.Defeat, target, actor.X, actor.Y - BodyHeight(target, actor) * Scale / 2,
             vx, vy, source);
         Sounds |= WorldSound.Hit;

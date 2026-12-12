@@ -21,29 +21,36 @@ internal sealed partial class TowerUi
     private sealed class LoadoutSlot
     {
         public SpriteRuntime Portrait, Weapon;
-        public ContainerRuntime WeaponTile;
+        public ContainerRuntime WeaponTile, WeaponContent;
         public TextRuntime Name, WeaponName, Number;
         public Button Left, Right;
         public ArcherLoadout Choice;
-        public bool Local;
+        public bool Local, Host;
         public int Frame;
         public TimeSpan Elapsed;
+        public double BowTime;
     }
     private readonly LoadoutSlot[] loadoutSlots = new LoadoutSlot[Tower.Simulation.CoopWorld.PlayerCapacity];
-    private MatchLoadout onlineLoadout;
-    private int LocalLoadoutSlot => onlineLoadout?.Slot ?? 0;
+    private MatchLoadout party;
+    private readonly bool[] connectedPads = new bool[4];
+    private readonly GamePadState[] previousPads = new GamePadState[4];
+    private int LocalPad(int slot)
+    {
+        for (int pad = 0; party != null && pad < 4; pad++)
+            if (party.Actor(party.Peer, pad) == slot) return pad;
+        return -1;
+    }
     private readonly record struct PortraitFrame(Rectangle Source, TimeSpan Duration);
     private readonly PortraitFrame[][] portraitFrames = new PortraitFrame[PlayerAppearance.Characters.Length][];
     private readonly List<Texture2D> loadoutTextures = new();
     private readonly Texture2D[] archerPortraits = new Texture2D[PlayerAppearance.Characters.Length];
     private readonly Texture2D[] selectionWeapons = new Texture2D[PlayerAppearance.Weapons.Length];
+    private readonly Texture2D[] peltastIcons = new Texture2D[Tower.Simulation.CoopWorld.PlayerCapacity];
     private ContainerRuntime loadoutPage;
     private TextRuntime loadoutTitle, loadoutHint;
     private Button loadoutNext, loadoutBack;
     private CoopLobby loadoutFlow;
-    private PlayerAppearance draftAppearance;
     private LoadoutStage loadoutStep;
-    private bool soloPicker;
     private GamePadState lastLoadoutPad;
     private bool ShowingLoadout => loadoutStep != LoadoutStage.Empty;
     private static readonly Color stageGold = new(255, 208, 129), stageCream = new(245, 221, 191);
@@ -92,6 +99,11 @@ internal sealed partial class TowerUi
         }
         for (int i = 0; i < selectionWeapons.Length; i++)
             selectionWeapons[i] = Load(PlayerAppearance.Weapons[i]);
+        for (int slot = 0; slot < peltastIcons.Length; slot++)
+        {
+            peltastIcons[slot] = ArenaView.ColorSunwheel(selectionWeapons[1], ArenaView.ActorColor(slot));
+            loadoutTextures.Add(peltastIcons[slot]);
+        }
 
         loadoutTitle = Center(loadoutPage, "", 0, 8, CanvasWidth, 2.2f);
         const int slotWidth = 120, arrowWidth = 24;
@@ -110,12 +122,15 @@ internal sealed partial class TowerUi
             view.Portrait.Y = 226;
             view.Name = Center(slot, "", 0, 328, slotWidth, 1.15f, name: true);
             view.Name.Color = stageGold;
+            view.Name.Text = "Join";
             const int weaponWidth = 92, weaponHeight = 40;
-            var tile = view.WeaponTile = new ContainerRuntime
+            var clip = view.WeaponTile = new ContainerRuntime
             {
-                X = (slotWidth - weaponWidth) / 2, Y = 180, Width = weaponWidth, Height = weaponHeight, HasEvents = true
+                X = (slotWidth - weaponWidth) / 2, Y = 180, Width = weaponWidth, Height = weaponHeight, ClipsChildren = true
             };
-            slot.Children.Add(tile);
+            slot.Children.Add(clip);
+            var tile = view.WeaponContent = new ContainerRuntime { Width = weaponWidth, Height = weaponHeight, HasEvents = true };
+            clip.Children.Add(tile);
             Rect(tile, 0, 0, weaponWidth, weaponHeight, new Color(169, 145, 107));
             Rect(tile, 2, 2, weaponWidth - 4, weaponHeight - 4, new Color(34, 42, 55));
             view.Weapon = Art(tile, selectionWeapons[0], 42, 34);
@@ -123,12 +138,12 @@ internal sealed partial class TowerUi
             view.Weapon.Y = 3;
             view.WeaponName = Center(tile, "", 40, 8, 51, .70f, name: true);
             view.WeaponName.Color = stageGold;
-            tile.Click += (_, _) => { if (owner == LocalLoadoutSlot) ConfirmLoadout(); };
-            view.Left = Action(slot, "<", 0, 247, arrowWidth, () => { if (owner == LocalLoadoutSlot) CycleLoadout(-1); }, height: 30);
-            view.Right = Action(slot, ">", slotWidth - arrowWidth, 247, arrowWidth, () => { if (owner == LocalLoadoutSlot) CycleLoadout(1); }, height: 30);
+            tile.Click += (_, _) => { if (LocalPad(owner) is >= 0 and var pad) ConfirmLoadout(pad); };
+            view.Left = Action(slot, "<", 0, 247, arrowWidth, () => { if (LocalPad(owner) is >= 0 and var pad) CycleLoadout(pad, -1); }, height: 30);
+            view.Right = Action(slot, ">", slotWidth - arrowWidth, 247, arrowWidth, () => { if (LocalPad(owner) is >= 0 and var pad) CycleLoadout(pad, 1); }, height: 30);
             ButtonTint(view.Left, new Color(69, 76, 91));
             ButtonTint(view.Right, new Color(69, 76, 91));
-            view.Portrait.Visible = tile.Visible = view.Left.IsVisible = view.Right.IsVisible = false;
+            view.Portrait.Visible = clip.Visible = view.Left.IsVisible = view.Right.IsVisible = false;
         }
         loadoutHint = Center(loadoutPage, "", 148, 431, 440, .85f);
         loadoutBack = Action(loadoutPage, "Back", 26, 420, 106, BackLoadout, height: 40);
@@ -181,6 +196,14 @@ internal sealed partial class TowerUi
             if (view.Choice.Stage == LoadoutStage.Empty)
                 continue;
             var frames = portraitFrames[view.Choice.Character];
+            if (view.WeaponTile.Visible && view.BowTime < .14)
+            {
+                view.BowTime = Math.Min(.14, view.BowTime + elapsed.TotalSeconds);
+                int inset = 2 * (int)Math.Round(23 * Math.Pow(1 - view.BowTime / .14, 3));
+                view.WeaponTile.X = 14 + inset;
+                view.WeaponTile.Width = 92 - inset * 2;
+                view.WeaponContent.X = -inset;
+            }
             view.Elapsed += elapsed;
             if (view.Elapsed < frames[view.Frame].Duration)
                 continue;
@@ -193,19 +216,20 @@ internal sealed partial class TowerUi
         }
     }
 
-    private void ShowSlot(int index, ArcherLoadout choice, bool local)
+    private void ShowSlot(int index, ArcherLoadout choice, bool local, bool host = false)
     {
         var view = loadoutSlots[index];
         var previous = view.Choice;
-        if (previous == choice && view.Local == local)
+        if (previous == choice && view.Local == local && view.Host == host)
             return;
         view.Choice = choice;
         view.Local = local;
+        view.Host = host;
         bool present = choice.Stage != LoadoutStage.Empty;
         view.Portrait.Visible = present;
         view.Number.Color = local ? stageGold : new Color(154, 149, 153);
-        view.Number.Text = choice.Stage == LoadoutStage.Ready ? $"P{index + 1} READY" : $"P{index + 1}";
-        view.Name.Text = present ? PlayerAppearance.Characters[choice.Character].Name : "";
+        view.Number.Text = $"P{index + 1}" + (choice.Stage == LoadoutStage.Ready ? " READY" : host ? " HOST" : "");
+        view.Name.Text = present ? PlayerAppearance.Characters[choice.Character].Name : "Join";
         if (present && (previous.Stage == LoadoutStage.Empty || previous.Character != choice.Character))
         {
             view.Elapsed = TimeSpan.Zero;
@@ -215,162 +239,162 @@ internal sealed partial class TowerUi
         }
         view.Left.IsVisible = view.Right.IsVisible = local && (choice.Stage == LoadoutStage.Character ||
             choice.Stage == LoadoutStage.Weapon && selectionWeapons.Length > 1);
-        view.Left.Y = view.Right.Y = choice.Stage == LoadoutStage.Character ? 247 : 185;
+        view.Left.Y = view.Right.Y = choice.Stage == LoadoutStage.Character ? 247 : 222;
+        if (previous.Stage < LoadoutStage.Weapon) view.BowTime = 0;
         view.WeaponTile.Visible = choice.Stage is LoadoutStage.Weapon or LoadoutStage.Ready;
-        view.Weapon.Texture = selectionWeapons[choice.Weapon];
+        view.Weapon.Texture = choice.Weapon == 1 ? peltastIcons[index] : selectionWeapons[choice.Weapon];
+        view.Weapon.Color = choice.Weapon == 2 ? ArenaView.ActorColor(index) : Color.White;
         view.WeaponName.Text = PlayerAppearance.Weapons[choice.Weapon];
+        view.WeaponName.FontScale = choice.Weapon == 2 ? .40f : choice.Weapon == 1 ? .47f : .70f;
+    }
+
+    internal bool PartyPickerVisible => party != null && levelPicker.Visible;
+    internal bool PartyHallVisible => party != null && loadoutPage.Visible;
+    private MatchLoadout.Cursor? displayedFocus;
+
+    internal void OpenLocalParty()
+    {
+        loadoutFlow.ReturnToMenu();
+        loadoutFlow.LocalParty = new MatchLoadout(0, 1);
+        loadoutFlow.LocalParty.Choose(0, new((byte)loadoutFlow.SelectedAppearance.Character, (byte)loadoutFlow.SelectedAppearance.Weapon, LoadoutStage.Character));
+        BindParty(loadoutFlow.LocalParty);
+    }
+
+    private void BindParty(MatchLoadout roster)
+    {
+        CancelLevelPicker();
+        party = roster;
+        displayedFocus = null;
+        for (int i = 0; i < previousPads.Length; i++)
+            previousPads[i] = GamePad.GetState((PlayerIndex)i);
+        RefreshParty();
     }
 
     private void RefreshOnlineLoadout(CoopLobby flow)
     {
-        var match = flow.Session.Match;
-        var roster = match.SelectingLoadout ? match.Loadout : null;
-        if (onlineLoadout != roster)
+        var roster = flow.Session.Match.SelectingLoadout ? flow.Session.Match.Loadout :
+            flow.LocalParty is { IntroFinished: false } local ? local : null;
+        if (party != roster) BindParty(roster);
+        else RefreshParty();
+    }
+
+    private void RefreshParty()
+    {
+        if (party == null) return;
+        for (int i = 1; i < connectedPads.Length; i++)
         {
-            onlineLoadout = roster;
-            loadoutStep = LoadoutStage.Empty;
-            for (int i = 0; i < loadoutSlots.Length; i++)
-                ShowSlot(i, default, false);
-            if (roster != null)
+            bool connected = GamePad.GetState((PlayerIndex)i).IsConnected;
+            if (!connected && connectedPads[i]) party.DisconnectPad(i);
+            connectedPads[i] = connected;
+        }
+        if (party.Picking)
+        {
+            if (levelChosen == null) OpenLevelPicker(level => party.Select(level));
+            if (!party.Host && displayedFocus != party.Focus)
             {
-                soloPicker = false;
-                draftAppearance = flow.SelectedAppearance;
-                lastLoadoutPad = GamePad.GetState(PlayerIndex.One);
-                ShowLoadoutStage(LoadoutStage.Character);
+                var focus = party.Focus;
+                SetPickerGroup(focus.PvP ? PickerGroup.PvP : PickerGroup.PvE);
+                int world = Array.IndexOf(levelWorlds, focus.World);
+                if (focus.InWorld) OpenWorld(world);
+                else ChooseWorld(world);
+                ChooseLevel(Array.FindIndex(worldLevels, l => l.Name == focus.Level));
+                displayedFocus = focus;
+            }
+            return;
+        }
+        displayedFocus = null;
+        if (levelChosen != null)
+        {
+            CancelLevelPicker();
+            for (int i = 0; i < previousPads.Length; i++) previousPads[i] = GamePad.GetState((PlayerIndex)i);
+        }
+        int count = 0;
+        for (int peer = 0; peer < party.Peers; peer++)
+        {
+            for (int pad = 0; pad < 4; pad++)
+            {
+                var choice = party.Choice(peer, pad);
+                if (choice.Stage == LoadoutStage.Empty || count == 4) continue;
+                ShowSlot(count++, choice, peer == party.Peer, peer == 0 && pad == 0);
             }
         }
-        if (roster != null)
-            for (int i = 0; i < loadoutSlots.Length; i++)
-                ShowSlot(i, roster[i], i == roster.Slot);
-    }
-
-    private void BeginLoadout(bool solo)
-    {
-        soloPicker = solo;
-        if (!solo)
+        while (count < 4) ShowSlot(count++, default, false);
+        loadoutStep = party.Local(0).Stage;
+        loadoutTitle.Text = "Character Selection";
+        loadoutNext.IsVisible = !party.Picking && (loadoutStep != LoadoutStage.Ready || party.Host);
+        loadoutNext.IsEnabled = loadoutStep != LoadoutStage.Ready || party.AllReady;
+        loadoutNext.Text = loadoutStep switch
         {
-            loadoutStep = LoadoutStage.Empty;
-            return;
-        }
-        draftAppearance = loadoutFlow.SelectedAppearance;
-        for (int i = 0; i < loadoutSlots.Length; i++)
-            ShowSlot(i, default, false);
-        lastLoadoutPad = GamePad.GetState(PlayerIndex.One);
-        ShowLoadoutStage(LoadoutStage.Character);
+            LoadoutStage.Character => "Choose archer",
+            LoadoutStage.Weapon => "Equip " + PlayerAppearance.Weapons[party.Local(0).Weapon],
+            _ => "Choose level  >"
+        };
+        loadoutBack.Text = loadoutStep == LoadoutStage.Character ? "Leave" : "Back";
+        loadoutBack.IsEnabled = !party.Picking;
+        loadoutHint.Text = party.Picking ? "Host is choosing the level" : party.Count > 4 ? "Four slots available. One controller must leave." :
+            loadoutStep == LoadoutStage.Ready ? party.AllReady ? party.Host ? "Party ready" : "Waiting for host" :
+            "Waiting for all archers" : loadoutStep == LoadoutStage.Weapon && party.Local(0).Weapon == 2 ?
+            "Hold X / Z or pad X / Y to aim   Release to throw" : "Left / Right to browse   A to choose or join";
     }
 
-    private void ShowLoadoutStage(LoadoutStage step)
+    private void CycleLoadout(int pad, int direction)
     {
-        loadoutStep = step;
-        bool characters = step == LoadoutStage.Character;
-        var choice = new ArcherLoadout((byte)draftAppearance.Character, (byte)draftAppearance.Weapon, step);
-        onlineLoadout?.Choose(choice);
-        ShowSlot(LocalLoadoutSlot, choice, true);
-        bool ready = step == LoadoutStage.Ready;
-        loadoutHint.Text = ready ? "Waiting for the other archers" : lastLoadoutPad.IsConnected
-            ? characters ? "D-pad to browse   A to choose" : "A to equip   B to go back"
-            : characters ? "Left / Right to browse   Enter to choose" : "Enter to equip   Backspace to go back";
-        loadoutTitle.Text = ready ? "Ready for the arena" : characters ? "Choose an archer" : "Choose a weapon";
-        loadoutBack.Text = onlineLoadout != null && step != LoadoutStage.Weapon ? "Leave" : "Back";
-        loadoutNext.IsVisible = !ready;
-        loadoutNext.Text = characters ? "Choose weapon  >" : $"Equip {PlayerAppearance.Weapons[choice.Weapon]}  >";
-    }
-
-    private void CycleLoadout(int direction)
-    {
-        if (loadoutStep == LoadoutStage.Character)
-            draftAppearance = draftAppearance with
-            {
-                Character = (draftAppearance.Character + direction + archerPortraits.Length) % archerPortraits.Length
-            };
-        else if (loadoutStep == LoadoutStage.Weapon && selectionWeapons.Length > 1)
-            draftAppearance = draftAppearance with
-            {
-                Weapon = (draftAppearance.Weapon + direction + selectionWeapons.Length) % selectionWeapons.Length
-            };
-        else
-            return;
+        if (party == null || party.Picking) return;
+        var choice = party.Local(pad);
+        if (choice.Stage == LoadoutStage.Character)
+            party.Choose(pad, choice with { Character = (byte)((choice.Character + archerPortraits.Length + direction) % archerPortraits.Length) });
+        else if (choice.Stage == LoadoutStage.Weapon)
+            party.Choose(pad, choice with { Weapon = (byte)((choice.Weapon + selectionWeapons.Length + direction) % selectionWeapons.Length) });
+        else return;
         audio.Play("ui-focus", .16f);
-        ShowLoadoutStage(loadoutStep);
+        RefreshParty();
     }
 
-    private void ConfirmLoadout()
+    private void ConfirmLoadout() => ConfirmLoadout(0);
+    private void ConfirmLoadout(int pad)
     {
-        if (loadoutStep == LoadoutStage.Character)
-            ShowLoadoutStage(LoadoutStage.Weapon);
-        else if (loadoutStep == LoadoutStage.Weapon)
+        if (party == null || party.Picking) return;
+        var choice = party.Local(pad);
+        if (choice.Stage == LoadoutStage.Ready)
         {
-            loadoutFlow.SelectedAppearance = draftAppearance;
-            if (onlineLoadout != null)
-                ShowLoadoutStage(LoadoutStage.Ready);
-            else
-                loadoutStep = LoadoutStage.Empty;
+            if (pad == 0) party.OpenPicker();
         }
+        else
+            party.Choose(pad, choice with { Stage = choice.Stage + 1 });
+        audio.Play("ui-confirm", .24f);
+        RefreshParty();
     }
 
-    private void BackLoadout()
+    private void BackLoadout() => BackLoadout(0);
+    private void BackLoadout(int pad)
     {
-        if (loadoutStep == LoadoutStage.Weapon)
-            ShowLoadoutStage(LoadoutStage.Character);
-        else if (onlineLoadout != null)
+        if (party == null || party.Picking) return;
+        var choice = party.Local(pad);
+        if (pad == 0 && choice.Stage == LoadoutStage.Character)
+        {
             loadoutFlow.ReturnToMenu();
-        else
-            CancelLevelPicker();
-    }
-
-    public bool HandleLoadoutEscape()
-    {
-        if (!soloPicker && onlineLoadout == null)
-            return false;
-        if (ShowingLoadout)
-            BackLoadout();
-        else
-            BackFromLevelPicker();
-        return true;
-    }
-
-    private bool HandleSoloArenaPad(HostInput input)
-    {
-        var pad = input.GamePad;
-        var previous = lastLoadoutPad;
-        lastLoadoutPad = pad;
-        if (!input.IsActive)
-            return false;
-        bool Press(Buttons button) => pad.IsButtonDown(button) && previous.IsButtonUp(button);
-        if (Press(Buttons.B))
-            BackFromLevelPicker();
-        else if (Press(Buttons.A))
-            ConfirmLevel();
-        else if (Press(Buttons.DPadLeft))
-            MoveLevel(-1);
-        else if (Press(Buttons.DPadRight))
-            MoveLevel(1);
-        else if (Press(Buttons.LeftShoulder))
-            MoveWorld(-1);
-        else if (Press(Buttons.RightShoulder))
-            MoveWorld(1);
-        else
-            return false;
-        return true;
+            BindParty(null);
+        }
+        else if (choice.Stage != LoadoutStage.Empty)
+            party.Choose(pad, choice with { Stage = choice.Stage - 1 });
+        RefreshParty();
     }
 
     private bool HandleLoadoutInput(HostInput input)
     {
-        var pad = input.GamePad;
-        bool Press(Buttons button) => pad.IsButtonDown(button) && lastLoadoutPad.IsButtonUp(button);
-        bool left = input.Pressed(Keys.Left) || Press(Buttons.DPadLeft) || Press(Buttons.LeftThumbstickLeft);
-        bool right = input.Pressed(Keys.Right) || input.Pressed(Keys.Tab) || Press(Buttons.DPadRight) || Press(Buttons.LeftThumbstickRight);
-        bool back = input.Pressed(Keys.Back) || Press(Buttons.B);
-        bool confirm = input.Pressed(Keys.Enter) || input.Pressed(Keys.Space) || Press(Buttons.A);
-        lastLoadoutPad = pad;
-        if (!input.IsActive)
-            return true;
-        if (back)
-            BackLoadout();
-        else if (confirm)
-            ConfirmLoadout();
-        else if (left != right)
-            CycleLoadout(left ? -1 : 1);
+        for (int i = 0; party != null && i < previousPads.Length; i++)
+        {
+            var pad = i == 0 ? input.GamePad : GamePad.GetState((PlayerIndex)i);
+            var old = previousPads[i];
+            previousPads[i] = pad;
+            if (!input.IsActive) continue;
+            bool Press(Buttons b) => pad.IsButtonDown(b) && old.IsButtonUp(b);
+            bool Key(Keys k) => i == 0 && input.Pressed(k);
+            if (Press(Buttons.B) || Key(Keys.Back)) BackLoadout(i);
+            else if (Press(Buttons.A) || Press(Buttons.Start) || Key(Keys.Enter) || Key(Keys.Space)) ConfirmLoadout(i);
+            else if (Press(Buttons.DPadLeft) || Press(Buttons.LeftThumbstickLeft) || Key(Keys.Left)) CycleLoadout(i, -1);
+            else if (Press(Buttons.DPadRight) || Press(Buttons.LeftThumbstickRight) || Key(Keys.Right)) CycleLoadout(i, 1);
+        }
         return true;
     }
 }

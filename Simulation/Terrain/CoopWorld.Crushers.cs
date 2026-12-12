@@ -86,7 +86,7 @@ public sealed partial class CoopWorld
         return false;
     }
 
-    private void TriggerCrushersFromArrow(int x, int y)
+    private void TriggerCrushersFromProjectile(int x, int y)
     {
         foreach (int i in Arena.Crushers)
         {

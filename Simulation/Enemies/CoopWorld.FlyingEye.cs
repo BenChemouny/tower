@@ -55,7 +55,7 @@ public sealed partial class CoopWorld
             {
                 if (dx != 0)
                     actor.Facing = Math.Sign(dx);
-                FireBullet(actor.X, eyeY, dx, dy, distance, tuning.BulletSpeedPixelsPerSecond);
+                FireBullet(id, actor.X, eyeY, dx, dy, distance, tuning.BulletSpeedPixelsPerSecond);
             }
         }
         return true;

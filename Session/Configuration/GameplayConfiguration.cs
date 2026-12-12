@@ -14,10 +14,18 @@ internal static class GameplayConfiguration
 {
     public static GameplayTuning Current { get; } = Load();
     // Preserve the recorded trajectories from each previous movement tuning pass.
-    private static readonly GameplayTuning preArrowTuning = Current with
+    private static readonly GameplayTuning arrow13x4ReplayTuning = Current with
+    {
+        Arrows = Current.Arrows with { ArrowLengthPixels = 13, ArrowThicknessPixels = 4 }
+    };
+    private static readonly GameplayTuning arrow14x6ReplayTuning = Current with
+    {
+        Arrows = Current.Arrows with { ArrowLengthPixels = 14, ArrowThicknessPixels = 6 }
+    };
+    private static readonly GameplayTuning preArrowTuning = arrow14x6ReplayTuning with
     {
         ExpandedArrowContact = false,
-        Arrows = Current.Arrows with
+        Arrows = arrow14x6ReplayTuning.Arrows with
         {
             ArrowLaunchAssistRange = 28, ArrowLaunchAssistTurn = 128, ArrowSeekTurn = 32,
             ArrowSeekingRange = 72, ArrowBurstTicks = 15
@@ -50,7 +58,7 @@ internal static class GameplayConfiguration
     private static readonly GameplayTuning preBellEyeArmorTuning = preSlideJumpTuning with { BellEyeArmorCycle = false };
     private static readonly GameplayTuning preWallJumpFixTuning = preBellEyeArmorTuning with { WallJumpCancelsDash = false };
     private static readonly GameplayTuning preDashShotTuning = preWallJumpFixTuning with { DashCancelShots = false };
-    internal static GameplayTuning LegacyReplayTuning { get; } = preDashShotTuning with { BellEyeAim = BellEyeAimMode.LockOnAcquisition };
+    internal static GameplayTuning LegacyReplayTuning { get; } = preDashShotTuning with { LegacyCorpses = true, LegacyProjectileInteractions = true, BellEyeAim = BellEyeAimMode.LockOnAcquisition };
     private static readonly GameplayTuning pulseReplayTuning = preDashShotTuning with { BellEyeAim = BellEyeAimMode.TrackOnPulse };
     private static readonly GameplayTuning shortestRouteReplayTuning = preDashShotTuning with { BellEyeAim = BellEyeAimMode.ShortestRoute };
     internal sealed record GameplayFingerprint(int StateVersion, int Width, int Height,
@@ -76,12 +84,30 @@ internal static class GameplayConfiguration
         public bool? UnshieldedPlayerSpawns { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? ExpandedArrowContact { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public PeltastTuning Peltast { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? SharedAimMovement { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? PreserveSpearOnRespawn { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public CorpseRules CorpseRules { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? PeltastOnlySpearDash { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? PiercingSpears { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public ChakramTuning Chakram { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? ChakramQuarters { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? SpearPriority { get; init; }
     }
 
     private static readonly JsonTypeInfo<GameplayFingerprint> preBellEyeArmorJson = CreateFingerprintJson(beforeArmor: true);
     private static readonly JsonTypeInfo<GameplayFingerprint> fingerprintJson = CreateFingerprintJson(beforeArmor: false);
     private static readonly GameplayFingerprint fingerprintFields =
-        new(CoopWorld.StateVersion, CoopWorld.Width, CoopWorld.Height, preMovementTuning);
+        new(42, CoopWorld.Width, CoopWorld.Height, preMovementTuning);
     private static readonly GameplayFingerprint continuousRouteFields = fingerprintFields with
     {
         BellEyeTracksContinuousRoute = true
@@ -115,14 +141,97 @@ internal static class GameplayConfiguration
         HashFingerprint(dodgeJumpFields with { Tuning = preSpawnShieldChange }, fingerprintJson);
     private static readonly string preArrowFingerprint =
         HashFingerprint(dodgeJumpFields with { Tuning = preArrowTuning, UnshieldedPlayerSpawns = true }, fingerprintJson);
-    public static string Fingerprint { get; } =
-        HashFingerprint(dodgeJumpFields with { Tuning = Current, UnshieldedPlayerSpawns = true, ExpandedArrowContact = true }, fingerprintJson);
+    private static readonly GameplayFingerprint expandedArrowFields = dodgeJumpFields with
+    {
+        Tuning = Current, UnshieldedPlayerSpawns = true, ExpandedArrowContact = true
+    };
+    private static readonly string arrow13x4Fingerprint =
+        HashFingerprint(expandedArrowFields with { Tuning = arrow13x4ReplayTuning }, fingerprintJson);
+    private static readonly string arrow14x6Fingerprint =
+        HashFingerprint(expandedArrowFields with { Tuning = arrow14x6ReplayTuning }, fingerprintJson);
+    private static readonly string bowFingerprint = HashFingerprint(expandedArrowFields, fingerprintJson);
+    private static readonly GameplayFingerprint peltastFields = expandedArrowFields with { Peltast = Current.Peltast with { PerfectBlock = null } };
+    private static readonly GameplayFingerprint sharedAimFields = peltastFields with { SharedAimMovement = true };
+    private static readonly GameplayTuning spear21Replay = Current with
+    {
+        LegacyDashBlocksSpears = true,
+        LegacySpearRefill = true,
+        Peltast = Current.Peltast with { PerfectBlock = null, Throw = Current.Peltast.Throw with { ArrowLengthPixels = 21 } }
+    };
+    private static readonly string plantedGuardFingerprint = HashFingerprint(peltastFields, fingerprintJson);
+    private static readonly string sharedAimFingerprint = HashFingerprint(sharedAimFields, fingerprintJson);
+    private static readonly string planted21Fingerprint = HashFingerprint(peltastFields with { Peltast = spear21Replay.Peltast }, fingerprintJson);
+    private static readonly string sharedAim21Fingerprint = HashFingerprint(sharedAimFields with { Peltast = spear21Replay.Peltast }, fingerprintJson);
+    private static readonly GameplayTuning spear24Replay = Current with
+    {
+        LegacyDashBlocksSpears = true,
+        Peltast = Current.Peltast with { PerfectBlock = null, Throw = Current.Peltast.Throw with { ArrowLengthPixels = 24 } }
+    };
+    private static readonly GameplayFingerprint singleSpearFields = sharedAimFields with { PreserveSpearOnRespawn = true };
+    private static readonly string spear24Fingerprint = HashFingerprint(singleSpearFields with { Peltast = spear24Replay.Peltast }, fingerprintJson);
+    private static readonly string legacySpearDashFingerprint = HashFingerprint(singleSpearFields, fingerprintJson);
+    private static readonly GameplayFingerprint spearFields = singleSpearFields with { PeltastOnlySpearDash = true };
+    private static readonly string spearFingerprint = HashFingerprint(spearFields, fingerprintJson);
+    private static readonly GameplayTuning pinnedCorpseReplay = Current with
+    { CorpseRules = Current.CorpseRules with { Fade = null } };
+    private static readonly string pinnedCorpseFingerprint = HashFingerprint(spearFields with
+    { StateVersion = 43, CorpseRules = pinnedCorpseReplay.CorpseRules }, fingerprintJson);
+    private static readonly GameplayTuning longHoldReplay = Current with
+    { CorpseRules = Current.CorpseRules with { Fade = new() { DelayTicks = 60, DurationTicks = 30 } } };
+    private static readonly string longHoldFingerprint = HashFingerprint(spearFields with
+    { StateVersion = 43, CorpseRules = longHoldReplay.CorpseRules }, fingerprintJson);
+    private static readonly GameplayFingerprint corpseFields = spearFields with
+    { StateVersion = 43, CorpseRules = Current.CorpseRules };
+    private static readonly string prePiercingFingerprint = HashFingerprint(corpseFields, fingerprintJson);
+    private static readonly string piercingFingerprint = HashFingerprint(corpseFields with { PiercingSpears = true }, fingerprintJson);
+    private static readonly GameplayFingerprint haloFields = corpseFields with { PiercingSpears = true, StateVersion = 44 };
+    private static readonly string HaloBowFingerprint = HashFingerprint(haloFields, fingerprintJson);
+    private static readonly GameplayFingerprint chakramFields = haloFields with { Chakram = Current.Chakram };
+    private static readonly string singleColorFingerprint = HashFingerprint(chakramFields, fingerprintJson);
+    private static readonly GameplayFingerprint quarterFields = chakramFields with { ChakramQuarters = true };
+    private static readonly string quarterFingerprint = HashFingerprint(quarterFields, fingerprintJson);
+    private static readonly GameplayFingerprint spearPriorityFields = quarterFields with { SpearPriority = true };
+    private static readonly string spearPriorityFingerprint = HashFingerprint(spearPriorityFields, fingerprintJson);
+    private static readonly GameplayFingerprint perfectBlockFields = spearPriorityFields with
+        { StateVersion = 45, Peltast = Current.Peltast };
+    private static readonly string perfectBlockFingerprint = HashFingerprint(perfectBlockFields, fingerprintJson);
+    private static readonly string ownerColorFingerprint = HashFingerprint(perfectBlockFields with { ChakramQuarters = null }, fingerprintJson);
+    private static readonly string supportFingerprint = HashFingerprint(perfectBlockFields with
+        { StateVersion = 46, ChakramQuarters = null }, fingerprintJson);
+    public static string Fingerprint { get; } = HashFingerprint(perfectBlockFields with
+        { StateVersion = CoopWorld.StateVersion, ChakramQuarters = null }, fingerprintJson);
     private static readonly byte[] fingerprintBytes = Convert.FromHexString(Fingerprint);
     internal static ReadOnlySpan<byte> FingerprintBytes => fingerprintBytes;
 
-    internal static GameplayTuning ReplayTuning(string fingerprint) => fingerprint switch
+    internal static GameplayTuning ReplayTuning(string fingerprint) => fingerprint == Fingerprint ? Current :
+        (fingerprint == supportFingerprint ? Current : PreviousSupportTuning(fingerprint) with { LegacyFreeChakrams = true })
+            with { LegacyProjectileInteractions = true };
+
+    private static GameplayTuning PreviousSupportTuning(string fingerprint) => fingerprint == ownerColorFingerprint ? Current :
+        fingerprint == perfectBlockFingerprint ? Current with { LegacyChakramQuarters = true } :
+        (fingerprint == spearPriorityFingerprint ? Current with { LegacyChakramQuarters = true } :
+            PreviousProjectileTuning(fingerprint) with { LegacySpearPassThrough = true }) with { LegacyReflections = true };
+
+    private static GameplayTuning PreviousProjectileTuning(string fingerprint) => fingerprint == quarterFingerprint ? Current with { LegacyChakramQuarters = true } :
+        fingerprint == singleColorFingerprint ? Current with { LegacySingleColorChakram = true } :
+        fingerprint == HaloBowFingerprint ? Current with { LegacySingleColorChakram = true, LegacyHaloBow = true, Chakram = new() } :
+        fingerprint == piercingFingerprint ? Current with { LegacyHalo = true } :
+        (fingerprint == prePiercingFingerprint ? Current :
+        fingerprint == longHoldFingerprint ? longHoldReplay :
+        fingerprint == pinnedCorpseFingerprint ? pinnedCorpseReplay :
+        PreviousTuning(fingerprint) with { LegacyCorpses = true }) with { LegacySpearContacts = true, LegacyHalo = true };
+
+    private static GameplayTuning PreviousTuning(string fingerprint) => fingerprint switch
     {
-        var value when value == Fingerprint => Current,
+        var value when value == spearFingerprint || value == bowFingerprint => Current,
+        var value when value == legacySpearDashFingerprint => Current with { LegacyDashBlocksSpears = true },
+        var value when value == spear24Fingerprint => spear24Replay,
+        var value when value == planted21Fingerprint => spear21Replay with { LegacyPlantedGuard = true },
+        var value when value == sharedAim21Fingerprint => spear21Replay,
+        var value when value == plantedGuardFingerprint => Current with { LegacyPlantedGuard = true, LegacySpearRefill = true, LegacyDashBlocksSpears = true },
+        var value when value == sharedAimFingerprint => Current with { LegacySpearRefill = true, LegacyDashBlocksSpears = true },
+        var value when value == arrow13x4Fingerprint => arrow13x4ReplayTuning,
+        var value when value == arrow14x6Fingerprint => arrow14x6ReplayTuning,
         var value when value == preArrowFingerprint => preArrowTuning,
         var value when value == preSpawnShieldFingerprint => preSpawnShieldChange,
         var value when value == preSecondMovementFingerprint => preSecondMovementTuning,
@@ -216,6 +325,26 @@ internal static class GameplayConfiguration
             player.WallForceTicks is < 1 or > 60 || player.TapBoostPercent is < 100 or > 150 ||
             player.SlideTapBoostPercent < player.TapBoostPercent || player.SlideTapBoostPercent > 160)
             throw new InvalidDataException("Missing or out-of-range value in player.json.");
+        var peltast = ConfigFile.Read("peltast.json", ConfigJson.Default.PeltastTuning, new PeltastTuning());
+        if (peltast.Throw == null || peltast.GuardRadiusPixels is < 6 or > 40 || peltast.GuardMinDotPercent is < 0 or > 95)
+            throw new InvalidDataException("Out-of-range guard settings in peltast.json.");
+        ValidateProjectile(arrows, player, "arrows.json");
+        if (peltast.PerfectBlock is not { WindowTicks: >= 0 and <= 60, FailedCooldownTicks: >= 0 and <= 600,
+            ReflectionSpeedPercent: >= 25 and <= 200 })
+            throw new InvalidDataException("Invalid PerfectBlock settings in peltast.json. Use 0–60 window ticks, 0–600 cooldown ticks and 25–200 percent speed.");
+        ValidateProjectile(peltast.Throw, player, "peltast.json");
+        var chakram = ConfigFile.Read("chakram.json", ConfigJson.Default.ChakramTuning, new ChakramTuning());
+        if (chakram.FlightSpeedPixelsPerSecond is < 1 or > 2400 || chakram.CollisionRadiusPixels is < 1 or > 64 ||
+            chakram.Ricochets is < 1 or > 1024 || chakram.SpinAngleDegrees is < -180 or > 180)
+            throw new InvalidDataException("Out-of-range flight speed (1–2400), radius (1–64), ricochets (1–1024), or spin angle (−180–180) in chakram.json.");
+        var corpses = ConfigFile.Read("corpses.json", ConfigJson.Default.CorpseRules, new CorpseRules());
+        if (corpses.Fade is not { DelayTicks: >= 0 and <= 36000, DurationTicks: >= 1 and <= 36000 })
+            throw new InvalidDataException("Invalid corpse fade timing in corpses.json.");
+        return new GameplayTuning { CorpseRules = corpses, Player = player, Arrows = arrows, Peltast = peltast, Chakram = chakram, Enemies = LoadEnemies(), Tiles = LoadTiles() };
+    }
+
+    private static void ValidateProjectile(ArrowTuning arrows, PlayerTuning player, string file)
+    {
         if (arrows.ArrowPickupPaddingPixels is < 0 or > 8 || arrows.ArrowDamageInsetPixels is < 0 or > 4 ||
             2 * arrows.ArrowDamageInsetPixels >= Math.Min(player.ActorWidthPixels, player.ActorCrouchHeightPixels) ||
             arrows.ArrowLaunchSpeed is < 60 or > 420 || arrows.ArrowLethalSpeed < 15 ||
@@ -232,9 +361,7 @@ internal static class GameplayConfiguration
             arrows.ArrowBounceHorizontalDragPercent is < 0 or > 100 ||
             arrows.ArrowDeflectionGraceTicks is < 1 or > 60 ||
             arrows.ArrowDeflectionLethalFallSpeed < 1 || arrows.ArrowDeflectionLethalFallSpeed > arrows.ArrowTerminalSpeed)
-            throw new InvalidDataException("Missing or out-of-range value in arrows.json. Check the arrow zones against player.json.");
-
-        return new GameplayTuning { Player = player, Arrows = arrows, Enemies = LoadEnemies(), Tiles = LoadTiles() };
+            throw new InvalidDataException($"Missing or out-of-range projectile setting in {file}.");
     }
 
     private static TileTuning LoadTiles()

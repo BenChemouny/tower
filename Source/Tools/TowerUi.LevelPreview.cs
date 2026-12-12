@@ -15,10 +15,14 @@ internal sealed partial class TowerUi
 
     public void InvalidateLevelPreview() => previewDirty = true;
 
-    public void PrepareLevelPreview(ArenaView view)
+    public void PrepareLevelPreview(ArenaView view, TimeSpan elapsed)
     {
         bool editing = EditingLevel;
-        if ((!editing && !levelPicker.Visible) || (!previewDirty && previewWasEditor == editing))
+        if (!editing && (!levelPicker.Visible || !DebugPicker)) return;
+        int frame = (int)(elapsed.Ticks / (100 * TimeSpan.TicksPerMillisecond) % ArenaView.PearlFrames);
+        bool advanced = workbench.PearlFrame != frame;
+        workbench.PearlFrame = frame;
+        if (!previewDirty && previewWasEditor == editing && !(editing && advanced && workbench.HasAnimatedPreview))
             return;
         if (editing) workbench.PrepareArt(view);
         var level = editing ? editor.File : worldLevels.Length > 0 ? worldLevels[worldLevelIndex] : null;

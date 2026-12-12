@@ -119,7 +119,7 @@ public sealed partial class CoopWorld
             int dx = rememberPosition ? Difference(actor.X, actor.AimX, Width) : actor.AimX;
             int dy = rememberPosition ? Difference(eyeY, actor.AimY, Height) : actor.AimY;
             if (dx != 0 || dy != 0)
-                FireBellEyePulse(actor, eyeY, dx, dy, tuning);
+                FireBellEyePulse(id, actor, eyeY, dx, dy, tuning);
         }
         return true;
     }
@@ -154,7 +154,7 @@ public sealed partial class CoopWorld
         }
     }
 
-    private void FireBellEyePulse(Actor actor, int eyeY, int dx, int dy, BellEyeTuning tuning)
+    private void FireBellEyePulse(int id, Actor actor, int eyeY, int dx, int dy, BellEyeTuning tuning)
     {
         // These tangents span about 44 degrees. Fire from the center outward,
         // keeping the center shot when the shared projectile pool is crowded.
@@ -163,7 +163,7 @@ public sealed partial class CoopWorld
         {
             int rayX = dx - dy * tangent / 384;
             int rayY = dy + dx * tangent / 384;
-            FireBullet(actor.X, eyeY, rayX, rayY, (long)rayX * rayX + (long)rayY * rayY,
+            FireBullet(id, actor.X, eyeY, rayX, rayY, (long)rayX * rayX + (long)rayY * rayY,
                 tuning.BulletSpeedPixelsPerSecond, muzzleOffsetPixels: 0);
         }
     }
@@ -200,12 +200,12 @@ public sealed partial class CoopWorld
         }
     }
 
-    private bool BellEyeWeakHit(int target, Arrow arrow, int previousX, int previousY)
+    private bool BellEyeWeakHit(int target, Arrow arrow, int previousX, int previousY, int? radius = null)
     {
         var actor = actors[target];
         if (!BellEyeWeakSpotExposed(actor))
             return false;
-        int leadingEdge = Tuning.ExpandedArrowContact ? Scale : 0;
+        int leadingEdge = (radius ?? (Tuning.ExpandedArrowContact ? 1 : 0)) * Scale;
         int fromBottom = Difference(actor.Y, previousY, Height) - leadingEdge;
         int below = Difference(actor.Y, arrow.Y, Height) - leadingEdge;
         if (arrow.Vy >= 0 || fromBottom < -BellEyeWeakBevelPixels * Scale || below >= 0)

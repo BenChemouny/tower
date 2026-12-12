@@ -36,10 +36,10 @@ public sealed class RollbackTests
     public void SnapshotValidatesBeforeWritingOrApplyingState()
     {
         var world = new CoopWorld(GameplayConfiguration.Current);
-        Assert.That(CoopWorld.StateVersion, Is.EqualTo(42));
-        Assert.That(CoopWorld.StateSize, Is.EqualTo(12_520));
+        Assert.That(CoopWorld.StateVersion, Is.EqualTo(47));
+        Assert.That(CoopWorld.StateSize, Is.EqualTo(18_904));
         var canonical = world.InitialSnapshot();
-        Assert.That(BinaryPrimitives.ReadInt32LittleEndian(canonical), Is.EqualTo(42));
+        Assert.That(BinaryPrimitives.ReadInt32LittleEndian(canonical), Is.EqualTo(47));
 
         var shortBuffer = new byte[CoopWorld.StateSize - 1];
         Assert.Throws<ArgumentException>(() => world.Save(shortBuffer));

@@ -147,7 +147,7 @@ internal static partial class LevelFiles
 
     private static readonly string Root = Path.Combine(
         File.Exists(Path.Combine(Environment.CurrentDirectory, "Tower.sln"))
-            ? Environment.CurrentDirectory : AppContext.BaseDirectory,
+            ? Environment.CurrentDirectory : OperatingSystem.IsBrowser() ? "/Content" : AppContext.BaseDirectory,
         "Levels");
 
     public static string Encode(ArenaDefinition arena) => Encode(arena, LevelJson.Default);
@@ -303,6 +303,7 @@ internal static partial class LevelFiles
             if (File.Exists(temp))
                 File.Delete(temp);
         }
+        LocalSaveStore.Persist?.Invoke(path);
         return path;
     }
 

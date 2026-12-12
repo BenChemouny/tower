@@ -47,12 +47,14 @@ public sealed partial class CoopWorld
         bool dodgeEdge = (pressed & DodgeButtons) != 0;
         int dx = Axis(input, CoopInput.Right, CoopInput.Left);
         int dy = Axis(input, CoopInput.Down, CoopInput.Up);
-        bool dashShots = player && Tuning.DashCancelShots;
+        bool legacyGuard = Tuning.LegacyPlantedGuard && UsesPeltast(id);
+        if (legacyGuard) AimLegacyPeltast(id, ref a, input, dx, dy, seeking);
+        bool dashShots = player && !ChakramOnly(id) && !legacyGuard && Tuning.DashCancelShots;
         if (dashShots)
         {
             AgeDashShot(ref a);
             if (a.Dash > 0 || a.CatchStop > 0 || a.FollowupShotTicks > 0)
-                BufferDashShot(ref a, input, pressed, dx, dy);
+                BufferDashShot(ref a, input, UsesChakram(id) ? pressed & ~CoopInput.Shoot : pressed, dx, dy);
         }
         bool restoredWallSpeed = RestoreWallSpeed(id, ref a, dx);
         a.Cooldown = Math.Max(0, a.Cooldown - 1);
@@ -83,11 +85,27 @@ public sealed partial class CoopWorld
             for (int i = 0; i < Arena.Feathers.Length; i++)
                 if (HasFeather(i) && BodyOverlaps(a.X, a.Y, Arena.Feathers[i].Bounds, height, BodyWidth(id) * Scale / 2))
                 {
-                    collectedWings[i / 32] |= 1 << (i % 32);
+                    Collect(i);
                     a.Wings = 1;
                     Sounds |= WorldSound.PowerUp;
                     break;
                 }
+
+        if (player && a.Shield == 0)
+            for (int i = 0; i < Arena.Barriers.Length; i++)
+                if (HasBarrier(i) && BodyOverlaps(a.X, a.Y, Arena.Barriers[i].Bounds, height, BodyWidth(id) * Scale / 2))
+                {
+                    Collect(Arena.Feathers.Length + i);
+                    a.Shield = 1;
+                    Sounds |= WorldSound.PowerUp;
+                    break;
+                }
+
+        if (legacyGuard && a.Aiming != 0)
+        {
+            MoveLegacyPlantedGuard(id, ref a, ground);
+            return;
+        }
 
         bool wallJumpBoosted = player && TryWallJumpCancel(id, ref a, dodgeEdge, ground);
         if (player && dodgeEdge && !wallJumpBoosted && a.Dash == 0 && a.Cooldown > 0)
@@ -181,7 +199,7 @@ public sealed partial class CoopWorld
             int shotX = dx, shotY = dy;
             StartDodge(id, ref a, ground, ref dx, ref dy);
             if (dashShots)
-                BufferDashShot(ref a, input, pressed, shotX, shotY);
+                BufferDashShot(ref a, input, UsesChakram(id) ? pressed & ~CoopInput.Shoot : pressed, shotX, shotY);
         }
         else if (dashShots && a.Dash > 0 && !canceled && !jumpedDuringDodge &&
             ActionTick - a.DashStarted >= Math.Min(DashShotStartupTicks, Tuning.Player.DodgeTicks - 1) &&
@@ -192,7 +210,7 @@ public sealed partial class CoopWorld
         }
         else if (dashShots && a.Dash == 0 && a.FollowupShotTicks > 0 && a.BufferedShotTicks > 0)
             TryDashShot(id, ref a, seeking);
-        else if (player && a.Dash == 0 && (!canceled || miracle))
+        else if (player && !legacyGuard && a.Dash == 0 && (!canceled || miracle))
             UpdateShot(id, ref a, input, before, dx, dy, seeking);
 
         if (a.CatchStop > 0)

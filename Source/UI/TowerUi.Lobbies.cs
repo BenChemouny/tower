@@ -12,13 +12,7 @@ internal sealed partial class TowerUi
         host.IsEnabled = join.IsEnabled = joinCode.IsEnabled = canJoin;
         invite.IsEnabled = inviteFriend.IsEnabled = friendPrev.IsEnabled = friendNext.IsEnabled =
             steam.IsHost && !flow.Session.Connecting;
-        bool followsHost = steam.InLobby && !steam.IsHost;
-        steamLevel.Text = flow.Session.SelectedLevel is { } level
-            ? $"{level.Mode.ToUpperInvariant()} / {level.Name}"
-            : followsHost ? "RECHECK HOST LEVEL" : "SELECT LEVEL";
-        steamLevel.IsEnabled = !steam.Busy && !steam.LocalReady && !flow.Session.Connecting &&
-            (!followsHost || flow.Session.SelectedLevel == null);
-        ready.IsEnabled = steam.InLobby && !flow.Session.Connecting && (flow.Session.SelectedLevel != null || steam.LocalReady);
+        ready.IsEnabled = steam.InLobby && !flow.Session.Connecting;
         ready.Text = steam.LocalReady ? "UNREADY" : "READY";
         ButtonTint(ready, steam.LocalReady ? PixelUiTheme.Ready : PixelUiTheme.Primary);
         steamMembers.Text = steam.InLobby
@@ -35,9 +29,7 @@ internal sealed partial class TowerUi
 
     private void RefreshUdpLobby(CoopLobby flow)
     {
-        udpLevel.Text = flow.Session.SelectedLevel == null ? "SELECT LEVEL" : $"LEVEL {flow.Session.SelectedLevel.Name}";
-        udpLevel.IsEnabled = !flow.Session.Connecting;
-        udpSlot.Text = $"ARCHER {flow.Slot + 1}";
+        udpSlot.Text = flow.Slot == 0 ? "HOST" : "GUEST";
         udpPort.Text = $"UDP PORT   {flow.Port}{(flow.Field == 1 ? " |" : "")}";
         udpPeer.Text = $"PEER   {flow.Remote}{(flow.Field == 2 ? " |" : "")}";
         udpLatency.Text = flow.SimulatedLatency == 0
@@ -54,7 +46,7 @@ internal sealed partial class TowerUi
         udpMode.IsEnabled = udpLatency.IsEnabled = !flow.Session.Connecting;
         udpDelay.IsEnabled = udpPrediction.IsEnabled = flow.ManualUdp && !flow.Session.Connecting;
         udpSlot.IsEnabled = udpPort.IsEnabled = udpPeer.IsEnabled = !flow.Session.Connecting;
-        udpConnect.IsEnabled = !flow.Session.Connecting && flow.Session.SelectedLevel != null;
+        udpConnect.IsEnabled = !flow.Session.Connecting;
         udpStatus.Color = flow.Error == null && flow.Session.Connecting ? Mint : Amber;
         udpStatus.Text = flow.Error ?? flow.ReadyStatus?.Replace("   |   ", "\n") ?? (flow.Session.Connecting ? "Connecting..." : "");
     }

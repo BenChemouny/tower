@@ -3,6 +3,8 @@ using static Tower.Simulation.FixedMath;
 
 namespace Tower.Simulation;
 
+internal enum PracticeWeapon { Bow, Peltast, Chakram }
+
 public sealed partial class CoopWorld
 {
     private const CoopInput ShootButtons = CoopInput.Shoot | CoopInput.ShootAlt;
@@ -10,6 +12,25 @@ public sealed partial class CoopWorld
     private const int DashShotBufferTicks = 5;
     private const int SuperShotFollowupTicks = 5;
     private const int DashShotInheritancePercent = 25;
+
+    // Solo Playground edits happen between ticks. Live projectiles keep their
+    // type, controller and support until they are collected or expire.
+    internal PracticeWeapon EquippedWeapon => (PracticeWeapon)actors[0].PatrolX;
+
+    internal void EquipPracticeWeapon(PracticeWeapon weapon, int ammo)
+    {
+        if (!Solo) throw new InvalidOperationException("Weapon changes require solo practice.");
+        ref var player = ref actors[0];
+        player.PatrolX = (int)weapon;
+        player.Ammo = ammo;
+        player.Aiming = 0;
+        player.Pressed &= ~(int)ShootButtons;
+        introInputs[0] &= ~(int)ShootButtons;
+        ClearDashShot(ref player);
+        guards[0].Until = 0;
+        if (chakrams[0].Mode == ChakramMode.Held)
+            chakrams[0] = new Chakram { Energy = ChakramEnergy };
+    }
 
     private static void AgeDashShot(ref Actor a)
     {
@@ -72,11 +93,31 @@ public sealed partial class CoopWorld
             a.AimY = dy;
         }
         int released = a.Aiming & ~(int)input;
-        if ((released & (int)CoopInput.Shoot) != 0 && a.Ammo > 0 && Fire(id, a.AimX, a.AimY, seeking))
+        if (ChakramOnly(id) && !Tuning.LegacySingleColorChakram)
+        {
+            ref var ring = ref chakrams[id];
+            if ((released & (int)ShootButtons) != 0) ThrowChakram(id, a);
+            if (ring.Mode != ChakramMode.Held)
+                a.Aiming = 0;
+            else
+            {
+                if (a.Aiming == 0 && (input & ~before & ShootButtons) != 0) ring.AimStart = ActionTick;
+                a.Aiming = ((a.Aiming & (int)input) | (int)(input & ~before)) & (int)ShootButtons;
+            }
+            return;
+        }
+        if ((released & (int)CoopInput.Shoot) != 0)
+        {
+            if (UsesChakram(id)) ThrowChakram(id, a);
+            else if (a.Ammo > 0 && Fire(id, a.AimX, a.AimY, seeking)) a.Ammo--;
+        }
+        if ((released & (int)CoopInput.ShootAlt) != 0 && !ChakramOnly(id) && a.Ammo > 0 && Fire(id, a.AimX, a.AimY, seeking))
             a.Ammo--;
-        if ((released & (int)CoopInput.ShootAlt) != 0 && a.Ammo > 0 && Fire(id, a.AimX, a.AimY, seeking))
-            a.Ammo--;
-        a.Aiming = a.Ammo > 0 ? (a.Aiming & (int)input) | (int)(input & ~before & ShootButtons) : 0;
+        if (UsesChakram(id) && (input & ~before & CoopInput.Shoot) != 0) chakrams[id].AimStart = ActionTick;
+        var available = a.Ammo > 0 || UsesPeltast(id) ? ShootButtons : 0;
+        if (UsesChakram(id))
+            available = (ChakramOnly(id) ? 0 : available & CoopInput.ShootAlt) | (chakrams[id].Mode == ChakramMode.Held ? CoopInput.Shoot : 0);
+        a.Aiming = ((a.Aiming & (int)input) | (int)(input & ~before)) & (int)available;
     }
 
     private bool Fire(int owner, int dx, int dy, bool seeking, int carryX = 0, int carryY = 0)
@@ -87,13 +128,14 @@ public sealed partial class CoopWorld
         if (slot < 0)
             return false;
         Actor a = actors[owner];
-        int speed = Tuning.Arrows.ArrowLaunchSpeed * Scale / 60;
+        int speed = ProjectileTuning(owner).ArrowLaunchSpeed * Scale / 60;
         if (dx != 0 && dy != 0)
             speed = speed * 181 / 256;
         arrows[slot] = new Arrow
         {
             Mode = 1,
-            Owner = owner,
+            Kind = UsesPeltast(owner) ? ProjectileKind.Spear : ProjectileKind.Arrow,
+            Owner = owner, OriginalOwner = owner,
             OwnerGeneration = a.Generation,
             X = a.X,
             Y = Wrap(a.Y - ArrowOriginHeight(owner, a) * Scale, Height * Scale),
@@ -111,7 +153,7 @@ public sealed partial class CoopWorld
             int y = Wrap(shot.Y + dy * Scale, Height * Scale);
             if (FindArrowTerrain(x, y, shot.Y) >= 0 || OtherActorContains(owner, x, y))
                 break;
-            TriggerCrushersFromArrow(x, y);
+            TriggerCrushersFromProjectile(x, y);
             shot.X = x;
             shot.Y = y;
         }
@@ -133,7 +175,7 @@ public sealed partial class CoopWorld
             return;
         arrows[slot] = new Arrow
         {
-            Mode = 1, Owner = GroundEnemy, Cleared = 1,
+            Mode = 1, Kind = ProjectileKind.Arrow, Owner = GroundEnemy, OriginalOwner = GroundEnemy, Cleared = 1,
             X = x * Scale, Y = y * Scale,
             Vx = direction * Tuning.Arrows.ArrowLaunchSpeed * Scale / 60
         };
