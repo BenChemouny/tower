@@ -1,16 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
 using Tower.Session.Configuration;
 using Tower.Session.Netcode;
-using Tower.Session.Playback;
 using Tower.Session.Steam;
 using Tower.Simulation;
 
@@ -24,15 +21,6 @@ internal static partial class CoopDiagnostics
         [property: JsonPropertyName("tick")] int Tick, uint LastPing, float AveragePing,
         float Jitter, int Wave, bool WavesCleared, uint Rollbacks, uint MaxRollback,
         uint Stalls, double LongestStallMs);
-
-    private sealed record ReplaySummary(
-        [property: JsonPropertyName("verified")] int Verified,
-        [property: JsonPropertyName("platformArrowDrops")] int PlatformArrowDrops,
-        [property: JsonPropertyName("slideFrames")] int SlideFrames,
-        [property: JsonPropertyName("dashShotFrames")] int DashShotFrames,
-        int Wave, bool WavesCleared, int Hits, int Shots, int EnemyShots, int BrokenTiles,
-        int FallenTiles, int Wraps, int Respawns, int Stomps, int Catches, int Tinks,
-        int Pickups, int Crushed, int Spawned);
 
     [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
     [JsonSerializable(typeof(PeerSummary))]
@@ -270,121 +258,5 @@ internal static partial class CoopDiagnostics
         if (phase is 47 or 108)
             return direction | CoopInput.Dodge | (phase == 47 ? CoopInput.DodgeRightTrigger | CoopInput.Jump : CoopInput.DodgeRightShift);
         return phase < 112 ? direction : 0;
-    }
-
-    private static void Verify(string input, string output, bool requireCoverage)
-    {
-        byte[] bytes = File.ReadAllBytes(input);
-        if (PracticeReplay.IsPractice(bytes))
-        {
-            PracticeReplay.Verify(bytes, output);
-            return;
-        }
-        using var replay = GekkoSession.Replay(bytes);
-        using var log = new StreamWriter(output);
-        int expectedFrame = 0;
-        int platformArrowDrops = 0, slideFrames = 0, dashShotFrames = 0, previousShots = 0;
-        var previousSupports = new int[CoopWorld.ArrowCapacity];
-        var confirmedWorld = new CoopWorld(replay.World.Tuning, arena: replay.World.Arena, playerCount: replay.World.PlayerCount);
-        var previousPlayers = confirmedWorld.Actors[..confirmedWorld.PlayerCount].ToArray();
-        while (!replay.Finished)
-        {
-            replay.Update(0, (frame, state) =>
-            {
-                if (frame != expectedFrame++)
-                    throw new InvalidOperationException($"Missing confirmed checksum before frame {frame}.");
-                confirmedWorld.Load(state);
-                if (confirmedWorld.Stats.Shots > previousShots)
-                    for (int slot = 0; slot < previousPlayers.Length; slot++)
-                    {
-                        var actor = confirmedWorld.Actors[slot];
-                        var before = previousPlayers[slot];
-                        if (before.Dash > 0 && actor.Dash == 0 && actor.Ammo < before.Ammo &&
-                            actor.Generation == before.Generation)
-                        {
-                            dashShotFrames++;
-                            break;
-                        }
-                    }
-                previousShots = confirmedWorld.Stats.Shots;
-                confirmedWorld.Actors[..confirmedWorld.PlayerCount].CopyTo(previousPlayers);
-                if (confirmedWorld.Actors[0].Slide != 0 || confirmedWorld.Actors[1].Slide != 0)
-                    slideFrames++;
-                for (int i = 0; i < previousSupports.Length; i++)
-                {
-                    var arrow = confirmedWorld.Arrows[i];
-                    int previousSupport = previousSupports[i];
-                    if (previousSupport != 0 && arrow.Mode == 1 && arrow.SupportTile == 0 &&
-                        confirmedWorld.Tiles[previousSupport - 1].Mode == 3)
-                        platformArrowDrops++;
-                    previousSupports[i] = arrow.SupportTile;
-                }
-                log.WriteLine(frame.ToString(CultureInfo.InvariantCulture) + " " +
-                    Convert.ToHexString(SHA256.HashData(state)) + " " + Convert.ToHexString(state));
-            });
-            if (replay.Failure != null)
-                throw new InvalidOperationException(replay.Failure);
-            if (replay.World.Tick > 1_000_000)
-                throw new InvalidOperationException("Unexpectedly long replay.");
-        }
-        var s = confirmedWorld.Stats;
-        var summary = new ReplaySummary(expectedFrame, platformArrowDrops, slideFrames, dashShotFrames,
-            s.Wave, confirmedWorld.WavesCleared, s.Hits, s.Shots, s.EnemyShots, s.BrokenTiles, s.FallenTiles,
-            s.Wraps, s.Respawns, s.Stomps, s.Catches, s.Tinks, s.Pickups, s.Crushed, s.Spawned);
-        Console.WriteLine(JsonSerializer.Serialize(summary, DiagnosticsJson.Default.ReplaySummary));
-        if (expectedFrame == 0 || expectedFrame != confirmedWorld.Tick)
-            throw new InvalidOperationException("Replay has no usable confirmed checksum history.");
-        if (requireCoverage && (expectedFrame < 200 || s.Shots == 0 || s.Spawned < 2 ||
-            s.BrokenTiles == 0 || s.FallenTiles == 0 || s.Wraps == 0 || platformArrowDrops == 0))
-            throw new InvalidOperationException("Replay did not exercise the required co-op events.");
-    }
-
-    private static void CheckWallJumpReplay(string path)
-    {
-        var playback = new PracticeReplay.Playback(File.ReadAllBytes(path));
-        var fixedWorld = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: playback.World.Arena);
-        bool checkedStraight = false, checkedDiagonal = false;
-        while (playback.Position < playback.FrameCount)
-        {
-            var before = playback.World.Actors[0];
-            int dashAge = playback.World.ActionTick - before.DashStarted + 1;
-            if (before.Dash > 0)
-                fixedWorld.Load(playback.World.InitialSnapshot());
-            playback.Advance();
-            if (before.Dash == 0 || before.DodgeDirY >= 0 || dashAge >= fixedWorld.Tuning.Player.DodgeTicks ||
-                playback.World.Actors[0].Dash == 0)
-                continue;
-            var launch = playback.World.Impacts.SingleOrDefault(impact => impact.Kind == ImpactKind.WallJump && impact.Target == 0);
-            if (launch.Kind != ImpactKind.WallJump)
-                continue;
-
-            fixedWorld.Step(playback.AppliedInput, 0, playback.Seeking);
-            int launchTick = fixedWorld.Tick;
-            if (!fixedWorld.Impacts.Any(impact => impact.Kind == ImpactKind.WallJump && impact.Target == 0 &&
-                    impact.Vx == launch.Vx && impact.Vy == launch.Vy) ||
-                CoopWorld.IsCatchProtected(fixedWorld.Actors[0]) ||
-                fixedWorld.Actors[0].Cooldown != fixedWorld.Tuning.Player.DodgeCooldownTicks)
-                throw new InvalidOperationException($"Fixed wall jump at tick {launchTick} did not preserve its launch or cancel dodge.");
-
-            int untilExpiry = fixedWorld.Tuning.Player.DodgeTicks - dashAge;
-            for (int i = 0; i < untilExpiry; i++)
-            {
-                if (!playback.Advance())
-                    throw new InvalidOperationException("Replay ended before the original dash expiry.");
-                fixedWorld.Step(playback.AppliedInput, 0, playback.Seeking);
-            }
-
-            var old = playback.World.Actors[0];
-            var repaired = fixedWorld.Actors[0];
-            if (old.Vx != 0 || old.Vy < 0 || repaired.Dash != 0 ||
-                Math.Sign(repaired.Vx) != Math.Sign(launch.Vx) || repaired.Vy >= 0)
-                throw new InvalidOperationException($"Fixed wall jump at tick {launchTick} did not outlast the original dash.");
-            Console.WriteLine($"Wall jump at tick {launchTick}, dash age {dashAge}: " +
-                $"at old expiry velocity ({old.Vx}, {old.Vy}) -> ({repaired.Vx}, {repaired.Vy}) fixed units/tick.");
-            checkedStraight |= before.DodgeDirX == 0;
-            checkedDiagonal |= before.DodgeDirX != 0;
-        }
-        if (!checkedStraight || !checkedDiagonal)
-            throw new InvalidOperationException("Replay must reproduce both straight-up and diagonal dash wall jump cutoffs.");
     }
 }
