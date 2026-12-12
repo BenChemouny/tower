@@ -57,7 +57,7 @@ These are the defensive options for **different players in PvP** with the curren
 | Bow or Peltast, dodge or slide | Dash cancels aim and guard. A buffered shot can cancel a moving dash after startup, inherit 25% of motion, or fire in a follow-up window. | Catch-stop pauses the shot buffer. Ordinary aim brakes on ground and preserves air momentum. No extra hit power from speed beyond collision thresholds. |
 | Playground weapon switch | Cancels aim and queued shots. Each loadout keeps its ammo. Deployed shots keep kind, controller and support. | Pickup eligibility uses the equipped weapon. The ring still checks its original player slot. Switching is unavailable during recording and the block drill. |
 
-[Launch and ammo](Simulation/Combat/CoopWorld.ArrowLaunch.cs) · [Movement](Simulation/Movement/CoopWorld.Movement.cs) · [Dodge](Simulation/Movement/CoopWorld.Dodge.cs) · [Practice switching](Session/Playback/PlaygroundTools.cs) · [Player defaults](Config/player.json)
+[Launch and ammo](Simulation/Combat/CoopWorld.ArrowLaunch.cs) · [Movement](Simulation/Movement/CoopWorld.Movement.cs) · [Dodge](Simulation/Movement/CoopWorld.Dodge.cs) · [Practice switching](Session/Practice/PlaygroundTools.cs) · [World edits](Simulation/CoopWorld.Practice.cs) · [Player defaults](Config/player.json)
 
 ## Projectile states
 
@@ -283,7 +283,7 @@ Shell impacts shove the boss without HP loss. For arrow and spear the shell rebo
 | Loose body, falling / resting | Can bounce and settle against body-blocking terrain and descend onto one-ways. Gravity resumes if support goes away. No dedicated platform attachment, damage, pickup, crusher trigger, pad boost, Feather consumption or projectile interception. |
 | Fade or pool pressure | Default hold 30 ticks, fade 30. Loose bodies expire. A pool of 32 loose slots reuses the oldest if full. Attached bodies use separate shaft-indexed slots and can persist invisibly. |
 
-[Actor collision and stomp](Simulation/Movement/CoopWorld.Collision.cs#L222) · [Pads and wings](Simulation/Movement/CoopWorld.Movement.cs) · [Respawn](Simulation/CoopWorld.cs) · [Corpse simulation](Simulation/Combat/CoopWorld.Corpses.cs) · [Visual fade](Source/Presentation/ArenaView.Corpses.cs) · [Corpse settings](Config/corpses.json)
+[Actor collision and stomp](Simulation/Movement/CoopWorld.Collision.cs#L222) · [Pads and wings](Simulation/Movement/CoopWorld.Jump.cs) · [Respawn](Simulation/CoopWorld.cs) · [Corpse simulation](Simulation/Combat/CoopWorld.Corpses.cs) · [Visual fade](Source/Presentation/ArenaView.Corpses.cs) · [Corpse settings](Config/corpses.json)
 
 ## Order and verification
 
@@ -315,6 +315,6 @@ The following observations predate the v47 changes. They are from temporary head
 
 **Verification run.** DesktopVK built successfully and `--check-simulation` passed. `dotnet test Tower.sln --no-restore` passed 244 of 245 tests. The single failure was [the reference fingerprint check](Tests/Tower.Headless.Tests/ConfigurationTests.cs#L113) for `pve/world1/world1-2` (expected `D4B3C5FE…`, observed `C0E8DC18…`). No reference values were changed.
 
-**Existing evidence.** [Arrow contacts](Tests/Tower.Headless.Tests/ArrowContactTests.cs) · [Peltast](Tests/Tower.Headless.Tests/PeltastTests.cs) · [Perfect Block](Tests/Tower.Headless.Tests/PerfectBlockTests.cs) · [Chakram](Tests/Tower.Headless.Tests/ChakramTests.cs) · [Chakram supports](Tests/Tower.Headless.Tests/ChakramPlatformTests.cs#L74) · [Archers](Tests/Tower.Headless.Tests/EnemyArcherTests.cs) · [Corpses](Tests/Tower.Headless.Tests/CorpseTests.cs) · [Terrain diagnostics](Source/Diagnostics/CoopDiagnostics.Terrain.cs) · [Arrow diagnostics](Source/Diagnostics/CoopDiagnostics.Arrows.cs#L366) · [Enemy diagnostics](Source/Diagnostics/CoopDiagnostics.Enemies.cs) · [Tick order](Simulation/CoopWorld.cs#L100)
+**Existing evidence.** [Arrow contacts](Tests/Tower.Headless.Tests/ArrowContactTests.cs) · [Peltast](Tests/Tower.Headless.Tests/PeltastTests.cs) · [Perfect Block](Tests/Tower.Headless.Tests/PerfectBlockTests.cs) · [Chakram](Tests/Tower.Headless.Tests/ChakramTests.cs) · [Chakram supports](Tests/Tower.Headless.Tests/ChakramPlatformTests.cs#L74) · [Archers](Tests/Tower.Headless.Tests/EnemyArcherTests.cs) · [Corpses](Tests/Tower.Headless.Tests/CorpseTests.cs) · [Terrain diagnostics](Source/Diagnostics/CoopDiagnostics.Terrain.cs) · [Arrow diagnostics](Source/Diagnostics/CoopDiagnostics.ArrowContacts.cs) · [Enemy diagnostics](Source/Diagnostics/CoopDiagnostics.Enemies.cs) · [Tick order](Simulation/CoopWorld.cs)
 
 [Projectile regression tests](Tests/Tower.Headless.Tests/ProjectileInteractionTests.cs) cover the v47 changes and v46 playback. The original [support test](Tests/Tower.Headless.Tests/ChakramPlatformTests.cs#L74) still checks the exhausted ring’s release.

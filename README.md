@@ -195,6 +195,8 @@ The v42 fixture verifies 660 ticks. The archived `arena-v7.replay` needs its ori
 
 ## Code map
 
+[Architecture](ARCHITECTURE.md) traces a tick from input through rollback and presentation.
+
 | Area | Responsibility |
 | --- | --- |
 | [Simulation](Simulation/) | Engine-independent, fixed-point 60 Hz movement, combat, enemies, terrain, waves, and rollback snapshots |
