@@ -94,7 +94,7 @@ public sealed partial class CoopWorld
         if (SnapshotVersion >= 44) Read(chakrams.AsSpan(), ref source);
         if (SnapshotVersion >= 45) Read(guards.AsSpan(), ref source);
         if (SnapshotVersion >= 46) Read(chakramSupports.AsSpan(), ref source);
-        SoloMovement = MovementAction.None;
+        ClearTickFeedback();
     }
 
     private static void Write<T>(ReadOnlySpan<T> data, ref Span<byte> destination) where T : unmanaged
