@@ -25,13 +25,6 @@ public sealed partial class CoopWorld
 
     public ArrowTuning ProjectileTuning(in Arrow shot) => IsSpear(shot) ? Tuning.Peltast.Throw : Tuning.Arrows;
 
-    private struct GuardTiming
-    {
-        public int Until, ReadyAt;
-    }
-
-    private readonly GuardTiming[] guards = new GuardTiming[PlayerCapacity];
-
     public bool PerfectBlockActive(int id) => UsesPeltast(id) && actors[id].Aiming != 0 &&
         ActionTick < guards[id].Until;
 

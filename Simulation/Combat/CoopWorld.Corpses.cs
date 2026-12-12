@@ -1,26 +1,10 @@
 using System;
-using System.Runtime.InteropServices;
 using static Tower.Simulation.FixedMath;
 
 namespace Tower.Simulation;
 
 public sealed partial class CoopWorld
 {
-    // The first slots belong to individual arrows. Loose bodies have a separate
-    // pool, so a burst of defeats can never evict a body pinned to an arrow.
-    private const int LooseCorpseCapacity = 32, CorpseCapacity = ArrowCapacity + LooseCorpseCapacity;
-    public const int CorpseLifetime = 180;
-    public enum CorpsePhase { None, Attached, Falling, Resting }
-    [StructLayout(LayoutKind.Sequential)]
-    public struct Corpse
-    {
-        public CorpsePhase Phase;
-        public ArenaPieceKind Kind;
-        public int Target, Facing, X, Y, Vx, Vy, OffsetX, OffsetY, Born;
-    }
-    private readonly Corpse[] corpses = new Corpse[CorpseCapacity];
-    public ReadOnlySpan<Corpse> Corpses => corpses;
-
     public bool UsesCorpse(int target)
     {
         var rules = Tuning.CorpseRules;
