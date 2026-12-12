@@ -109,4 +109,74 @@ public sealed partial class CoopWorld
         else
             a.Vx = a.Vy = 0;
     }
+
+    // These decisions last only until the end of MoveActor. A jump can leave
+    // the dodge active under legacy rules, so Jumped and Canceled are distinct.
+    private readonly record struct DodgeResult(bool Canceled, bool Jumped = false, bool ResolveOnLanding = false);
+
+    private DodgeResult ResolveDodgeInput(int id, ref Actor a, int dx, int wall, bool ground, bool dropping,
+        bool dodgeEdge, bool jumpCancel)
+    {
+        if (a.Dash <= 0 || ActionTick == a.DashStarted)
+            return default;
+
+        bool player = id < PlayerCapacity;
+        bool canDodgeJump = jumpCancel && (a.Duck == 0 ||
+            !MovementWorld.BlocksActor(a.Y, a.X, a.Y, false, ActorHeight));
+        bool movingDodge = ActionTick - a.DashStarted < Tuning.Player.DodgeTicks;
+        bool wallJumpChord = player && dodgeEdge && canDodgeJump && wall != 0 && movingDodge &&
+            Tuning.DodgeJumpPriority && Tuning.WallJumpTapBoost && Tuning.WallJumpCancelsDash;
+        bool preferSlideJump = player && Tuning.SlideJumpPriority && a.Slide != 0 &&
+            canDodgeJump && wall == 0 && CanDashJump(a, dropping);
+        if (dodgeEdge && !preferSlideJump && !wallJumpChord)
+        {
+            // Let terrain contact decide whether a buffered chord belongs to a slide or to an air cancel.
+            bool resolveCancelOnLanding = player && Tuning.SlideJumpPriority && !dropping &&
+                a.JumpBuffer > 0 && a.Slide == 0 && a.DodgeDirY > 0 && a.DodgeDirX != 0 && a.Vy > 0;
+            if (!resolveCancelOnLanding)
+                TapCancelDodge(id, ref a);
+            return new(Canceled: true, ResolveOnLanding: resolveCancelOnLanding);
+        }
+        if (!canDodgeJump)
+            return default;
+
+        if (wall != 0)
+        {
+            bool superWall = player && a.DodgeDirX == 0 && a.DodgeDirY < 0 && movingDodge;
+            Jump(id, ref a, dx, wall, false, superWall: superWall);
+            bool cancelsDash = player && Tuning.WallJumpCancelsDash;
+            if (cancelsDash)
+            {
+                EndDodge(ref a, true);
+                if (movingDodge && Tuning.WallJumpTapBoost)
+                    a.WallJumpCancelTicks = WallJumpCancelWindow;
+                if (wallJumpChord)
+                    TryWallJumpCancel(id, ref a, dodgeEdge: true, ground: false);
+            }
+            a.Slide = a.Duck = 0;
+            return new(Canceled: cancelsDash, Jumped: true);
+        }
+
+        if (player && CanDashJump(a, dropping))
+        {
+            Jump(id, ref a, dx, 0, false, super: true,
+                action: ground ? MovementAction.DashJump : MovementAction.StoredJump);
+            return new(Canceled: true, Jumped: true);
+        }
+
+        if (a.Slide != 0)
+            a.Vx = Math.Sign(a.Vx) * Math.Max(Math.Abs(a.Vx), Tuning.Player.SlideSpeed);
+        EndDodge(ref a, true);
+        Jump(id, ref a, dx, 0, false);
+        return new(Canceled: true);
+    }
+
+    private void ResolveLandingCancel(int id, ref Actor a, int dx, bool dropping)
+    {
+        if (a.Slide != 0 && CanDashJump(a, dropping) && Wall(a, dx) == 0 &&
+            !MovementWorld.BlocksActor(a.Y, a.X, a.Y, false, ActorHeight))
+            Jump(id, ref a, dx, 0, false, super: true);
+        else
+            TapCancelDodge(id, ref a);
+    }
 }
