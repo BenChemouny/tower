@@ -2,7 +2,7 @@ using System;
 using Tower.Simulation;
 using static Tower.Simulation.CoopInput;
 
-namespace Tower.Session.Playback;
+namespace Tower.Session.Practice;
 
 internal sealed class MovementLabDemo
 {

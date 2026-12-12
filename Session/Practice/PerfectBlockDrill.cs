@@ -1,7 +1,7 @@
 using Tower.Session.Configuration;
 using Tower.Simulation;
 
-namespace Tower.Session.Playback;
+namespace Tower.Session.Practice;
 
 // Each attempt uses the real bow, guard, projectile contacts and delayed inputs.
 // The drill only supplies the sparring partner's input and isolates the aim buttons.

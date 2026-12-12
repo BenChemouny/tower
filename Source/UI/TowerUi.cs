@@ -14,7 +14,6 @@ using Microsoft.Xna.Framework.Input;
 using Tower.App;
 using Tower.Input;
 using Tower.Presentation;
-using Tower.Session.Playback;
 using Tower.Simulation;
 
 namespace Tower.UI;

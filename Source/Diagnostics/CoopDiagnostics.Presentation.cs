@@ -7,7 +7,7 @@ using Tower.Input;
 using Tower.Presentation;
 using Tower.Session.Configuration;
 using Tower.Session.Netcode;
-using Tower.Session.Playback;
+using Tower.Session.Practice;
 using Tower.Simulation;
 
 namespace Tower.Diagnostics;

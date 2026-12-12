@@ -4,7 +4,7 @@ using Gum.GueDeriving;
 using Microsoft.Xna.Framework;
 using Tower.App;
 using Tower.Presentation;
-using Tower.Session.Playback;
+using Tower.Session.Practice;
 using Tower.Simulation;
 
 namespace Tower.UI;

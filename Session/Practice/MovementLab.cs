@@ -2,7 +2,7 @@ using System;
 using Tower.Session.Configuration;
 using Tower.Simulation;
 
-namespace Tower.Session.Playback;
+namespace Tower.Session.Practice;
 
 internal sealed class MovementLab
 {

@@ -3,9 +3,10 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Tower.Input;
 using Tower.Presentation;
+using Tower.Session;
 using Tower.Session.Configuration;
 using Tower.Session.Netcode;
-using Tower.Session.Playback;
+using Tower.Session.Practice;
 using Tower.Session.Steam;
 using Tower.Simulation;
 

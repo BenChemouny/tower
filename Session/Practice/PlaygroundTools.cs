@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 using Tower.Simulation;
 
-namespace Tower.Session.Playback;
+namespace Tower.Session.Practice;
 
 internal sealed class PlaygroundTools
 {
