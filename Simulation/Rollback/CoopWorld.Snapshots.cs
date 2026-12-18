@@ -13,18 +13,33 @@ public sealed partial class CoopWorld
     private static readonly int LegacySize = sizeof(int) + Unsafe.SizeOf<Counters>() + Unsafe.SizeOf<Actor>() * ActorCount
         + OldArrowBytes * ArrowCapacity + OldBulletBytes * BulletCapacity
         + Unsafe.SizeOf<Tile>() * DynamicTileCount + sizeof(int) * (2 * PlayerCapacity + PickupWords);
-    public const int StateVersion = 47;
+    public const int StateVersion = 62;
     private static readonly int CorpseStateSize = LegacySize + Unsafe.SizeOf<Corpse>() * CorpseCapacity;
     private static readonly int RingStateSize = CorpseStateSize + Unsafe.SizeOf<Chakram>() * PlayerCapacity;
     private static readonly int GuardStateSize = RingStateSize + sizeof(int) * (2 * ArrowCapacity + 4 * BulletCapacity)
         + Unsafe.SizeOf<GuardTiming>() * PlayerCapacity;
-    public static readonly int StateSize = GuardStateSize + Unsafe.SizeOf<ChakramSupport>() * PlayerCapacity;
+    private static readonly int SupportStateSize = GuardStateSize + Unsafe.SizeOf<ChakramSupport>() * PlayerCapacity;
+    private static readonly int ThrowerStateSize = SupportStateSize + sizeof(int) * PlayerCapacity;
+    private static readonly int RunStateSize = ThrowerStateSize + Unsafe.SizeOf<RunState>() + Unsafe.SizeOf<PlayerResult>() * PlayerCapacity;
+    private static readonly int RelayStateSize = RunStateSize + Unsafe.SizeOf<RelayState>() + sizeof(int) * PlayerCapacity;
+    private static readonly int RevivalStateSize = RelayStateSize + Unsafe.SizeOf<RevivalState>() * PlayerCapacity;
+    public static readonly int StateSize = RevivalStateSize + (RingSlots - PlayerCapacity) *
+        (Unsafe.SizeOf<Chakram>() + Unsafe.SizeOf<ChakramSupport>() + sizeof(int));
     public int SnapshotSize => SnapshotVersion switch
     {
-        42 => LegacySize, 43 => CorpseStateSize, 44 => RingStateSize, 45 => GuardStateSize, _ => StateSize
+        42 => LegacySize, 43 => CorpseStateSize, 44 => RingStateSize, 45 => GuardStateSize,
+        <= 51 => SupportStateSize, <= 53 => ThrowerStateSize, 54 => RunStateSize, <= 57 => RelayStateSize,
+        <= 59 => RevivalStateSize, _ => StateSize
     };
     private int SnapshotVersion => Tuning.LegacyCorpses ? 42 : Tuning.LegacyHalo ? 43 : Tuning.LegacyReflections ? 44 :
-        Tuning.LegacyFreeChakrams ? 45 : Tuning.LegacyProjectileInteractions ? 46 : StateVersion;
+        Tuning.LegacyFreeChakrams ? 45 : Tuning.LegacyProjectileInteractions ? 46 :
+        Tuning.LegacyFadedCarriers ? 47 : Tuning.LegacyProjectileSafety ? 48 :
+        Tuning.LegacyChakramImmunity ? 49 : Tuning.LegacyDashContacts ? 50 :
+        Tuning.LegacyChakramDeflectOnly ? 51 : Tuning.LegacyShotAssist ? 52 :
+        Tuning.LegacyUnlimitedRespawns ? 53 : Tuning.LegacyUnscoredPvP ? 54 : Tuning.LegacySharedLives ? 55 :
+        Tuning.LegacyOpenOvertime ? 56 : Tuning.LegacyNoGifts ? 57 : Tuning.LegacyChakramSelfHits ? 58 :
+        Tuning.LegacySingleInventory ? 59 : Tuning.LegacyLaunchClearance ? 60 :
+        Tuning.LegacyBulletContacts ? 61 : StateVersion;
 
     public byte[] InitialSnapshot()
     {
@@ -60,9 +75,27 @@ public sealed partial class CoopWorld
         Write(introInputs.AsSpan(), ref destination);
         Write(collectedPickups.AsSpan(), ref destination);
         if (!Tuning.LegacyCorpses) Write(corpses.AsSpan(), ref destination);
-        if (SnapshotVersion >= 44) Write(chakrams.AsSpan(), ref destination);
+        if (SnapshotVersion >= 44) Write(chakrams.AsSpan(0, PlayerCapacity), ref destination);
         if (SnapshotVersion >= 45) Write(guards.AsSpan(), ref destination);
-        if (SnapshotVersion >= 46) Write(chakramSupports.AsSpan(), ref destination);
+        if (SnapshotVersion >= 46) Write(chakramSupports.AsSpan(0, PlayerCapacity), ref destination);
+        if (SnapshotVersion >= 52) Write(chakramThrowers.AsSpan(0, PlayerCapacity), ref destination);
+        if (SnapshotVersion >= 54)
+        {
+            Write(MemoryMarshal.CreateReadOnlySpan(ref run, 1), ref destination);
+            Write(results.AsSpan(), ref destination);
+        }
+        if (SnapshotVersion >= 55)
+        {
+            Write(MemoryMarshal.CreateReadOnlySpan(ref relay, 1), ref destination);
+            Write(points.AsSpan(), ref destination);
+        }
+        if (SnapshotVersion >= 58) Write(revivals.AsSpan(), ref destination);
+        if (SnapshotVersion >= 60)
+        {
+            Write(chakrams.AsSpan(PlayerCapacity), ref destination);
+            Write(chakramSupports.AsSpan(PlayerCapacity), ref destination);
+            Write(chakramThrowers.AsSpan(PlayerCapacity), ref destination);
+        }
     }
 
     public void Load(ReadOnlySpan<byte> source)
@@ -91,9 +124,27 @@ public sealed partial class CoopWorld
         Read(introInputs.AsSpan(), ref source);
         Read(collectedPickups.AsSpan(), ref source);
         if (!Tuning.LegacyCorpses) Read(corpses.AsSpan(), ref source);
-        if (SnapshotVersion >= 44) Read(chakrams.AsSpan(), ref source);
+        if (SnapshotVersion >= 44) Read(chakrams.AsSpan(0, PlayerCapacity), ref source);
         if (SnapshotVersion >= 45) Read(guards.AsSpan(), ref source);
-        if (SnapshotVersion >= 46) Read(chakramSupports.AsSpan(), ref source);
+        if (SnapshotVersion >= 46) Read(chakramSupports.AsSpan(0, PlayerCapacity), ref source);
+        if (SnapshotVersion >= 52) Read(chakramThrowers.AsSpan(0, PlayerCapacity), ref source);
+        if (SnapshotVersion >= 54)
+        {
+            Read(MemoryMarshal.CreateSpan(ref run, 1), ref source);
+            Read(results.AsSpan(), ref source);
+        }
+        if (SnapshotVersion >= 55)
+        {
+            Read(MemoryMarshal.CreateSpan(ref relay, 1), ref source);
+            Read(points.AsSpan(), ref source);
+        }
+        if (SnapshotVersion >= 58) Read(revivals.AsSpan(), ref source);
+        if (SnapshotVersion >= 60)
+        {
+            Read(chakrams.AsSpan(PlayerCapacity), ref source);
+            Read(chakramSupports.AsSpan(PlayerCapacity), ref source);
+            Read(chakramThrowers.AsSpan(PlayerCapacity), ref source);
+        }
         ClearTickFeedback();
     }
 

@@ -21,14 +21,31 @@ internal sealed partial class TowerUi
     private Button pickerFocus;
     private bool DebugPicker => pickerUse != PickerUse.Play;
     private int FirstWorld => levelWorldIndex / banners.Length * banners.Length;
-    private int FirstLevel => worldLevelIndex / pickerRows.Length * pickerRows.Length;
+    private int PageSize => DebugPicker ? 4 : pickerRows.Length;
+    private int FirstLevel => worldLevelIndex / PageSize * PageSize;
+
+    private void AdjustRules(int delta)
+    {
+        if (party is not { Host: true, Prepared: false } || !practiceMode.IsVisible) return;
+        var rules = party.Rules;
+        if (pickerPvP)
+            party.SetRules(rules with { Rounds = (rules.Rounds - 1 + delta + 99) % 99 + 1 });
+        else
+        {
+            int size = party.Peers == 1 ? 11 : 10;
+            int current = loadoutFlow.UnlimitedPractice && party.Peers == 1 ? 10 : rules.Respawns;
+            int value = (current + delta + size) % size;
+            loadoutFlow.UnlimitedPractice = value == 10;
+            if (value != 10) party.SetRules(rules with { Respawns = value });
+        }
+        UpdatePickerView();
+    }
 
     public void OpenLevelPicker(Action<LevelFile> choose, PickerUse use = PickerUse.Play)
     {
         pickerUse = use;
         pickingLevel = false;
         loadoutStep = LoadoutStage.Empty;
-        lastLoadoutPad = GamePad.GetState(PlayerIndex.One);
         levelChosen = choose;
         showDiagnostics = showSpawn = false;
         string error = null;
@@ -50,7 +67,7 @@ internal sealed partial class TowerUi
         pickingLevel = false;
         rodPosition = 0;
         levelWorlds = availableLevels.Where(f => f.PvP == pickerPvP &&
-                f.World.StartsWith("visuals_", StringComparison.OrdinalIgnoreCase) == (group == PickerGroup.Studies))
+                LevelFiles.IsStudyWorld(f.World) == (group == PickerGroup.Studies))
             .Select(f => f.World).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         levelWorldIndex = 0;
         ChooseWorld(0);
@@ -131,8 +148,7 @@ internal sealed partial class TowerUi
     {
         if (!DebugPicker && party is { Host: false } or { Prepared: true }) return true;
         var pad = input.GamePad;
-        var previous = lastLoadoutPad;
-        lastLoadoutPad = pad;
+        var previous = input.PreviousPad;
         if (!input.IsActive) return true;
         bool Press(Buttons b) => pad.IsButtonDown(b) && previous.IsButtonUp(b);
         int horizontal = (input.Pressed(Keys.Right) || Press(Buttons.DPadRight) || Press(Buttons.LeftThumbstickRight) ? 1 : 0)
@@ -143,14 +159,24 @@ internal sealed partial class TowerUi
         {
             if ((!DebugPicker && !pickingLevel) || (DebugPicker && horizontal != 0))
                 ChooseWorld(levelWorldIndex + (horizontal != 0 ? horizontal : vertical));
-            else ChooseLevel(worldLevelIndex + (vertical != 0 ? vertical : horizontal));
+            else if (DebugPicker) ChooseLevel(worldLevelIndex + vertical);
+            else if (menus.Selected == practiceMode || menus.Selected == ruleDown || menus.Selected == ruleUp)
+            {
+                if (horizontal != 0) AdjustRules(horizontal);
+                else FocusPickerItem();
+            }
+            else if (vertical > 0 && worldLevelIndex + 4 >= worldLevels.Length && practiceMode.IsVisible)
+                pickerFocus = practiceMode;
+            else if (vertical >= 0 || worldLevelIndex >= 4)
+                ChooseLevel(worldLevelIndex + (vertical != 0 ? 4 * vertical : horizontal));
             audio.Play("ui-focus", .16f);
             return true;
         }
-        if (Press(Buttons.LeftShoulder) || Press(Buttons.RightShoulder))
+        bool nextMode = Press(Buttons.RightShoulder) || input.Pressed(Keys.E);
+        if (Press(Buttons.LeftShoulder) || input.Pressed(Keys.Q) || nextMode)
         {
             int count = DebugPicker ? 3 : 2;
-            SetPickerGroup((PickerGroup)(((int)pickerGroup + count + (Press(Buttons.RightShoulder) ? 1 : -1)) % count));
+            SetPickerGroup((PickerGroup)(((int)pickerGroup + count + (nextMode ? 1 : -1)) % count));
             audio.Play("ui-focus", .16f);
             return true;
         }

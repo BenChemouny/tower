@@ -7,6 +7,91 @@ namespace Tower.Headless.Tests;
 
 public sealed class LevelEditorTests
 {
+    [Test]
+    public void GroundStylesSurviveEditingAndSerializationWithoutChangingGameplay()
+    {
+        var editor = new LevelEditor(new LevelFile("visuals_2", "ground", ArenaDefinition.Default));
+        var start = new ArenaPoint(10, 10);
+        foreach (var style in Enum.GetValues<GroundStyle>())
+        {
+            editor.Place(ArenaPieceKind.SolidBlock, start, start, 0, groundStyle: style);
+            Assert.That(editor.Selected.Value.GroundStyle, Is.EqualTo(style));
+            start = new ArenaPoint(start.X + 10, 10);
+        }
+        var original = editor.Validate();
+        editor.SetGroundStyle(GroundStyle.RoseWindow);
+        Assert.That(editor.Dirty, Is.True);
+        Assert.That(LevelFiles.Fingerprint(editor.Validate()), Is.EqualTo(LevelFiles.Fingerprint(original)));
+        editor.Undo();
+        Assert.That(editor.Selected.Value.GroundStyle, Is.EqualTo(GroundStyle.Blackforge));
+        editor.Redo();
+        Assert.That(editor.Selected.Value.GroundStyle, Is.EqualTo(GroundStyle.RoseWindow));
+        editor.Undo();
+        var encoded = LevelFiles.Encode(original);
+        Assert.That(encoded, Does.Contain("BriarKeep").And.Not.Contain("Kilnwall"));
+        Assert.That(LevelFiles.Decode(encoded).Pieces.ToArray(), Is.EqualTo(original.Pieces.ToArray()));
+        editor.MirrorTerrain(false);
+        Assert.That(editor.Pieces.Any(p => p.GroundStyle == GroundStyle.Blackforge && p.Bounds.X == 360), Is.True);
+        editor.Place(ArenaPieceKind.OneWayPlatform, start, start, 0, groundStyle: GroundStyle.Moonstone);
+        editor.SetGroundStyle(GroundStyle.Blackforge);
+        Assert.That(editor.Selected.Value.GroundStyle, Is.EqualTo(default(GroundStyle)));
+    }
+
+    [Test]
+    public void GroundLightingIsOptionalAndSurvivesHistoryPlaytestAndSave()
+    {
+        var original = new LightingScene("#101020", new DirectionalLight("#7597BF", -36, -60, 30));
+        var editor = new LevelEditor(new LevelFile("visuals_2", "visuals_2", ArenaDefinition.Default) { Lighting = original });
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            string path = editor.Save(root.FullName);
+            Assert.That(File.ReadAllText(path), Does.Not.Contain("groundRim").And.Not.Contain("backdropShadows"));
+            var rim = new GroundRim(true);
+            var depth = new BackdropShadows(true);
+            editor.SetLighting(original with { GroundRim = rim });
+            Assert.That(editor.Dirty, Is.True);
+            editor.Undo();
+            Assert.That(editor.Dirty, Is.False);
+            editor.Redo();
+            editor.BeginGesture();
+            editor.SetLighting(editor.Lighting with { BackdropShadows = depth });
+            var adjusted = depth with { Reach = 21, Steps = 3, ContactRadius = 4, ContactStrength = 12 };
+            editor.SetLighting(editor.Lighting with { BackdropShadows = adjusted });
+            editor.EndGesture();
+            editor.Undo();
+            Assert.That(editor.Lighting.BackdropShadows, Is.Null);
+            editor.Redo();
+            var draft = editor.Draft();
+            Assert.That(draft.Lighting.BackdropShadows, Is.EqualTo(adjusted));
+            Assert.That(LevelFiles.Fingerprint(draft.Arena), Is.EqualTo(LevelFiles.Fingerprint(ArenaDefinition.Default)));
+            editor.Save(root.FullName);
+            var reopened = LevelFiles.List(root.FullName, includeStudies: true).Single();
+            Assert.That(reopened.Problem, Is.Null);
+            Assert.That(reopened.Lighting.GroundRim, Is.EqualTo(rim));
+            Assert.That(reopened.Lighting.BackdropShadows, Is.EqualTo(adjusted));
+            editor.SetLighting(editor.Lighting with { BackdropShadows = adjusted with { Enabled = false } });
+            Assert.That(editor.Dirty, Is.True);
+            editor.Save(root.FullName);
+            Assert.That(LevelFiles.List(root.FullName, includeStudies: true).Single().Lighting.BackdropShadows,
+                Is.EqualTo(adjusted with { Enabled = false }));
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Test]
+    public void GroundLightingRejectsInvalidBakeParameters()
+    {
+        var scene = LightingScene.Unlit;
+        foreach (var rim in new[] { new GroundRim(true, -1), new GroundRim(true, 101), new GroundRim(true, 50, 0),
+            new GroundRim(true, 50, 4) })
+            Assert.Throws<ArgumentException>(() => (scene with { GroundRim = rim }).Validate(ArenaDefinition.Default));
+        var d = new BackdropShadows(true);
+        foreach (var shadow in new[] { d with { Strength = 101 }, d with { Reach = 49 }, d with { Steps = 0 },
+            d with { ContactStrength = -1 }, d with { ContactRadius = 17 } })
+            Assert.Throws<ArgumentException>(() => (scene with { BackdropShadows = shadow }).Validate(ArenaDefinition.Default));
+    }
+
     [TestCase("visuals_1")]
     [TestCase("visuals_1-1")]
     public void VisualStudySavesAndReopensOnlyInTheToolsCatalog(string levelName)

@@ -1,0 +1,142 @@
+{
+  "pvP": false,
+  "wavesEnabled": false,
+  "background": "CrescentDrift",
+  "lighting": {
+    "ambient": "#363355",
+    "ambientIntensity": 61,
+    "groundRim": {
+      "enabled": true,
+      "strength": 55,
+      "width": 2
+    },
+    "backdropShadows": {
+      "enabled": true
+    }
+  },
+  "pieces": [
+    {
+      "kind": "Player1Spawn",
+      "x": 150,
+      "y": 188,
+      "width": 1,
+      "height": 1
+    },
+    {
+      "kind": "Player2Spawn",
+      "x": 344,
+      "y": 188,
+      "width": 1,
+      "height": 1
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 188,
+      "width": 420,
+      "height": 52,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 0,
+      "width": 40,
+      "height": 188,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 380,
+      "y": 0,
+      "width": 40,
+      "height": 188,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 40,
+      "y": 123,
+      "width": 36,
+      "height": 65,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 356,
+      "y": 123,
+      "width": 24,
+      "height": 65,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 40,
+      "y": 60,
+      "width": 48,
+      "height": 12,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 332,
+      "y": 60,
+      "width": 48,
+      "height": 12,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "GateLantern",
+      "x": 68,
+      "y": 108,
+      "width": 1,
+      "height": 1,
+      "lights": [
+        {
+          "color": "#9CFEEC",
+          "x": 0,
+          "y": 0,
+          "radius": 58,
+          "intensity": 86
+        }
+      ]
+    },
+    {
+      "kind": "GateLantern",
+      "x": 364,
+      "y": 108,
+      "width": 1,
+      "height": 1,
+      "lights": [
+        {
+          "color": "#9CFEEC",
+          "x": 0,
+          "y": 0,
+          "radius": 58,
+          "intensity": 86
+        }
+      ]
+    },
+    {
+      "kind": "BreakableBlock",
+      "x": 232,
+      "y": 148,
+      "width": 20,
+      "height": 40
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 115,
+      "y": 104,
+      "width": 70,
+      "height": 6
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 276,
+      "y": 104,
+      "width": 60,
+      "height": 6
+    }
+  ]
+}

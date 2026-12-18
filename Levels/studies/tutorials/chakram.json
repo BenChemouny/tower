@@ -1,0 +1,129 @@
+{
+  "pvP": false,
+  "wavesEnabled": false,
+  "background": "CrescentDrift",
+  "lighting": {
+    "ambient": "#373354",
+    "ambientIntensity": 61,
+    "groundRim": {
+      "enabled": true,
+      "strength": 55,
+      "width": 2
+    },
+    "backdropShadows": {
+      "enabled": true
+    }
+  },
+  "pieces": [
+    {
+      "kind": "Player1Spawn",
+      "x": 195,
+      "y": 188,
+      "width": 1,
+      "height": 1
+    },
+    {
+      "kind": "Player2Spawn",
+      "x": 344,
+      "y": 188,
+      "width": 1,
+      "height": 1
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 188,
+      "width": 420,
+      "height": 52,
+      "groundStyle": "Blackforge"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 0,
+      "width": 48,
+      "height": 188,
+      "groundStyle": "Blackforge"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 372,
+      "y": 0,
+      "width": 48,
+      "height": 188,
+      "groundStyle": "Blackforge"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 48,
+      "y": 46,
+      "width": 324,
+      "height": 16,
+      "groundStyle": "Blackforge"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 48,
+      "y": 62,
+      "width": 26,
+      "height": 52,
+      "groundStyle": "Blackforge"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 346,
+      "y": 62,
+      "width": 26,
+      "height": 52,
+      "groundStyle": "Blackforge"
+    },
+    {
+      "kind": "GateLantern",
+      "x": 90,
+      "y": 96,
+      "width": 1,
+      "height": 1,
+      "lights": [
+        {
+          "color": "#FEC669",
+          "x": 0,
+          "y": 0,
+          "radius": 58,
+          "intensity": 86
+        }
+      ]
+    },
+    {
+      "kind": "GateLantern",
+      "x": 330,
+      "y": 96,
+      "width": 1,
+      "height": 1,
+      "lights": [
+        {
+          "color": "#FEC669",
+          "x": 0,
+          "y": 0,
+          "radius": 58,
+          "intensity": 86
+        }
+      ]
+    },
+    {
+      "kind": "GateLantern",
+      "x": 210,
+      "y": 78,
+      "width": 1,
+      "height": 1,
+      "lights": [
+        {
+          "color": "#FEC669",
+          "x": 0,
+          "y": 0,
+          "radius": 58,
+          "intensity": 86
+        }
+      ]
+    }
+  ]
+}

@@ -1,199 +1,459 @@
-[
-  {
-    "kind": "Player1Spawn",
-    "x": 46,
-    "y": 70,
-    "width": 1,
-    "height": 1,
-    "travel": 0
-  },
-  {
-    "kind": "Player2Spawn",
-    "x": 374,
-    "y": 70,
-    "width": 1,
-    "height": 1,
-    "travel": 0
-  },
-  {
-    "kind": "SolidBlock",
-    "x": 10,
-    "y": 70,
-    "width": 70,
-    "height": 10,
-    "travel": 0
-  },
-  {
-    "kind": "SolidBlock",
-    "x": 340,
-    "y": 70,
-    "width": 70,
-    "height": 10,
-    "travel": 0
-  },
-  {
-    "kind": "SolidBlock",
-    "x": 0,
-    "y": 170,
-    "width": 70,
-    "height": 10,
-    "travel": 0
-  },
-  {
-    "kind": "SolidBlock",
-    "x": 350,
-    "y": 170,
-    "width": 70,
-    "height": 10,
-    "travel": 0
-  },
-  {
-    "kind": "SolidBlock",
-    "x": 140,
-    "y": 105,
-    "width": 140,
-    "height": 10,
-    "travel": 0
-  },
-  {
-    "kind": "SolidBlock",
-    "x": 140,
-    "y": 200,
-    "width": 140,
-    "height": 10,
-    "travel": 0
-  },
-  {
-    "kind": "VerticalPlatform",
-    "x": 100,
-    "y": 95,
-    "width": 20,
-    "height": 10,
-    "travel": 100,
-    "flipped": true
-  },
-  {
-    "kind": "VerticalPlatform",
-    "x": 300,
-    "y": 95,
-    "width": 20,
-    "height": 10,
-    "travel": 100
-  },
-  {
-    "kind": "OneWayPlatform",
-    "x": 170,
-    "y": 155,
-    "width": 80,
-    "height": 10,
-    "travel": 0
-  },
-  {
-    "kind": "BreakableBlock",
-    "x": 130,
-    "y": 125,
-    "width": 10,
-    "height": 30,
-    "travel": 0
-  },
-  {
-    "kind": "BreakableBlock",
-    "x": 280,
-    "y": 125,
-    "width": 10,
-    "height": 30,
-    "travel": 0
-  },
-  {
-    "kind": "FallingPlatform",
-    "x": 20,
-    "y": 120,
-    "width": 30,
-    "height": 10,
-    "travel": 0
-  },
-  {
-    "kind": "JumpPad",
-    "x": 201,
-    "y": 197,
-    "width": 20,
-    "height": 3,
-    "travel": 0
-  },
-  {
-    "kind": "Glass",
-    "x": 0,
-    "y": 40,
-    "width": 10,
-    "height": 40,
-    "travel": 0
-  },
-  {
-    "kind": "Glass",
-    "x": 410,
-    "y": 40,
-    "width": 10,
-    "height": 40,
-    "travel": 0
-  },
-  {
-    "kind": "Crusher",
-    "x": 180,
-    "y": 50,
-    "width": 60,
-    "height": 10,
-    "travel": 50
-  },
-  {
-    "kind": "FlyingEye",
-    "x": 33,
-    "y": 150,
-    "width": 1,
-    "height": 1,
-    "travel": 0
-  },
-  {
-    "kind": "FlyingEye",
-    "x": 387,
-    "y": 150,
-    "width": 1,
-    "height": 1,
-    "travel": 0
-  },
-  {
-    "kind": "FlyingEye",
-    "x": 203,
-    "y": 30,
-    "width": 1,
-    "height": 1,
-    "travel": 0
-  },
-  {
-    "kind": "Archer",
-    "x": 203,
-    "y": 50,
-    "width": 1,
-    "height": 1,
-    "travel": 0,
-    "wave": 1,
-    "flipped": true
-  },
-  {
-    "kind": "Archer",
-    "x": 217,
-    "y": 50,
-    "width": 1,
-    "height": 1,
-    "travel": 0,
-    "wave": 1
-  },
-  {
-    "kind": "BellEye",
-    "x": 203,
-    "y": 40,
-    "width": 1,
-    "height": 1,
-    "travel": 0,
-    "wave": 2
+{
+  "pvP": false,
+  "wavesEnabled": true,
+  "pieces": [
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 0,
+      "width": 40,
+      "height": 20,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 380,
+      "y": 0,
+      "width": 40,
+      "height": 20,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 20,
+      "width": 25,
+      "height": 50,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 395,
+      "y": 20,
+      "width": 25,
+      "height": 50,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 70,
+      "width": 55,
+      "height": 10,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 365,
+      "y": 70,
+      "width": 55,
+      "height": 10,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 140,
+      "width": 95,
+      "height": 20,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 325,
+      "y": 140,
+      "width": 95,
+      "height": 20,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 160,
+      "width": 55,
+      "height": 10,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 365,
+      "y": 160,
+      "width": 55,
+      "height": 10,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 170,
+      "width": 25,
+      "height": 50,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 395,
+      "y": 170,
+      "width": 25,
+      "height": 50,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 220,
+      "width": 120,
+      "height": 20,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 300,
+      "y": 220,
+      "width": 120,
+      "height": 20,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 25,
+      "y": 50,
+      "width": 24,
+      "height": 20,
+      "groundStyle": "BriarKeep"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 371,
+      "y": 50,
+      "width": 24,
+      "height": 20,
+      "groundStyle": "BriarKeep"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 80,
+      "width": 36,
+      "height": 10,
+      "groundStyle": "BriarKeep"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 384,
+      "y": 80,
+      "width": 36,
+      "height": 10,
+      "groundStyle": "BriarKeep"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 98,
+      "y": 96,
+      "width": 48,
+      "height": 14,
+      "groundStyle": "BriarKeep"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 274,
+      "y": 96,
+      "width": 48,
+      "height": 14,
+      "groundStyle": "BriarKeep"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 80,
+      "y": 200,
+      "width": 40,
+      "height": 20,
+      "groundStyle": "BriarKeep"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 300,
+      "y": 200,
+      "width": 40,
+      "height": 20,
+      "groundStyle": "BriarKeep"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 166,
+      "y": 130,
+      "width": 88,
+      "height": 25,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 176,
+      "y": 155,
+      "width": 68,
+      "height": 10,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 191,
+      "y": 165,
+      "width": 38,
+      "height": 10,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 160,
+      "y": 120,
+      "width": 100,
+      "height": 12,
+      "groundStyle": "BriarKeep"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 166,
+      "y": 155,
+      "width": 16,
+      "height": 31,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 238,
+      "y": 155,
+      "width": 16,
+      "height": 31,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 160,
+      "y": 186,
+      "width": 28,
+      "height": 14,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 232,
+      "y": 186,
+      "width": 28,
+      "height": 14,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 165,
+      "y": 200,
+      "width": 18,
+      "height": 12,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 237,
+      "y": 200,
+      "width": 18,
+      "height": 12,
+      "groundStyle": "Kilnwall"
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 114,
+      "y": 163,
+      "width": 34,
+      "height": 5
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 272,
+      "y": 163,
+      "width": 34,
+      "height": 5
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 51,
+      "y": 182,
+      "width": 30,
+      "height": 5
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 339,
+      "y": 182,
+      "width": 30,
+      "height": 5
+    },
+    {
+      "kind": "JumpPad",
+      "x": 42,
+      "y": 217,
+      "width": 20,
+      "height": 3
+    },
+    {
+      "kind": "JumpPad",
+      "x": 358,
+      "y": 217,
+      "width": 20,
+      "height": 3
+    },
+    {
+      "kind": "GateLantern",
+      "x": 19,
+      "y": 102,
+      "width": 1,
+      "height": 1,
+      "lights": [
+        {
+          "color": "#FFB452",
+          "radius": 62,
+          "x": 0,
+          "y": 0,
+          "intensity": 100,
+          "castsShadows": true
+        }
+      ]
+    },
+    {
+      "kind": "GateLantern",
+      "x": 401,
+      "y": 102,
+      "width": 1,
+      "height": 1,
+      "lights": [
+        {
+          "color": "#FFB452",
+          "radius": 62,
+          "x": 0,
+          "y": 0,
+          "intensity": 100,
+          "castsShadows": true
+        }
+      ]
+    },
+    {
+      "kind": "Player1Spawn",
+      "x": 64,
+      "y": 140,
+      "width": 1,
+      "height": 1
+    },
+    {
+      "kind": "Player2Spawn",
+      "x": 292,
+      "y": 96,
+      "width": 1,
+      "height": 1
+    },
+    {
+      "kind": "Player3Spawn",
+      "x": 124,
+      "y": 96,
+      "width": 1,
+      "height": 1
+    },
+    {
+      "kind": "Player4Spawn",
+      "x": 318,
+      "y": 200,
+      "width": 1,
+      "height": 1
+    },
+    {
+      "kind": "FlyingEye",
+      "x": 374,
+      "y": 134,
+      "width": 1,
+      "height": 1,
+      "wave": 0,
+      "flipped": true,
+      "spawnDelayTicks": 0
+    },
+    {
+      "kind": "FlyingEye",
+      "x": 189,
+      "y": 73,
+      "width": 1,
+      "height": 1,
+      "wave": 0,
+      "flipped": false,
+      "spawnDelayTicks": 0
+    },
+    {
+      "kind": "Archer",
+      "x": 358,
+      "y": 140,
+      "width": 1,
+      "height": 1,
+      "wave": 1,
+      "flipped": true,
+      "spawnDelayTicks": 0
+    },
+    {
+      "kind": "FlyingEye",
+      "x": 241,
+      "y": 79,
+      "width": 1,
+      "height": 1,
+      "wave": 1,
+      "flipped": true,
+      "spawnDelayTicks": 0
+    },
+    {
+      "kind": "FlyingEye",
+      "x": 82,
+      "y": 193,
+      "width": 1,
+      "height": 1,
+      "wave": 1,
+      "flipped": false,
+      "spawnDelayTicks": 100
+    },
+    {
+      "kind": "Barrier",
+      "x": 203,
+      "y": 98,
+      "width": 14,
+      "height": 14,
+      "wave": 1,
+      "lights": [
+        {
+          "color": "#88E9FD",
+          "radius": 32,
+          "x": 0,
+          "y": 0,
+          "intensity": 52,
+          "castsShadows": true
+        }
+      ]
+    }
+  ],
+  "background": "CumulusBlue",
+  "lighting": {
+    "ambient": "#412B46",
+    "directional": {
+      "color": "#FFD895",
+      "towardX": -36,
+      "towardY": -60,
+      "intensity": 65
+    },
+    "lights": [],
+    "ambientIntensity": 76,
+    "groundRim": {
+      "enabled": true,
+      "strength": 50,
+      "width": 2
+    },
+    "backdropShadows": {
+      "enabled": true,
+      "strength": 63,
+      "reach": 16,
+      "steps": 5,
+      "contactStrength": 20,
+      "contactRadius": 6
+    }
   }
-]
+}

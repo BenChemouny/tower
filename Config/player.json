@@ -1,6 +1,15 @@
 {
   "StartingArrows": 3,
   "ArrowInventoryCapacity": 12,
+  "Respawn": {
+    "DelayTicks": 90,
+    "ProtectionTicks": 60,
+    "ReviveStartDistancePixels": 16,
+    "ReviveHoldDistancePixels": 24,
+    "ReviveHoldTicks": 30,
+    "RevivedProtectionTicks": 90,
+    "ReviverProtectionTicks": 30
+  },
   "ShieldProtectionTicks": 12,
   "ShieldRecoilPercent": 45,
   "ShieldRecoilLiftSpeed": 54,

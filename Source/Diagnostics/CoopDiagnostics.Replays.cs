@@ -109,7 +109,7 @@ internal static partial class CoopDiagnostics
             if (launch.Kind != ImpactKind.WallJump)
                 continue;
 
-            fixedWorld.Step(playback.AppliedInput, 0, playback.Seeking);
+            fixedWorld.Step(playback.AppliedInput, 0, playback.Assist);
             int launchTick = fixedWorld.Tick;
             if (!fixedWorld.Impacts.Any(impact => impact.Kind == ImpactKind.WallJump && impact.Target == 0 &&
                     impact.Vx == launch.Vx && impact.Vy == launch.Vy) ||
@@ -122,7 +122,7 @@ internal static partial class CoopDiagnostics
             {
                 if (!playback.Advance())
                     throw new InvalidOperationException("Replay ended before the original dash expiry.");
-                fixedWorld.Step(playback.AppliedInput, 0, playback.Seeking);
+                fixedWorld.Step(playback.AppliedInput, 0, playback.Assist);
             }
 
             var old = playback.World.Actors[0];

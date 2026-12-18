@@ -29,6 +29,13 @@ internal sealed class MatchLoadout
     public int Peer { get; }
     public int Peers => revisions.Length;
     public bool Host => Peer == 0;
+    public MatchRules Rules { get; private set; } = MatchRules.Default;
+
+    public void SetRules(MatchRules rules)
+    {
+        if (Host && Picking && !Prepared && rules.Valid) Rules = rules;
+    }
+
     public bool Picking { get; private set; }
     public readonly record struct Cursor(bool PvP, string World, string Level, bool InWorld);
     public Cursor Focus { get; private set; }
@@ -65,6 +72,17 @@ internal sealed class MatchLoadout
             foreach (var pad in pads)
                 if (pad.Stage != LoadoutStage.Empty) count++;
             return count;
+        }
+    }
+
+    // Extra controllers on one PC cannot stand in for another PC's first packet.
+    public bool AllPeersPresent
+    {
+        get
+        {
+            for (int peer = 0; peer < Peers; peer++)
+                if (pads[peer, 0].Stage == LoadoutStage.Empty) return false;
+            return true;
         }
     }
 
@@ -136,6 +154,17 @@ internal sealed class MatchLoadout
         if (Host) Picking = false;
     }
 
+    public MatchLoadout ContinueLocal()
+    {
+        if (Peers != 1 || !Committed)
+            throw new InvalidOperationException("A completed local selection is required.");
+        var next = new MatchLoadout(0, 1) { Rules = Rules };
+        for (int pad = 0; pad < 4; pad++)
+            next.Choose(pad, Local(pad));
+        next.OpenPicker();
+        return next;
+    }
+
     public bool OpenPicker()
     {
         if (!Host || !AllReady || Prepared) return false;
@@ -150,7 +179,8 @@ internal sealed class MatchLoadout
 
     public bool Select(LevelFile level)
     {
-        if (!Host || !Picking || !AllReady || Prepared || level?.Arena == null || level.Arena.PlayerSpawnCapacity < Count) return false;
+        if (!Host || !Picking || !AllReady || Prepared || level?.Arena == null || level.Arena.PlayerSpawnCapacity < Count ||
+            level.PvP && Count < 2) return false;
         levelKey = SteamLevelSelection.Encode(level);
         expected = (uint[])revisions.Clone();
         proposal++;
@@ -185,6 +215,8 @@ internal sealed class MatchLoadout
             w.Write(Focus.World ?? "");
             w.Write(Focus.Level ?? "");
             w.Write(Focus.InWorld);
+            w.Write((byte)Rules.Respawns);
+            w.Write((byte)Rules.Rounds);
             w.Write(Committed);
             w.Write(proposal);
             w.Write(levelKey);
@@ -217,6 +249,9 @@ internal sealed class MatchLoadout
             {
                 Picking = r.ReadBoolean();
                 Focus = new(r.ReadBoolean(), r.ReadString(), r.ReadString(), r.ReadBoolean());
+                var rules = new MatchRules(r.ReadByte(), r.ReadByte());
+                if (!rules.Valid) throw new InvalidDataException();
+                Rules = rules;
                 bool commit = r.ReadBoolean();
                 proposal = r.ReadUInt32();
                 string key = r.ReadString();

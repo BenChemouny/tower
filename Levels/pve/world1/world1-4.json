@@ -1,0 +1,492 @@
+{
+  "pvP": false,
+  "wavesEnabled": true,
+  "pieces": [
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 0,
+      "width": 35,
+      "height": 19,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 385,
+      "y": 0,
+      "width": 35,
+      "height": 19,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 19,
+      "width": 18,
+      "height": 39,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 402,
+      "y": 19,
+      "width": 18,
+      "height": 39,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 58,
+      "width": 54,
+      "height": 12,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 366,
+      "y": 58,
+      "width": 54,
+      "height": 12,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 127,
+      "width": 72,
+      "height": 14,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 348,
+      "y": 127,
+      "width": 72,
+      "height": 14,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 141,
+      "width": 38,
+      "height": 14,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 382,
+      "y": 141,
+      "width": 38,
+      "height": 14,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 155,
+      "width": 18,
+      "height": 60,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 402,
+      "y": 155,
+      "width": 18,
+      "height": 60,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 215,
+      "width": 93,
+      "height": 25,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 327,
+      "y": 215,
+      "width": 93,
+      "height": 25,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 109,
+      "y": 109,
+      "width": 45,
+      "height": 15,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 266,
+      "y": 109,
+      "width": 45,
+      "height": 15,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 118,
+      "y": 124,
+      "width": 27,
+      "height": 13,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 275,
+      "y": 124,
+      "width": 27,
+      "height": 13,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 126,
+      "y": 137,
+      "width": 11,
+      "height": 9,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 283,
+      "y": 137,
+      "width": 11,
+      "height": 9,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 25,
+      "y": 202,
+      "width": 53,
+      "height": 13,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 342,
+      "y": 202,
+      "width": 53,
+      "height": 13,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 84,
+      "y": 171,
+      "width": 60,
+      "height": 12,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 276,
+      "y": 171,
+      "width": 60,
+      "height": 12,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 98,
+      "y": 183,
+      "width": 32,
+      "height": 10,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 290,
+      "y": 183,
+      "width": 32,
+      "height": 10,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 156,
+      "y": 0,
+      "width": 108,
+      "height": 11,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 176,
+      "y": 11,
+      "width": 68,
+      "height": 7,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 175,
+      "y": 158,
+      "width": 70,
+      "height": 14,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 184,
+      "y": 172,
+      "width": 52,
+      "height": 13,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 198,
+      "y": 185,
+      "width": 24,
+      "height": 12,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 189,
+      "y": 230,
+      "width": 42,
+      "height": 10,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 49,
+      "y": 92,
+      "width": 37,
+      "height": 5
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 334,
+      "y": 92,
+      "width": 37,
+      "height": 5
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 48,
+      "y": 167,
+      "width": 29,
+      "height": 5
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 343,
+      "y": 167,
+      "width": 29,
+      "height": 5
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 141,
+      "y": 211,
+      "width": 37,
+      "height": 5
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 242,
+      "y": 211,
+      "width": 37,
+      "height": 5
+    },
+    {
+      "kind": "JumpPad",
+      "x": 49,
+      "y": 199,
+      "width": 20,
+      "height": 3
+    },
+    {
+      "kind": "JumpPad",
+      "x": 351,
+      "y": 199,
+      "width": 20,
+      "height": 3
+    },
+    {
+      "kind": "GateLantern",
+      "x": 20,
+      "y": 82,
+      "width": 1,
+      "height": 1,
+      "lights": [
+        {
+          "color": "#FFB452",
+          "radius": 62,
+          "x": 0,
+          "y": 0,
+          "intensity": 96,
+          "castsShadows": true
+        }
+      ]
+    },
+    {
+      "kind": "GateLantern",
+      "x": 400,
+      "y": 82,
+      "width": 1,
+      "height": 1,
+      "lights": [
+        {
+          "color": "#FFB452",
+          "radius": 62,
+          "x": 0,
+          "y": 0,
+          "intensity": 96,
+          "castsShadows": true
+        }
+      ]
+    },
+    {
+      "kind": "Player1Spawn",
+      "x": 48,
+      "y": 127,
+      "width": 1,
+      "height": 1
+    },
+    {
+      "kind": "Player2Spawn",
+      "x": 289,
+      "y": 109,
+      "width": 1,
+      "height": 1
+    },
+    {
+      "kind": "Player3Spawn",
+      "x": 116,
+      "y": 171,
+      "width": 1,
+      "height": 1
+    },
+    {
+      "kind": "Player4Spawn",
+      "x": 320,
+      "y": 171,
+      "width": 1,
+      "height": 1
+    },
+    {
+      "kind": "Barrier",
+      "x": 203,
+      "y": 137,
+      "width": 14,
+      "height": 14,
+      "wave": 2,
+      "lights": [
+        {
+          "color": "#88E9FD",
+          "radius": 32,
+          "x": 0,
+          "y": 0,
+          "intensity": 52,
+          "castsShadows": true
+        }
+      ]
+    },
+    {
+      "kind": "FlyingEye",
+      "x": 210,
+      "y": 79,
+      "width": 1,
+      "height": 1,
+      "wave": 0,
+      "flipped": false,
+      "spawnDelayTicks": 0
+    },
+    {
+      "kind": "FlyingEye",
+      "x": 248,
+      "y": 134,
+      "width": 1,
+      "height": 1,
+      "wave": 0,
+      "flipped": true,
+      "spawnDelayTicks": 90
+    },
+    {
+      "kind": "Archer",
+      "x": 52,
+      "y": 127,
+      "width": 1,
+      "height": 1,
+      "wave": 1,
+      "flipped": false,
+      "spawnDelayTicks": 0
+    },
+    {
+      "kind": "ArmorArcher",
+      "x": 370,
+      "y": 127,
+      "width": 1,
+      "height": 1,
+      "wave": 1,
+      "flipped": true,
+      "spawnDelayTicks": 65
+    },
+    {
+      "kind": "FlyingEye",
+      "x": 208,
+      "y": 84,
+      "width": 1,
+      "height": 1,
+      "wave": 1,
+      "flipped": false,
+      "spawnDelayTicks": 98
+    },
+    {
+      "kind": "BellEye",
+      "x": 210,
+      "y": 81,
+      "width": 1,
+      "height": 1,
+      "wave": 2,
+      "flipped": false,
+      "spawnDelayTicks": 0
+    }
+  ],
+  "background": "CrescentDrift",
+  "lighting": {
+    "ambient": "#18142C",
+    "directional": {
+      "color": "#9EBBFF",
+      "towardX": -36,
+      "towardY": -60,
+      "intensity": 46
+    },
+    "lights": [
+      {
+        "color": "#FFD285",
+        "radius": 73,
+        "x": 210,
+        "y": 43,
+        "intensity": 55,
+        "castsShadows": true
+      }
+    ],
+    "ambientIntensity": 71,
+    "groundRim": {
+      "enabled": true,
+      "strength": 50,
+      "width": 2
+    },
+    "backdropShadows": {
+      "enabled": true,
+      "strength": 63,
+      "reach": 16,
+      "steps": 5,
+      "contactStrength": 20,
+      "contactRadius": 6
+    }
+  }
+}

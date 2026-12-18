@@ -12,6 +12,7 @@ internal sealed class ArenaLightingRenderer : IDisposable
 {
     private const int Width = CoopWorld.Width, Height = CoopWorld.Height;
     private readonly Texture2D overlay, lightMap;
+    public GroundLighting Ground { get; }
     private readonly Vector4[] ambientBake = new Vector4[Width * Height];
     private readonly Color[] directionalMap = new Color[Width * Height];
     private readonly bool[] walls = new bool[Width * Height];
@@ -31,6 +32,7 @@ internal sealed class ArenaLightingRenderer : IDisposable
 
     public ArenaLightingRenderer(GraphicsDevice device)
     {
+        Ground = new GroundLighting(device);
         overlay = new Texture2D(device, Width, Height);
         lightMap = new Texture2D(device, Width, Height);
     }
@@ -45,15 +47,15 @@ internal sealed class ArenaLightingRenderer : IDisposable
     {
         bool geometryChanged = bakedSolids == null || !solids.SequenceEqual(bakedSolids);
         bool sceneChanged = !ReferenceEquals(scene, settings);
-        bool rebuild = geometryChanged || sceneChanged;
+        bool lightsChanged = sceneChanged && !ReferenceEquals(settings.Lights, scene?.Lights);
         bool baseChanged = geometryChanged || settings.Directional != scene?.Directional ||
             settings.Ambient != scene?.Ambient || settings.AmbientIntensity != scene?.AmbientIntensity;
-        if (rebuild)
+        if (geometryChanged || sceneChanged)
         {
             scene = settings;
             if (geometryChanged) bakedSolids = solids.ToArray();
             if (baseChanged) BakeDirectional();
-            if (sceneChanged)
+            if (lightsChanged || emitters == null)
             {
                 var lights = scene.Lights ?? [];
                 var updated = new Emitter[lights.Length];
@@ -63,6 +65,7 @@ internal sealed class ArenaLightingRenderer : IDisposable
                 emitters = updated;
             }
         }
+        Ground.Prepare(settings, walls);
         Span<ArenaRect> moving = stackalloc ArenaRect[ArenaDefinition.DynamicCapacity];
         int movingCount = 0;
         if (world != null)
@@ -72,7 +75,7 @@ internal sealed class ArenaLightingRenderer : IDisposable
         ReadOnlySpan<ArenaRect> blockers = world == null ? previewBlockers : moving[..movingCount];
         Span<ArenaRect> nearby = blockers.Length <= ArenaDefinition.DynamicCapacity
             ? stackalloc ArenaRect[ArenaDefinition.DynamicCapacity] : new ArenaRect[blockers.Length];
-        bool changed = rebuild;
+        bool changed = baseChanged || lightsChanged;
         foreach (var emitter in emitters)
         {
             var light = emitter.Definition;
@@ -154,7 +157,7 @@ internal sealed class ArenaLightingRenderer : IDisposable
         lightMap.SetData(illumination);
     }
 
-    private static float DirectionalVisibility(bool[] walls, int x, int y, int dx, int dy)
+    internal static float DirectionalVisibility(bool[] walls, int x, int y, int dx, int dy)
     {
         int ax = Math.Abs(dx), ay = Math.Abs(dy), sx = Math.Sign(dx), sy = Math.Sign(dy);
         int error = ax - ay, steps = Math.Max(ax, ay);
@@ -226,6 +229,8 @@ internal sealed class ArenaLightingRenderer : IDisposable
 
     public Color EntityTint(Vector2 position, int heightOffset = 0)
     {
+        if (scene.AmbientIntensity == 0 && scene.Directional == null && emitters.Length == 0 &&
+            (scene.GroundRim != null || scene.BackdropShadows != null)) return Color.White;
         int x = ((int)MathF.Floor(position.X) % Width + Width) % Width;
         int y = (((int)MathF.Floor(position.Y) - heightOffset) % Height + Height) % Height;
         var light = illumination[y * Width + x].ToVector3();
@@ -233,11 +238,17 @@ internal sealed class ArenaLightingRenderer : IDisposable
         return new Color(Vector3.Min(Vector3.One, new Vector3(.62f) + light * .82f));
     }
 
-    public void Draw(SpriteBatch batch, LightingView view) =>
+    public void Draw(SpriteBatch batch, LightingView view)
+    {
+        if (view == LightingView.Original) return;
         batch.Draw(view == LightingView.LightingOnly ? lightMap : overlay, Vector2.Zero, Color.White);
+        if (view == LightingView.LightingOnly) Ground.DrawShadows(batch);
+        Ground.DrawRim(batch);
+    }
 
     public void Dispose()
     {
+        Ground.Dispose();
         overlay.Dispose();
         lightMap.Dispose();
     }

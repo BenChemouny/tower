@@ -2,6 +2,11 @@ using System;
 
 namespace Tower.Simulation;
 
+public readonly record struct ShotAssistMode(bool Launch, bool Flight)
+{
+    public static ShotAssistMode Both => new(true, true);
+}
+
 [Flags]
 public enum CoopInput : ushort
 {

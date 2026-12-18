@@ -9,41 +9,11 @@ namespace Tower.UI;
 
 internal sealed partial class TowerUi
 {
-    private static void WidenMenu(ContainerRuntime page)
-    {
-        // Convert the original menu coordinates once at initialization. Window resizing
-        // changes only the Gum camera zoom and canvas offset.
-        page.Width = CanvasWidth;
-        page.Children[0].Width = CanvasWidth - 28;
-        const float scale = (CanvasWidth - 72f) / (PanelWidth - 72f);
-        for (int i = 1; i < page.Children.Count; i++)
-        {
-            var element = page.Children[i];
-            element.X = 36 + (element.X - 36) * scale;
-            if (element.WidthUnits == DimensionUnitType.Absolute)
-                element.Width *= scale;
-        }
-    }
-
     private ContainerRuntime Layer()
     {
         var layer = new ContainerRuntime { Width = PanelWidth, Height = Height, HasEvents = false };
         canvas.Children.Add(layer);
         return layer;
-    }
-
-    private ContainerRuntime Page(int width = PanelWidth)
-    {
-        var page = Layer();
-        page.Width = width;
-        page.Children.Add(theme.Frame(14, 14, width - 28, 452, new Color(74, 66, 99)));
-        return page;
-    }
-
-    private void Header(ContainerRuntime layer, string title, string subtitle)
-    {
-        PixelUiTheme.Font(Label(layer, title, 36, 39), "Silkscreen");
-        Label(layer, subtitle, 38, 80, Mint);
     }
 
     private static void Rect(ContainerRuntime layer, int x, int y, int width, int height, Color color) =>
@@ -82,16 +52,6 @@ internal sealed partial class TowerUi
         return label;
     }
 
-    private TextRuntime ConnectionLabel(ContainerRuntime layer, int y)
-    {
-        var label = Label(layer, "", 48, y, Amber);
-        label.Width = 544;
-        label.WidthUnits = DimensionUnitType.Absolute;
-        label.MaxNumberOfLines = 2;
-        label.IsTruncatingWithEllipsisOnLastLine = true;
-        return label;
-    }
-
     private Button Action(ContainerRuntime layer, string text, int x, int y, int width, Action click, int height = 38)
     {
         var button = new Button { X = x, Y = y, Width = width, Height = height, Text = text };
@@ -106,7 +66,7 @@ internal sealed partial class TowerUi
         }
         string cue = text switch
         {
-            "BACK" or "MENU" or "QUIT" => "ui-back",
+            "Back" or "Main menu" or "BACK" or "CANCEL" or "MENU" or "QUIT" => "ui-back",
             "READY" or "CONNECT" => "ui-ready",
             _ => "ui-confirm"
         };
@@ -126,12 +86,6 @@ internal sealed partial class TowerUi
             settingsControls.Add(button);
         else if (layer == levelPicker)
             levelControls.Add(button);
-        else if (layer == quit)
-            quitControls.Add(button);
-        else if (layer == udp)
-            udpControls.Add(button);
-        else if (layer == steamPanel)
-            steamControls.Add(button);
         return button;
     }
 

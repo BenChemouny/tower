@@ -1,10 +1,17 @@
 {
+  "InventoryCapacity": 1,
   "Throw": {
     "TeammateDamage": true,
     "ArrowSelfDamage": true,
     "ArrowLaunchAssistRange": 36,
     "ArrowLaunchAssistTurn": 320,
     "ArrowSeekTurn": 16,
+    "Targeting": {
+      "LaunchConeDegrees": 65,
+      "SeekConeDegrees": 40,
+      "PreferAlignedTargets": true,
+      "SeekAfterPerfectBlock": true
+    },
     "ArrowTinkRadiusPixels": 3,
     "ArrowTinkBounceSpeed": 58,
     "ArrowShieldBounceSpeed": 42,

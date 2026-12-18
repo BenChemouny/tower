@@ -23,7 +23,7 @@ public sealed partial class CoopWorld : IMovementWorld
     public int PlayerCount { get; }
     public bool Solo { get; }
     public int Tick => counters.Tick;
-    public int ActionTick => Tick - counters.SlowTicks;
+    public int ActionTick => Tick - run.Started - counters.SlowTicks;
     public const int WaveIntroTicks = 120, DebugSpawnFadeTicks = 30;
     public int WaveIntroRemaining => Math.Max(0, counters.WaveIntroUntil - Tick);
     public bool IsTangible(int id) => actors[id].Respawn == 0 && Tick >= actors[id].SpawnUntil;
@@ -53,11 +53,14 @@ public sealed partial class CoopWorld : IMovementWorld
             source >= 0 ? actors[source] : default, jumpPad: jumpPad));
     }
 
-    public CoopWorld(GameplayTuning tuning, bool solo = false, ArenaDefinition arena = null, int playerCount = 2, int peltastMask = 0, int chakramMask = 0)
+    public CoopWorld(GameplayTuning tuning, bool solo = false, ArenaDefinition arena = null, int playerCount = 2, int peltastMask = 0, int chakramMask = 0, bool playRun = false)
     {
         Tuning = tuning ?? throw new ArgumentNullException(nameof(tuning));
         chakramSpeed = FixedMath.SpeedPerTick(tuning.Chakram.FlightSpeedPixelsPerSecond);
         chakramSpin = tuning.Chakram.CompileSpin();
+        bowAssist = ShotAssist.Compile(tuning.Arrows, tuning);
+        spearAssist = ShotAssist.Compile(tuning.Peltast.Throw, tuning);
+        archerAssist = tuning.LegacyShotAssist ? bowAssist : ShotAssist.Compile(tuning.Enemies.Archer.ShotAssist);
         Impacts = impacts.AsReadOnly();
         PlayerCount = solo ? 1 : playerCount;
         if (PlayerCount is < 1 or > PlayerCapacity)
@@ -66,6 +69,18 @@ public sealed partial class CoopWorld : IMovementWorld
         Arena = arena ?? ArenaDefinition.Default;
         if (PlayerCount > Arena.PlayerSpawnCapacity)
             throw new ArgumentException($"This level has room for only {Arena.PlayerSpawnCapacity} player starts.", nameof(arena));
+        if (playRun && SnapshotVersion >= 54 && !Arena.PvP && Arena.WavesEnabled && Arena.WaveCount > 0)
+            run.Phase = RunPhase.Playing;
+        if (playRun && SnapshotVersion >= 55 && Arena.PvP && !Solo)
+        {
+            relay.Round = 1;
+            run.Phase = RunPhase.Playing;
+        }
+        InitializeArena(peltastMask, chakramMask);
+    }
+
+    private void InitializeArena(int peltastMask, int chakramMask)
+    {
         for (int i = 0; i < actors.Length; i++)
             if (i < PlayerCount)
             {
@@ -73,9 +88,10 @@ public sealed partial class CoopWorld : IMovementWorld
                 if ((chakramMask & (1 << i)) != 0)
                 {
                     actors[i].PatrolX = 2;
-                    chakrams[i] = new Chakram { Energy = ChakramEnergy, Controller = i };
+                    for (int slot = i; slot < ConfiguredRingSlots; slot += PlayerCapacity)
+                        chakrams[slot] = new Chakram { Energy = ChakramEnergy, Controller = i };
                 }
-                Spawn(i, actors[i].Peltast ? 1 : Tuning.Player.StartingArrows);
+                Spawn(i, actors[i].Peltast ? Tuning.Peltast.InventoryCapacity : Tuning.Player.StartingArrows);
             }
             else
                 actors[i].Respawn = int.MaxValue;
@@ -86,7 +102,7 @@ public sealed partial class CoopWorld : IMovementWorld
             else
                 ResetTile(index);
         }
-        AdvanceWave();
+        if (!InRelay) AdvanceWave();
     }
 
     private void Spawn(int id, int ammo)
@@ -106,12 +122,36 @@ public sealed partial class CoopWorld : IMovementWorld
     public void Step(CoopInput first, CoopInput second, bool seeking = true) =>
         Step(stackalloc CoopInput[] { first, second }, seeking);
 
-    public void Step(ReadOnlySpan<CoopInput> inputs, bool seeking = true)
+    public void Step(ReadOnlySpan<CoopInput> inputs, bool seeking = true) =>
+        Step(inputs, new ShotAssistMode(seeking, seeking));
+
+    public void Step(CoopInput first, CoopInput second, ShotAssistMode assist) =>
+        Step(stackalloc CoopInput[] { first, second }, assist);
+
+    public void Step(ReadOnlySpan<CoopInput> inputs, ShotAssistMode assist)
     {
         if (inputs.Length < PlayerCount)
             throw new ArgumentException("Each active player needs one input.", nameof(inputs));
         ClearTickFeedback();
         counters.Tick++;
+        if (InRelay && RunEnded)
+        {
+            StepRelayResult(inputs[0]);
+            return;
+        }
+        if (InRelay && RunTicks <= RoundIntroTicks)
+        {
+            counters.SlowTicks++;
+            return;
+        }
+        if (RunEnded)
+        {
+            if ((inputs[0] & RetryRun) == RetryRun)
+                RestartRun();
+            else
+                StepCorpses();
+            return;
+        }
         AdvanceWave();
         KeepOverlappingSpawnsIntangible();
         if ((WaveIntroRemaining & 1) != 0)
@@ -126,21 +166,25 @@ public sealed partial class CoopWorld : IMovementWorld
         {
             effective[slot] = inputs[slot] | (CoopInput)introInputs[slot];
             introInputs[slot] = 0;
-            ApplySpawnInput(slot, effective[slot]);
+            if (!InRun)
+                ApplySpawnInput(slot, effective[slot]);
         }
         for (int slot = 0; slot < PlayerCount; slot++)
         {
             bool wasGuarding = actors[slot].Aiming != 0;
-            MoveActor(slot, effective[slot], seeking);
+            MoveActor(slot, effective[slot], assist.Launch);
             UpdateGuardWindow(slot, wasGuarding);
         }
 
-        StepEnemies(seeking);
+        StepEnemies(assist.Launch);
         StepTiles();
-        StepArrows(seeking);
+        StepArrows(assist.Flight);
         StepChakrams();
         StepBullets();
         StepCorpses();
+        if (UsesRevivals) StepRevivals(effective);
+        if (InRelay) ResolveRound();
+        else if (InRun) ResolveRun();
     }
 
     private bool Ready(int id)
@@ -150,14 +194,34 @@ public sealed partial class CoopWorld : IMovementWorld
             return true;
         if (id >= PlayerCapacity || ActionTick < actor.Respawn)
             return false;
-        if (BodyAt(id, Arena.Spawn(id).X * Scale, Arena.Spawn(id).Y * Scale))
+        int x = Arena.Spawn(id).X * Scale, y = Arena.Spawn(id).Y * Scale;
+        int protection = Tuning.Player.Respawn.ProtectionTicks;
+        if (UsesRevivals && ReturnByBody(id, protection)) return true;
+        if (BodyAt(id, x, y) || InRun && MovementWorld.BlocksActor(y, x, y, false, ActorHeight, ActorWidth))
             return false;
+        ReturnPlayer(id, x, y, protection);
+        return true;
+    }
+
+    private void ReturnPlayer(int id, int x, int y, int protection)
+    {
+        ref var actor = ref actors[id];
         int ammo = Tuning.Player.StartingArrows;
         if (actor.Peltast)
             ammo = Tuning.LegacySpearRefill ? 1 : actor.Ammo;
+        if (UsesRevivals)
+        {
+            int index = RevivalBody(id);
+            if (index >= 0) corpses[index] = default;
+            ref var state = ref revivals[id];
+            state.DeathTick = state.Progress = state.Donor = state.FallTicks = 0;
+            state.GiftTick = 0;
+        }
         Spawn(id, ammo);
+        if (UsesRevivals) actor.ProtectedUntil = ActionTick + protection;
+        actor.X = x;
+        actor.Y = y;
         ClearArrowHitHistory(id);
         counters.Respawns++;
-        return true;
     }
 }

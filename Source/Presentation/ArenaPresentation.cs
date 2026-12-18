@@ -23,7 +23,11 @@ internal sealed class ArenaPresentation(ArenaView view, GameAudio audio)
 
     public void Advance() => feedback.Advance();
     public void ApplyMotion(CoopWorld world) => feedback.ApplyMotion(world.Impacts, jumps: false);
-    public void ResetEffects() => feedback.Reset();
+    public void ResetEffects()
+    {
+        feedback.Reset();
+        view.ResetDashTrails();
+    }
     public void ResetRemote() => remote.Reset();
 
     public void Reset()
@@ -39,7 +43,8 @@ internal sealed class ArenaPresentation(ArenaView view, GameAudio audio)
         display != ArenaDisplay.Hitboxes && feedback.TryGetHeldPose(id, out var pose) ? pose : world.Actors[id];
 
     public void Render(CoopWorld world, int localSlot, bool dark, bool showRemote, Matrix transform,
-        ArenaDisplay display, CoopWorld forecast, CoopWorld demo, LevelFile level, LightingView lighting = LightingView.Final) =>
+        ArenaDisplay display, CoopWorld forecast, CoopWorld demo, LevelFile level, LightingView lighting = LightingView.Final,
+        bool effects = true) =>
         view.Render(world, localSlot, dark, showRemote ? remote.Position : null, transform, display, forecast,
-            feedback, demo, level?.Background ?? ArenaBackdrop.CumulusBlue, level?.Lighting, level?.Lighting != null ? lighting : LightingView.Original);
+            feedback, demo, level?.Background ?? ArenaBackdrop.CumulusBlue, level?.Lighting, level?.Lighting != null ? lighting : LightingView.Original, effects);
 }

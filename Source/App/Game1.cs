@@ -28,7 +28,7 @@ public sealed partial class Game1 : Game
         Environment.GetEnvironmentVariable("TOWER_TOUCH_CONTROLS") == "1";
 #endif
     private TouchHud touchHud;
-    private bool TouchArena => touchEnabled && IsActive && !steam.OverlayActive && enteringParty == null &&
+    private bool TouchArena => touchEnabled && !ui.ControlMenuOpen && !ui.ShowingResults && IsActive && !steam.OverlayActive && enteringParty == null &&
         !ui.LevelScreenActive && !lobby.Session.InReplay && (lobby.Session.Playing || lobby.Session.InPractice);
     private Rectangle TouchBounds(int width, int height) => ui.TrainingDock
         ? ui.TrainingBounds(ArenaLayout.Fit(width, height, ui.Scaling))
@@ -40,7 +40,7 @@ public sealed partial class Game1 : Game
     private SteamCoopLobby steam;
     private TowerUi ui;
     private GameAudio audio;
-    private KeyboardState previousKeyboard;
+
     private readonly ulong launchInvite;
     private readonly bool relayOnly;
     private readonly string recordingPath;
@@ -79,13 +79,6 @@ public sealed partial class Game1 : Game
         ui = new TowerUi(this, lobby, audio);
         arenaComposite = new SpriteBatch(GraphicsDevice);
         GraphicsDevice.DeviceResetting += ReleaseRenderTargets;
-        Window.TextInput += OnTextInput;
-    }
-
-    private void OnTextInput(object sender, TextInputEventArgs input)
-    {
-        if (!ui.LevelScreenActive)
-            lobby.Text(input.Character);
     }
 
     internal void ToggleEditorFullscreen()
@@ -121,6 +114,8 @@ public sealed partial class Game1 : Game
         entranceTime += time.ElapsedGameTime.TotalSeconds;
         if (entranceTime >= GateSeconds + BlackSeconds + FadeSeconds)
         {
+            lobby.Controls.ClearFire();
+            lobby.Controls.ConsumeHeld();
             party.FinishIntro();
             if (lobby.LocalParty == party) lobby.StartLocalParty(party);
             if (lobby.LocalParty == party || lobby.Session.Playing)
@@ -138,6 +133,7 @@ public sealed partial class Game1 : Game
         steam.Pump();
         if (steam.TakeInvite() is > 0 and var invite)
         {
+            ui.CloseControlMenu();
             ui.CancelLevelPicker();
             lobby.JoinSteamInvite(invite);
         }
@@ -147,9 +143,14 @@ public sealed partial class Game1 : Game
 #endif
         bool active = IsActive;
         var keyboard = active ? Keyboard.GetState() : default;
-        var input = new HostInput(keyboard, previousKeyboard,
-            active ? GamePad.GetState(PlayerIndex.One) : default, active);
-        previousKeyboard = keyboard;
+        var devices = lobby.Controls;
+        Span<GamePadState> pads = stackalloc GamePadState[4];
+        for (int i = 0; i < pads.Length; i++)
+            pads[i] = GamePad.GetState((PlayerIndex)i, GamePadDeadZone.None);
+        devices.Sample(keyboard, active && !steam.OverlayActive, pads);
+        if (!ui.ControlMenuOpen && (lobby.Session.Lab != null || lobby.Session.InPlayground))
+            devices.FollowTrainingDevice();
+        var input = devices.MenuInput(lobby.Party != null && (ui.LevelScreenActive || ui.ShowingResults));
         if (TouchArena)
         {
             var backBuffer = GraphicsDevice.PresentationParameters;
@@ -160,28 +161,33 @@ public sealed partial class Game1 : Game
         }
         else touch.Reset();
         if (UpdateEntrance(gameTime)) { base.Update(gameTime); return; }
-        if (input.Pressed(Keys.Escape) && !ui.EditingLevel && !ui.HandleMenuBack())
-        {
-            if (ui.EditorPlaytest)
-                lobby.ExitArena();
-            else
-            {
-                Exit();
-                return;
-            }
-        }
-
         bool selectingOnline = lobby.Session.Match.SelectingLoadout;
-        lobby.EditingJoinCode = ui.EditingJoinCode;
-        if (!steam.OverlayActive && (ui.HandleMenuKeyboard(input) || ui.LevelScreenActive))
-            lobby.EditingJoinCode = false;
-        else if (!ui.LevelScreenActive)
+        var buffer = GraphicsDevice.PresentationParameters;
+        bool modal = ui.HandleControls(active && !steam.OverlayActive,
+            ControlBounds(buffer.BackBufferWidth, buffer.BackBufferHeight));
+        if (modal)
+        {
+            if (lobby.Session.Playing) lobby.UpdateOnlineMenu();
+        }
+        else if (input.Pressed(Keys.Escape) && !ui.EditingLevel)
+        {
+            if (!ui.HandleMenuBack() && ui.EditorPlaytest) lobby.ExitArena();
+        }
+        else if (ui.ShowingResults)
+        {
+            if (!steam.OverlayActive)
+                ui.HandleMenuKeyboard(input);
+            if (lobby.Session.Playing || lobby.Session.InPractice)
+                lobby.Update(input);
+        }
+        else if ((steam.OverlayActive || !ui.HandleMenuKeyboard(input)) && !ui.LevelScreenActive)
             lobby.Update(input);
+        else if (!ui.EditingLevel)
+            devices.ConsumeHeld();
         if (selectingOnline && ui.LevelScreenActive && lobby.Session.Match.SelectingLoadout)
             lobby.Session.Update(0);
         base.Update(gameTime);
-        if (lobby.EditingJoinCode && input.Pressed(Keys.Enter))
-            ui.SubmitJoinCode(lobby);
+        if (modal || ui.ControlMenuOpen) input = default;
         if (!ui.LevelScreenActive && !lobby.Session.Playing && !lobby.Session.Connecting && input.Pressed(Keys.F2))
             OpenSolo();
         if (!ui.LevelScreenActive && !lobby.Session.Playing && !lobby.Session.Connecting && input.Pressed(Keys.F4))
@@ -199,7 +205,7 @@ public sealed partial class Game1 : Game
         int height = GraphicsDevice.PresentationParameters.BackBufferHeight;
         bool useArenaLayout = ui.EditingLevel || !ui.LevelScreenActive && (lobby.Session.Playing || lobby.Session.InPractice);
         ui.Layout(width, height, useArenaLayout ? ArenaLayout.Fit(width, height, ui.EditingLevel ? ArenaScaling.AspectFit : ui.Scaling) : null, TouchArena);
-        ui.Update(gameTime, active && !steam.OverlayActive);
+        if (!modal && !ui.ControlMenuOpen) ui.Update(gameTime, active && !steam.OverlayActive);
 
         // Pacing changes when ticks are scheduled, never the simulation step.
         TargetElapsedTime = TimeSpan.FromSeconds(1.0 / 60 + lobby.FramePacingSeconds);
@@ -207,7 +213,6 @@ public sealed partial class Game1 : Game
 
     protected override void UnloadContent()
     {
-        Window.TextInput -= OnTextInput;
         ui?.Close();
         lobby?.Dispose();
         arenaView?.Dispose();

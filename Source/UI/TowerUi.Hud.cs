@@ -28,10 +28,12 @@ internal sealed partial class TowerUi
 
     private void RefreshOverlays(CoopLobby flow, bool normal, bool inSolo)
     {
-        hud.Visible = normal && (inSolo || flow.Session.Playing);
+        hud.Visible = normal && !ShowingResults && (inSolo || flow.Session.Playing);
         rightHudTitle.Text = "";
         rightHudStatus.Text = "";
-        spawnToggle.IsVisible = hud.Visible && !flow.Session.InReplay && flow.Session.Lab == null;
+        tutorialNext.IsVisible = hud.Visible && LessonComplete;
+        if (tutorialNext.IsVisible) tutorialNext.Text = NextLesson == null ? "Finish" : "Next lesson";
+        spawnToggle.IsVisible = hud.Visible && !InTutorial && !flow.Session.World.InRun && !flow.Session.InReplay && flow.Session.Lab == null;
         if (!spawnToggle.IsVisible)
             showSpawn = false;
         spawn.Visible = showSpawn;
@@ -41,14 +43,14 @@ internal sealed partial class TowerUi
             spawnFlyingEye.IsEnabled = flow.Session.CanSpawn(CoopInput.SpawnFlyingEye);
             spawnBellEye.IsEnabled = flow.Session.CanSpawn(CoopInput.SpawnBellEye);
         }
-        diagnostics.Visible = normal && showDiagnostics;
-        practice.Visible = normal && flow.Session.InPlayground && showPractice && !showDiagnostics;
+        diagnostics.Visible = normal && !ShowingResults && showDiagnostics;
+        practice.Visible = normal && !InTutorial && flow.Session.InPlayground && showPractice && !showDiagnostics;
         movementLab.Visible = normal && flow.Session.Lab != null && showPractice && !showDiagnostics;
         replayControls.Visible = normal && flow.Session.InReplay;
-        dockHud.Visible = UsesToolDock && !TrainingDock;
-        arenaExit.IsVisible = !TrainingDock;
-        liveHud.Visible = !UsesToolDock;
-        practiceToggle.IsVisible = normal && (flow.Session.InPlayground || flow.Session.Lab != null) && !TrainingDock;
+        dockHud.Visible = UsesToolDock && !TrainingDock && !replayControls.Visible;
+        arenaExit.IsVisible = !TrainingDock && runWorld?.RunEnded != true;
+        liveHud.Visible = !InTutorial && !UsesToolDock && runWorld == null;
+        practiceToggle.IsVisible = normal && !InTutorial && (flow.Session.InPlayground || flow.Session.Lab != null) && !TrainingDock;
         practiceToggle.Text = showPractice ? "HIDE TOOLS" : "SHOW TOOLS";
     }
 
@@ -56,11 +58,7 @@ internal sealed partial class TowerUi
     {
         var world = flow.Session.World;
         if (flow.Session.InReplay)
-        {
-            hudTitle.Text = "REPLAY";
-            hudStatus.Text = $"Frame\n{flow.Session.ReplayFrame}\n/ {flow.Session.ReplayLength}";
             replayTimeline.Refresh(flow);
-        }
         else if (inSolo)
             RefreshPracticeHud(flow, world);
         else if (flow.Session.Playing)
@@ -86,7 +84,14 @@ internal sealed partial class TowerUi
             hudTitle.Text = flow.Session.InPlayground ? "DEBUG\nPLAYGROUND" : world.PlayerCount > 1 ? "LOCAL\nPLAY" : "SOLO\nPRACTICE";
             hudStatus.Text = $"{AmmoStatus(world, 0)}\n{SideStatus(actor)}\nHits {world.Stats.Hits}" + WaveStatus(world);
             rightHudTitle.Text = flow.Session.PracticePaused ? "PAUSED" : "";
-            rightHudStatus.Text = flow.Session.Seeking ? "R Reset" : "R Reset\nSeek off";
+            rightHudStatus.Text = flow.Session.Assist switch
+            {
+                (true, true) => "R Reset",
+                (true, false) => "R Reset\nLaunch only",
+                (false, true) => "R Reset\nFlight only",
+                _ => "R Reset\nAssist off"
+            };
+            if (flow.Controls.Bound(Microsoft.Xna.Framework.Input.Keys.R)) rightHudStatus.Text = rightHudStatus.Text.Replace("R Reset", "");
             if (practice.Visible)
                 playgroundPanel.Refresh(flow, world, actor);
         }
@@ -146,7 +151,7 @@ internal sealed partial class TowerUi
             string relay = string.IsNullOrEmpty(steam.RelayAvailability) ? "" : $"\nRelay access: {Safe(steam.RelayAvailability, 25)}";
             report = flow.ReadyStatus?.Replace("   |   ", "\n") ??
                 $"{(inSolo ? "Solo practice" : "No rollback session")}\nSteam: {(steam.Online ? "Online" : "Unavailable")}" +
-                $"{relay}\n{Safe(flow.Error ?? "", 37)}";
+                $"{relay}\n{Safe(flow.Error ?? steam.InitializationDetail, 37)}";
         }
         diagText.Text = report.TrimEnd();
         diagnosticsFrame.Height = 35 + Math.Max(1, diagText.WrappedText.Count) * 20;
@@ -164,9 +169,18 @@ internal sealed partial class TowerUi
         world.WaveIntroRemaining > 0 ? $"\nWave {world.Stats.Wave}/{world.Arena.WaveCount}\nStarts {world.WaveIntroRemaining / 60f:0.0}s" :
         $"\nWave {world.Stats.Wave}/{world.Arena.WaveCount}\n{world.WaveEnemiesRemaining} enemies";
 
-    private static string AmmoStatus(CoopWorld world, int slot) => world.ChakramOnly(slot)
-        ? world.Chakrams[slot].Mode switch { CoopWorld.ChakramMode.Held => "Chakram ready", CoopWorld.ChakramMode.Flying => "Chakram flying", _ => "Chakram spent" }
-        : $"Arrows {world.Actors[slot].Ammo}";
+    private static string AmmoStatus(CoopWorld world, int slot)
+    {
+        if (world.UsesPeltast(slot)) return $"Spears {world.Actors[slot].Ammo}";
+        if (!world.ChakramOnly(slot)) return $"Arrows {world.Actors[slot].Ammo}";
+        if (world.Tuning.Chakram.InventoryCapacity > 1) return $"Chakrams {world.HeldChakrams(slot)}";
+        return world.Chakrams[slot].Mode switch
+        {
+            CoopWorld.ChakramMode.Held => "Chakram ready",
+            CoopWorld.ChakramMode.Flying => "Chakram flying",
+            _ => "Chakram spent"
+        };
+    }
 
     private static string SideStatus(CoopWorld.Actor actor) =>
         actor.Respawn != 0 ? "Respawn" : actor.Shield != 0 ? "Shield" : "Exposed";

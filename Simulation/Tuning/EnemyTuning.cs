@@ -1,14 +1,26 @@
 namespace Tower.Simulation;
 
-public sealed class EnemyTuning
+public sealed record EnemyTuning
 {
     public ArcherTuning Archer { get; init; } = new();
     public FlyingEyeTuning FlyingEye { get; init; } = new();
     public BellEyeTuning BellEye { get; init; } = new();
 }
 
-public sealed class ArcherTuning
+public sealed record ArcherAssistTuning : TargetingTuning
 {
+    public int ArrowLaunchAssistRange { get; init; } = 36;
+    public int ArrowLaunchAssistTurn { get; init; } = 2196;
+    public int ArrowSeekingRange { get; init; } = 70;
+    public int ArrowSeekTurn { get; init; } = 36;
+}
+
+public sealed record ArcherTuning
+{
+    public ArcherAssistTuning ShotAssist { get; init; } = new()
+    {
+        LaunchConeDegrees = 65, SeekConeDegrees = 40, PreferAlignedTargets = false
+    };
     public int MovementSpeedPixelsPerSecond { get; init; } = 62;
     public int ReactionTicks { get; init; } = 1;
     public int ShotIntervalTicks { get; init; } = 142;

@@ -7,6 +7,9 @@ public sealed partial class CoopWorld
 {
     private static int MaxArrowAge(ArrowTuning t) => Math.Max(t.ArrowBurstTicks + 1, t.ShooterGraceTicks);
 
+    // Cleared is 0 inside the muzzle, 1 once separated, or 2 while the tip
+    // is clear for clashes and catches but the shaft may still overlap its shooter.
+    private const int TipClearOnly = 2;
 
     private void StepArrows(bool seeking)
     {
@@ -15,6 +18,9 @@ public sealed partial class CoopWorld
             ref Arrow a = ref arrows[i];
             if (a.Mode == 0 || ActionTick < a.ImpactHoldUntil)
                 continue;
+            if (!Tuning.LegacyProjectileSafety && a.Mode == 1 &&
+                corpses[i].Phase == CorpsePhase.Attached && FullyFaded(corpses[i]))
+                corpses[i] = default;
             if (a.Mode == 3)
             {
                 if (ActionTick >= a.PendingUntil)
@@ -120,9 +126,23 @@ public sealed partial class CoopWorld
 
             Tink();
             for (int i = 0; i < arrows.Length; i++)
-                if (corpses[i].Phase == CorpsePhase.None && arrows[i].Mode == 1 && ActionTick >= arrows[i].ImpactHoldUntil)
+            {
+                if (arrows[i].Mode != 1 || ActionTick < arrows[i].ImpactHoldUntil)
+                    continue;
+                if (!Tuning.LegacyProjectileSafety || corpses[i].Phase == CorpsePhase.None)
                     ArrowContact(i, previousTips[i].X, previousTips[i].Y);
+                // v48 allowed pickup after fading at any speed.
+                else if (!Tuning.LegacyFadedCarriers && FullyFaded(corpses[i]) && arrows[i].PickupDelay == 0)
+                    TryPickUpArrow(i);
+            }
         }
+
+        // Actors move a whole tick before the first projectile substep. Compare
+        // the shaft and shooter only after both have finished moving for the tick.
+        foreach (ref var shot in arrows.AsSpan())
+            if (shot.Cleared == TipClearOnly && (shot.Mode != 1 || !IsArrowOwner(shot, shot.Owner) ||
+                shot.Age >= ProjectileTuning(shot).ArrowBurstTicks || !ArrowBodyOverlapsActor(shot.Owner, shot, padding: 0)))
+                shot.Cleared = 1;
     }
 
     // Terrain probes return a one-based dynamic slot, zero for static terrain or -1 for air.
@@ -179,8 +199,19 @@ public sealed partial class CoopWorld
         }
         arrow.X = x;
         arrow.Y = y;
-        if (!IsArrowOwner(arrow, arrow.Owner) || !ActorContains(arrow.Owner, x, y))
+        if (arrow.Cleared != 0) return;
+        int owner = arrow.Owner;
+        if (!IsArrowOwner(arrow, owner))
             arrow.Cleared = 1;
+        else if (!(Tuning.LegacyProjectileSafety ? ActorContains(owner, x, y) : TipOverlapsActor(owner, arrow)))
+        {
+            // A moving shooter can follow the tip, or stand up into it after a slide.
+            ref var shooter = ref actors[owner];
+            bool movingLaunch = !Tuning.LegacyLaunchClearance && owner < PlayerCount &&
+                (shooter.Vx != 0 || shooter.Vy != 0 || shooter.Duck != 0) &&
+                arrow.Age <= ProjectileTuning(arrow).ArrowBurstTicks;
+            arrow.Cleared = movingLaunch ? TipClearOnly : 1;
+        }
     }
 
     private void DropArrow(ref Arrow arrow)

@@ -169,6 +169,7 @@ public sealed partial class CoopWorld
             Tile previous = tile;
             int delta = Math.Clamp(destination - coordinate, -Scale, Scale);
             coordinate += delta;
+            if (UsesRevivals) CarryReturnBodies(index, previous);
             if (!horizontal && delta < 0) LiftExhaustedChakrams(index, previous.Y);
 
             for (int id = 0; id < actors.Length; id++)

@@ -119,7 +119,7 @@ internal sealed partial class SessionController
 
     public void TogglePracticeRecording()
     {
-        if (!InPlayground || BlockDrill != null)
+        if (!InPlayground || Tutorial != null || Drill != null)
             return;
         if (Recording)
             EndPracticeRecording();
@@ -142,7 +142,7 @@ internal sealed partial class SessionController
     {
         try
         {
-            practiceReplay?.Write(practice, input, practiceSeeking);
+            practiceReplay?.Write(practice, input, practiceAssist);
         }
         catch (IOException failure)
         {

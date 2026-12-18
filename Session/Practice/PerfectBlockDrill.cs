@@ -5,7 +5,7 @@ namespace Tower.Session.Practice;
 
 // Each attempt uses the real bow, guard, projectile contacts and delayed inputs.
 // The drill only supplies the sparring partner's input and isolates the aim buttons.
-internal sealed class PerfectBlockDrill
+internal sealed class PerfectBlockDrill : IPlaygroundDrill
 {
     public static readonly LevelFile Level = new("training", "Perfect Block", new ArenaDefinition([
         new(ArenaPieceKind.Player1Spawn, 156, 172, 1, 1),
@@ -14,6 +14,10 @@ internal sealed class PerfectBlockDrill
         new(ArenaPieceKind.SolidBlock, 28, 90, 18, 82),
         new(ArenaPieceKind.SolidBlock, 374, 90, 18, 82)
     ], pvp: true, wavesEnabled: false)) { BackgroundOverride = ArenaBackdrop.LancetChapel };
+
+    public LevelFile Room => Level;
+    public bool CanForecast(int frames) => World.Tick + frames <= AttemptTicks;
+    public void Advance(CoopWorld world, CoopInput input) => world.Step(input, Archer(world.Tick + 1), false);
 
     public const int ReleaseTick = 31;
     public const int AttemptTicks = 150;
@@ -36,7 +40,7 @@ internal sealed class PerfectBlockDrill
         Resolved = false;
     }
 
-    public CoopInput Guard(CoopInput buttons) => requireRelease || (buttons & Aim) == 0 ? 0 : (buttons & Aim) | CoopInput.Right;
+    public CoopInput Controls(CoopInput buttons) => requireRelease || (buttons & Aim) == 0 ? 0 : (buttons & Aim) | CoopInput.Right;
     public static CoopInput Archer(int tick) => tick < ReleaseTick ? CoopInput.Shoot | CoopInput.Left : 0;
 
     public void Step(PlaygroundTools tools, CoopInput sampled)
@@ -48,9 +52,9 @@ internal sealed class PerfectBlockDrill
             requireRelease = (sampled & Aim) != 0;
         }
         if ((sampled & Aim) == 0) requireRelease = false;
-        var input = tools.ApplyDelay(Guard(sampled));
+        var input = tools.ApplyDelay(Controls(sampled));
         bool guarding = World.Actors[0].Aiming != 0;
-        World.Step(input, Archer(World.Tick + 1), false);
+        Advance(World, input);
         if (!guarding && World.Actors[0].Aiming != 0) guardTick = World.Tick;
         if (Resolved) return;
         foreach (var impact in World.Impacts)

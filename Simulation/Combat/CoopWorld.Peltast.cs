@@ -70,12 +70,13 @@ public sealed partial class CoopWorld
             Mode = 1, Kind = IsSpear(arrow) ? ProjectileKind.Spear : ProjectileKind.Arrow,
             OriginalOwner = arrow.Kind == ProjectileKind.Unspecified ? arrow.Owner : arrow.OriginalOwner,
             Owner = id, OwnerGeneration = actors[id].Generation,
+            SeekTarget = Tuning.LegacyShotAssist || ProjectileTuning(arrow).Targeting.SeekAfterPerfectBlock ? 0 : -1,
             X = arrow.X, Y = arrow.Y, Vx = vx, Vy = vy
         };
     }
 
     private bool CanCollect(int id, Arrow arrow) => !ChakramOnly(id) && UsesPeltast(id) == IsSpear(arrow)
-        && actors[id].Ammo < (UsesPeltast(id) ? 1 : Tuning.Player.ArrowInventoryCapacity);
+        && actors[id].Ammo < (UsesPeltast(id) ? Tuning.Peltast.InventoryCapacity : Tuning.Player.ArrowInventoryCapacity);
 
     // Only recordings made with the original planted guard use these two routines.
     private void AimLegacyPeltast(int id, ref Actor a, CoopInput input, int dx, int dy, bool seeking)

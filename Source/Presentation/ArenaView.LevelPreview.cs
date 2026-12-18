@@ -10,25 +10,26 @@ namespace Tower.Presentation;
 
 internal sealed partial class ArenaView
 {
-    private ArenaRect[] previewSolids;
+    private ArenaPiece[] previewSolids;
 
-    public void DrawLevelPreview(ArenaPiece[] pieces, ArenaBackdrop? backdrop, bool editing, ArenaPiece? selected, LightingScene scene, LightingView lightView = LightingView.Final, int pearlFrame = 0)
+    public void DrawLevelPreview(ArenaPiece[] pieces, ArenaBackdrop? backdrop, bool editing, ArenaPiece? selected, LightingScene scene, LightingView lightView = LightingView.Final, int pickupFrame = 0)
     {
-        var solids = pieces.Where(p => p.Kind == ArenaPieceKind.SolidBlock).Select(p => p.Bounds).ToArray();
+        var solids = pieces.Where(p => p.Kind == ArenaPieceKind.SolidBlock).ToArray();
         if (solidTerrainArena != null || previewSolids == null || !solids.AsSpan().SequenceEqual(previewSolids))
         {
-            solidTerrain.SetData(SolidTerrainArt.Bake(solids, groundArt));
+            BakeGround(solids);
             solidTerrainArena = null;
             previewSolids = solids;
         }
 
         if (scene != null)
-            lightingRenderer.Prepare(scene, solids, previewBlockers: pieces.Where(p => ArenaDefinition.IsDynamic(p.Kind))
+            lightingRenderer.Prepare(scene, solids.Select(p => p.Bounds).ToArray(), previewBlockers: pieces.Where(p => ArenaDefinition.IsDynamic(p.Kind))
                 .Select(p => p.StartBounds).ToArray());
         pixel.GraphicsDevice.Clear(new Color(19, 16, 32));
         batch.Begin(samplerState: SamplerState.PointClamp);
         if (backdrop is { } background)
             batch.Draw(backgrounds[(int)background], Vector2.Zero, Color.White);
+        if (scene != null && backdrop.HasValue && lightView == LightingView.Final) lightingRenderer.Ground.DrawShadows(batch);
         batch.Draw(solidTerrain, Vector2.Zero, Color.White);
         foreach (var piece in pieces)
         {
@@ -44,8 +45,10 @@ internal sealed partial class ArenaView
                 case ArenaPieceKind.OneWayPlatform: DrawOneWay(r); break;
                 case ArenaPieceKind.Glass: DrawGlass(r); break;
                 case ArenaPieceKind.JumpPad: DrawJumpPad(r, 0); break;
-                case ArenaPieceKind.Barrier: DrawPearl(r, pearlFrame); break;
-                case ArenaPieceKind.Feather: DrawFeather(r, 0); break;
+                case ArenaPieceKind.Barrier:
+                case ArenaPieceKind.Feather:
+                    DrawPickup(PickupArt(piece.Kind), r, pickupFrame);
+                    break;
                 default:
                     if (ArenaDefinition.IsDynamic(piece.Kind))
                         DrawTiled(r, DynamicArt(piece.Kind));
@@ -118,12 +121,19 @@ internal sealed partial class ArenaView
             ArenaPieceKind.BellEye => new Rectangle(0, 0, 44, 42),
             ArenaPieceKind.FlyingEye => new Rectangle(7, 12, 28, 17),
             ArenaPieceKind.Archer or ArenaPieceKind.ArmorArcher => new Rectangle(12, 13, 21, 20),
-            ArenaPieceKind.Barrier => new Rectangle(15, 14, 15, 17),
-            ArenaPieceKind.Feather => new Rectangle(18, 16, 9, 12),
+            ArenaPieceKind.Barrier or ArenaPieceKind.Feather => new Rectangle(15, 14, 15, 17),
             _ => new Rectangle(11, 16, 22, 12)
         };
         frame.X += (int)kind * BrushCell;
         return frame;
+    }
+
+    public static readonly int BrushCount = Enum.GetValues<ArenaPieceKind>().Length + SolidTerrainArt.StyleCount - 1;
+
+    public static Rectangle GroundFrame(GroundStyle style)
+    {
+        int cell = style == GroundStyle.Kilnwall ? (int)ArenaPieceKind.SolidBlock : BrushCount - SolidTerrainArt.StyleCount + (int)style;
+        return new Rectangle(cell * BrushCell + 12, 14, 20, 16);
     }
 
     public void DrawBrushAtlas(RenderTarget2D atlas)
@@ -131,9 +141,15 @@ internal sealed partial class ArenaView
         var device = pixel.GraphicsDevice;
         device.SetRenderTarget(atlas);
         device.Clear(Color.Transparent);
-        using var ground = new Texture2D(device, CoopWorld.TileSize, CoopWorld.TileSize);
+        using var ground = new Texture2D(device, SolidTerrainArt.AtlasWidth, SolidTerrainArt.AtlasHeight);
         ground.SetData(groundArt);
         batch.Begin(samplerState: SamplerState.PointClamp);
+        foreach (var style in Enum.GetValues<GroundStyle>())
+        {
+            var frame = GroundFrame(style);
+            batch.Draw(ground, new Vector2(frame.X, frame.Y - 2), SolidTerrainArt.Cell(style, 2, 0), Color.White);
+            batch.Draw(ground, new Vector2(frame.X + 10, frame.Y - 2), SolidTerrainArt.Cell(style, 8, 1), Color.White);
+        }
         foreach (var kind in Enum.GetValues<ArenaPieceKind>())
         {
             int x = (int)kind * BrushCell + BrushCell / 2, y = BrushCell / 2;
@@ -145,12 +161,10 @@ internal sealed partial class ArenaView
             }
             else if (kind == ArenaPieceKind.GateLantern) batch.Draw(gateLantern, new Vector2(x - 4, y - 9), Color.White);
             else if (ArenaDefinition.IsDynamic(kind)) DrawTiled(r, DynamicArt(kind));
-            else if (kind == ArenaPieceKind.SolidBlock) DrawTiled(r, ground);
             else if (kind == ArenaPieceKind.OneWayPlatform) DrawOneWay(r);
             else if (kind == ArenaPieceKind.Glass) DrawGlass(r);
             else if (kind == ArenaPieceKind.JumpPad) DrawJumpPad(new ArenaRect(r.X, y - 3, 20, 6), 0);
-            else if (kind == ArenaPieceKind.Barrier) DrawPearl(r, 0);
-            else if (kind == ArenaPieceKind.Feather) DrawFeather(r, 0);
+            else if (PickupArt(kind) is { } pickup) DrawPickup(pickup, r, 0);
         }
         batch.End();
         device.SetRenderTarget(null);

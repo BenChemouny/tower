@@ -42,11 +42,10 @@ internal sealed class SteamCoopLobby : IDisposable
     public bool IsHost => InLobby && local == owner;
     public bool LocalReady => MemberReady(local);
     public bool PeerReady => roster.Length >= 2 && roster.Where(id => id != local).All(MemberReady);
-    public int MemberCount => roster.Length;
-    public string LocalName { get; private set; } = "";
     public string SelectedFriendName => selectedFriend == default ? "" : SteamFriends.GetFriendPersonaName(selectedFriend);
-    public string PeerName => string.Join(", ", roster.Where(id => id != local)
-        .Select(id => SteamFriends.GetFriendPersonaName(new CSteamID(id))));
+    public readonly record struct Member(string Name, bool Local, bool Ready);
+    public Member[] Members => roster.Select(id => new Member(
+        SteamFriends.GetFriendPersonaName(new CSteamID(id)), id == local, MemberReady(id))).ToArray();
     public string Status { get; private set; } = "";
     public string MatchFailure { get; private set; }
     public string InitializationDetail { get; private set; } = "";
@@ -83,7 +82,6 @@ internal sealed class SteamCoopLobby : IDisposable
             }
             SteamNetworkingUtils.InitRelayNetworkAccess();
             local = SteamUser.GetSteamID().m_SteamID;
-            LocalName = SteamFriends.GetPersonaName();
             created = CallResult<LobbyCreated_t>.Create();
             entered = CallResult<LobbyEnter_t>.Create();
             invite = Callback<GameLobbyJoinRequested_t>.Create(e => queuedInvite = e.m_steamIDLobby.m_SteamID);
@@ -136,6 +134,8 @@ internal sealed class SteamCoopLobby : IDisposable
         if (roster.Length >= 2 && IsHost)
             SteamMatchmaking.SetLobbyMemberData(lobby, ReadyKey, "");
         roster = members;
+        if (roster.Contains(selectedFriend.m_SteamID)) selectedFriend = default;
+        Status = "";
     }
 
     private ulong[] ReadRoster()
@@ -158,7 +158,6 @@ internal sealed class SteamCoopLobby : IDisposable
                 if (InLobby)
                     Leave("STEAM ACCOUNT CHANGED");
                 local = current;
-                LocalName = SteamFriends.GetPersonaName();
             }
             Online = local != 0;
         }
@@ -169,7 +168,7 @@ internal sealed class SteamCoopLobby : IDisposable
             if (!Online)
                 Status = "STEAM OFFLINE - SIGN INTO THE STEAM CLIENT";
             else if (!wasOnline)
-                Status = "READY TO HOST OR ACCEPT A STEAM INVITE";
+                Status = "";
         }
     }
 
@@ -227,7 +226,7 @@ internal sealed class SteamCoopLobby : IDisposable
             Leave("COULD NOT SET LOBBY VERSION");
             return;
         }
-        Status = "INVITE 1–3 FRIENDS, THEN EVERYONE READY UP";
+        Status = "";
     }
 
     public void Join(ulong id)
@@ -280,7 +279,16 @@ internal sealed class SteamCoopLobby : IDisposable
             return;
         }
         SteamMatchmaking.SetLobbyMemberData(lobby, ReadyKey, "");
-        Status = "PRESS R WHEN READY";
+        Status = "";
+    }
+
+    public void OpenFriends()
+    {
+        if (!Online || pending || InLobby) return;
+        if (SteamUtils.IsOverlayEnabled())
+            SteamFriends.ActivateGameOverlay("Friends");
+        else
+            Status = "OVERLAY UNAVAILABLE. ACCEPT IN STEAM OR JOIN BY ID";
     }
 
     public void Invite()
@@ -453,7 +461,7 @@ internal sealed class SteamCoopLobby : IDisposable
         owner = 0;
         roster = allowedPeers = Array.Empty<ulong>();
         openedMatch = rejectedStart = Guid.Empty;
-        Status = reason ?? "READY TO HOST OR ACCEPT A STEAM INVITE";
+        Status = reason ?? "";
     }
 
     public void Dispose()

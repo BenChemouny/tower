@@ -20,7 +20,14 @@ internal static class GekkoReplay
         {
             using var reader = new BinaryReader(new MemoryStream(recording));
             reader.BaseStream.Position = RecordingMagic.Length;
-            tuning = GameplayConfiguration.ReplayTuning(reader.ReadString());
+            string fingerprint = reader.ReadString();
+            tuning = GameplayConfiguration.ReplayTuning(fingerprint);
+            if (ReplayProfiles.HasMatchRules(fingerprint))
+            {
+                var rules = new MatchRules(reader.ReadByte(), reader.ReadByte());
+                if (!rules.Valid) throw new InvalidDataException("Invalid replay rules.");
+                tuning = tuning with { Rules = rules };
+            }
             int roster = reader.ReadByte();
             playerCount = roster & 7;
             weaponMask = roster >> 4;
@@ -40,12 +47,15 @@ internal static class GekkoReplay
         return (arena, playerCount, recording, tuning, weaponMask);
     }
 
-    public static byte[] Encode(ArenaDefinition arena, int playerCount, byte[] recording, int weaponMask = 0)
+    public static byte[] Encode(ArenaDefinition arena, int playerCount, byte[] recording, int weaponMask = 0, MatchRules? rules = null)
     {
         using var result = new MemoryStream();
         using var writer = new BinaryWriter(result);
         writer.Write(RecordingMagic);
         writer.Write(GameplayConfiguration.Fingerprint);
+        var settings = rules ?? MatchRules.Default;
+        writer.Write((byte)settings.Respawns);
+        writer.Write((byte)settings.Rounds);
         int chakrams = weaponMask >> 4;
         int spears = weaponMask & 15;
         writer.Write((byte)(playerCount | (chakrams != 0 ? 8 : 0) | (spears << 4)));

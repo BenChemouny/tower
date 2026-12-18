@@ -20,11 +20,16 @@ internal sealed partial class ArenaView : IDisposable
     private readonly Color[] groundArt;
     private ArenaDefinition solidTerrainArena;
     private readonly Texture2D[] arrowSprites;
-    private readonly Texture2D halfMoon;
-    internal Texture2D Pearl { get; }
-    internal const int PearlFrames = 24;
-    internal static Rectangle PearlSource(int frame) => new(frame * 15, 0, 15, 17);
-    private const int FeatherFrameCount = 4, FeatherFrameTicks = 10;
+    private readonly Texture2D halfMoon, ammoIcons;
+    private readonly Texture2D pearl;
+    internal const int PickupFrames = 24;
+    internal static Rectangle PickupSource(int frame) => new(frame * 15, 0, 15, 17);
+    internal Texture2D PickupArt(ArenaPieceKind kind) => kind switch
+    {
+        ArenaPieceKind.Feather => feather,
+        ArenaPieceKind.Barrier => pearl,
+        _ => null
+    };
     private const int FlyerCellSize = 32, FlyerFlightFrames = 6;
     private const int FlyerShootStart = 7;
     internal static readonly Color BulletColor = new(255, 128, 147);
@@ -35,15 +40,23 @@ internal sealed partial class ArenaView : IDisposable
     private static readonly Color ForecastDamage = new(251, 153, 216);
     private static readonly Color ForecastPickup = new(166, 155, 247);
 
+    private void BakeGround(ReadOnlySpan<ArenaPiece> pieces)
+    {
+        var colors = SolidTerrainArt.Bake(pieces, groundArt, out var materials);
+        solidTerrain.SetData(colors);
+        lightingRenderer.Ground.SetTerrain(colors, materials);
+    }
+
     public void Render(CoopWorld world, int localSlot, bool dark, Vector2? remotePosition, Matrix transform,
-        ArenaDisplay display, CoopWorld forecast, ArenaFeedback feedback, CoopWorld demo, ArenaBackdrop backdrop, LightingScene scene = null, LightingView lighting = LightingView.Original)
+        ArenaDisplay display, CoopWorld forecast, ArenaFeedback feedback, CoopWorld demo, ArenaBackdrop backdrop,
+        LightingScene scene = null, LightingView lighting = LightingView.Original, bool effects = true)
     {
         for (int i = 0; i < world.PlayerCount; i++)
             if (PlayerLooks[i].HasValue || world.UsesPeltast(i) || world.UsesChakram(i))
                 playerMotion[i].Track(world, i);
         if (solidTerrainArena != world.Arena)
         {
-            solidTerrain.SetData(SolidTerrainArt.Bake(world.Arena.Solids, groundArt));
+            BakeGround(world.Arena.Pieces);
             solidTerrainArena = world.Arena;
         }
         if (lighting != LightingView.Original)
@@ -53,13 +66,14 @@ internal sealed partial class ArenaView : IDisposable
         if (lighting == LightingView.LightingOnly)
             lightingRenderer.Draw(batch, lighting);
         else
-            DrawMatch(world, localSlot, dark, remotePosition, display, forecast, feedback, demo, lighting);
+            DrawMatch(world, localSlot, dark, remotePosition, display, forecast, feedback, demo, lighting, effects);
         batch.End();
     }
 
     private void DrawMatch(CoopWorld world, int localSlot, bool dark, Vector2? remotePosition,
-        ArenaDisplay display, CoopWorld forecast, ArenaFeedback feedback, CoopWorld demo, LightingView lighting)
+        ArenaDisplay display, CoopWorld forecast, ArenaFeedback feedback, CoopWorld demo, LightingView lighting, bool effects)
     {
+        if (lighting == LightingView.Final) lightingRenderer.Ground.DrawShadows(batch);
         batch.Draw(solidTerrain, Vector2.Zero, Color.White);
         foreach (var platform in world.Arena.OneWays)
             DrawOneWay(platform);
@@ -68,13 +82,13 @@ internal sealed partial class ArenaView : IDisposable
         for (int i = 0; i < world.Arena.JumpPads.Length; i++)
             if (world.HasJumpPad(i))
                 DrawJumpPad(world.Arena.JumpPads[i].Bounds, feedback.JumpPadFrame(i));
-        int featherFrame = world.Tick / FeatherFrameTicks % FeatherFrameCount;
+        int pickupFrame = world.Tick / 6 % PickupFrames;
         for (int i = 0; i < world.Arena.Feathers.Length; i++)
             if (world.HasFeather(i))
-                DrawFeather(world.Arena.Feathers[i].Bounds, featherFrame);
+                DrawPickup(feather, world.Arena.Feathers[i].Bounds, pickupFrame);
         for (int i = 0; i < world.Arena.Barriers.Length; i++)
             if (world.HasBarrier(i))
-                DrawPearl(world.Arena.Barriers[i].Bounds, world.Tick / 6 % PearlFrames);
+                DrawPickup(pearl, world.Arena.Barriers[i].Bounds, pickupFrame);
         for (int i = 0; i < world.Arena.Dynamic.Length; i++)
         {
             var tile = world.Tiles[i];
@@ -125,12 +139,19 @@ internal sealed partial class ArenaView : IDisposable
             DrawMovementGhost(demo);
         var entityLights = lighting == LightingView.Final && display != ArenaDisplay.Hitboxes ? lightingRenderer : null;
         if (display != ArenaDisplay.Hitboxes) DrawCorpses(world, entityLights);
+        if (effects && display != ArenaDisplay.Hitboxes)
+            DrawDashTrails(world, localSlot, remotePosition, feedback, entityLights);
+        else
+            ResetDashTrails();
         DrawActors(world, localSlot, remotePosition, display, feedback, lights: entityLights);
         DrawArrows(world, display, feedback, lights: entityLights);
         DrawChakrams(world, display);
         DrawBullets(world, display, lights: entityLights);
         if (display != ArenaDisplay.Hitboxes)
+        {
             DrawParticles(feedback);
+            if (world.CanGive) DrawGifts(world);
+        }
     }
 
     private void DrawLantern(int x, int y)
@@ -154,19 +175,11 @@ internal sealed partial class ArenaView : IDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
-    private void DrawPearl(ArenaRect bounds, int frame)
+    private void DrawPickup(Texture2D texture, ArenaRect bounds, int frame)
     {
         // The two extra rows hold the one-pixel bob. The pickup bounds stay fixed.
-        var source = PearlSource(frame);
-        batch.Draw(Pearl, new Vector2(bounds.Center.X - source.Width / 2, bounds.Center.Y - source.Height / 2),
-            source, Color.White);
-    }
-
-    private void DrawFeather(ArenaRect bounds, int frame)
-    {
-        int width = feather.Width / FeatherFrameCount;
-        var source = new Rectangle(frame * width, 0, width, feather.Height);
-        batch.Draw(feather, new Vector2(bounds.Center.X - width / 2, bounds.Center.Y - feather.Height / 2),
+        var source = PickupSource(frame);
+        batch.Draw(texture, new Vector2(bounds.Center.X - source.Width / 2, bounds.Center.Y - source.Height / 2),
             source, Color.White);
     }
 

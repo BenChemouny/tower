@@ -17,7 +17,7 @@ internal sealed partial class BrushWorkbench : IDisposable
 {
     private enum Section { Objects, Environment }
     private enum Tool { Select, Erase, Brush }
-    private enum Subject { Background, Ambient, Sun, Point, Area, Local }
+    private enum Subject { Background, Ambient, Sun, Point, Area, Local, Ground }
     private enum Gesture { None, Paint, Move, Resize, Travel, LightMove, Radius, LightSize, Sun, Scrub }
     [Flags] private enum Layers { Terrain = 1, Entities = 2, Lighting = 4, All = 7 }
     private sealed record Control(Rectangle Bounds, string Help, Action Click, Action<int> Scrub = null);
@@ -33,6 +33,7 @@ internal sealed partial class BrushWorkbench : IDisposable
     private Tool tool;
     private Subject subject;
     private ArenaPieceKind brush;
+    private GroundStyle groundStyle;
     private Layers layers;
     private Layers? beforeSolo;
     private bool waveSolo, grid, focus, advanced, colorOpen, mapTools, waveTools;
@@ -81,6 +82,7 @@ internal sealed partial class BrushWorkbench : IDisposable
         section = Section.Objects;
         tool = Tool.Select;
         brush = ArenaPieceKind.SolidBlock;
+        groundStyle = default;
         subject = Subject.Background;
         layers = Layers.All;
         beforeSolo = null;
@@ -128,7 +130,7 @@ internal sealed partial class BrushWorkbench : IDisposable
     {
         art = view;
         if (thumbnails != null) return;
-        thumbnails = new RenderTarget2D(device, ArenaView.BrushCell * Kinds.Length, ArenaView.BrushCell);
+        thumbnails = new RenderTarget2D(device, ArenaView.BrushCell * ArenaView.BrushCount, ArenaView.BrushCell);
         view.DrawBrushAtlas(thumbnails);
     }
 
@@ -136,7 +138,7 @@ internal sealed partial class BrushWorkbench : IDisposable
         (layers & (ArenaDefinition.IsTerrain(p.Kind) ? Layers.Terrain : Layers.Entities)) != 0 &&
         (!waveSolo || model.IsVisible(p));
 
-    public int PearlFrame { get; set; }
+    public int PickupFrame { get; set; }
     public bool HasAnimatedPreview { get; private set; }
 
     public void DrawScene(ArenaView view)
@@ -145,7 +147,7 @@ internal sealed partial class BrushWorkbench : IDisposable
         ArenaPiece? selected = !focus && section == Section.Objects && model.Selected is { } s && Visible(s) ? s : null;
         if (gesture == Gesture.Paint)
         {
-            var placed = model.PreviewPlacement(brush, start, end, defaultTravel);
+            var placed = model.PreviewPlacement(brush, start, end, defaultTravel, groundStyle);
             if (ArenaDefinition.PlayerSpawnSlot(brush) >= 0) pieces.RemoveAll(p => p.Kind == brush);
             pieces.Add(placed);
             selected = placed;
@@ -154,8 +156,8 @@ internal sealed partial class BrushWorkbench : IDisposable
         var lighting = lit ? model.Lighting : null;
         if (waveSolo && lighting?.Lights is { } lights && lights.Any(l => l.OwnerPiece is int i && !model.IsVisible(model.Pieces[i])))
             lighting = lighting with { Lights = lights.Where(l => l.OwnerPiece is not int i || model.IsVisible(model.Pieces[i])).ToArray() };
-        HasAnimatedPreview = pieces.Exists(p => p.Kind == ArenaPieceKind.Barrier);
-        view.DrawLevelPreview(pieces.ToArray(), model.Background, !focus && grid, selected, lighting, lightView, PearlFrame);
+        HasAnimatedPreview = pieces.Exists(p => view.PickupArt(p.Kind) != null);
+        view.DrawLevelPreview(pieces.ToArray(), model.Background, !focus && grid, selected, lighting, lightView, PickupFrame);
     }
 
     private void Changed()

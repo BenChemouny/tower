@@ -74,14 +74,16 @@ public sealed partial class CoopWorld
         int released = a.Aiming & ~(int)input;
         if (ChakramOnly(id) && !Tuning.LegacySingleColorChakram)
         {
-            ref var ring = ref chakrams[id];
-            if ((released & (int)ShootButtons) != 0) ThrowChakram(id, a);
-            if (ring.Mode != ChakramMode.Held)
+            bool threw = (released & (int)ShootButtons) != 0;
+            if (threw) ThrowChakram(id, a);
+            int next = AimedChakram(id);
+            if (next < 0)
                 a.Aiming = 0;
             else
             {
-                if (a.Aiming == 0 && (input & ~before & ShootButtons) != 0) ring.AimStart = ActionTick;
-                a.Aiming = ((a.Aiming & (int)input) | (int)(input & ~before)) & (int)ShootButtons;
+                int previous = a.Aiming;
+                a.Aiming = ((previous & (int)input) | (int)(input & ~before)) & (int)ShootButtons;
+                if ((previous == 0 || threw) && a.Aiming != 0) chakrams[next].AimStart = ActionTick;
             }
             return;
         }
@@ -136,7 +138,9 @@ public sealed partial class CoopWorld
             shot.X = x;
             shot.Y = y;
         }
-        shot.Cleared = ActorContains(owner, shot.X, shot.Y) ? 0 : 1;
+        // Movement can still shift the shooter this tick. Check clearance during flight.
+        if (Tuning.LegacyProjectileSafety)
+            shot.Cleared = ActorContains(owner, shot.X, shot.Y) ? 0 : 1;
         ApplySeeking(ref shot, seeking, launching: true);
         counters.Shots++;
         Sounds |= WorldSound.Bow;

@@ -2,35 +2,34 @@
 
 **Chakram × Breakable Block** — Each flying bounce deals one hit and costs one ricochet. The third hit breaks the block. A spear can break it immediately and keep flying. An exhausted ring can rest on it without dealing damage.
 
-This describes the working tree's **v47 simulation** with the workspace [configuration](Config/). It covers current solo, PvE, PvP and co-op play, including PvP waves. Older replay rules are excluded. All times are **action ticks** at 60 Hz unless specified. During the 120-tick wave intro, every other world tick buffers input and skips action. Rows group states with identical outcomes. Apply the projectile state, eligibility and defense rules before reading a normal hit as damage.
+This audit uses the workspace [configuration](Config/) and covers solo, PvE, PvP and co-op play, including PvP waves. The tables describe the default one-spear and one-ring inventories. In v60 each weapon’s `InventoryCapacity` can be 1–3. With larger inventories, catches require a free slot, and each release spends one held projectile. A foreign ring catch swaps recovery rights with the first deployed ring in inventory order. Older replay rules are excluded. All times are **action ticks** at 60 Hz unless specified. During the 120-tick wave intro, every other world tick buffers input and skips action. Rows group states with identical outcomes. Apply the projectile state, eligibility and defense rules before reading a normal hit as damage.
 
 [Findings](#findings) · [Weapons](#weapons) · [Projectile states](#projectile-states) · [Projectile pairs](#projectile-pairs) · [Terrain](#terrain) · [Moving terrain](#moving-terrain) · [Players](#players) · [Enemies](#enemies) · [Bell Eye](#bell-eye) · [Bodies and pickups](#bodies-and-pickups) · [Order and verification](#order-and-verification)
 
 ## Findings
 
-**Likely bug** means a reproducible result conflicts with another rule or gives an unexpected advantage. **Open** means the code gives an outcome but the intended rule needs a decision. **Review** marks a defined trade-off worth checking. The table lists remaining questions. The reaction tables below include the v47 changes.
+**Likely bug** means a reproducible result conflicts with another rule or gives an unexpected advantage. **Open** means the code gives an outcome but the intended rule needs a decision. **Review** marks a defined trade-off worth checking. The table lists remaining questions.
 
 | Priority | Interaction | Current result and why it matters | Recommendation |
 | --- | --- | --- | --- |
-| **High · Likely bug** | Respawn × moving platform | A player can respawn inside the platform on a pause tick or be shoved across it on a movement tick. Enemy activation already waits for clear terrain. | Check the current body space before player respawn. Test both directions and stationary ticks. |
+| **High · Likely bug** | Respawn × moving platform | Outside PvE runs a player can respawn inside the platform on a pause tick or be shoved across it on a movement tick. Enemy activation already waits for clear terrain. | Check the current body space before player respawn. Test both directions and stationary ticks. |
 | **High · Likely bug** | One-way top at Y = 0 × downward wrap | A fractional crossing can miss the top entirely. An arrow landing exactly on zero can stick on the next substep. The same surface behaves differently with a small change of starting position. | Test the swept crossing in a continuous vertical coordinate for bodies, projectile tips, ring edges and sight. |
-| **Medium · Likely bug** | Faded pin × pickup | The body disappears visually at age 60 but its pickup area survives until collection. A player outside shaft range can take ammo by touching empty space. | Retain the attachment for simulation if needed, disable its pickup area at full fade, and keep the shaft collectible. |
-| **Medium · Open** | Friendly fire and Perfect Block | PvE allies can be killed by arrows and spears. They ignore ordinary ring contact and returned bullets. An ally can still take control of a ring and kill its thrower in PvE. Disabling teammate damage also disables direct arrow/spear damage between PvP opponents. | Define damage, interception and catch rights separately for self, ally and opponent. Decide whether a co-op return should endanger its source. |
+| **Medium · Open** | Friendly fire and Perfect Block | Active rings can hit every player except the current controller. Arrows and spears allow teammate damage by default. Returned bullets ignore other players in co-op. Disabling teammate damage also disables direct arrow/spear damage between PvP opponents. | Define friendly fire separately for arrows, spears and returned bullets in PvE and PvP. Keep the controller exception for rings. |
 | **Medium · Open** | Glass, breakables and projectile strength | Spears pass through Glass. A slow, recoverable arrow can crack a block. Neither type of eye bullet can. These decisions follow shared terrain code. | Confirm the spear rule and whether break damage requires a dangerous impact. Test first, second and third hits by kind and mixed sequences. |
 | **Low · Review** | Lasting support and simultaneous impacts | A block breaking during arrow movement releases earlier embedded shots next tick, but a supported ring drops in the current tick. A terrain bounce and an actor hit can each charge the ring in one substep. | Decide whether the timing and two charges are intentional. Add simultaneous-contact and rollback cases. |
 
 ### Friendly fire proposal
 
-No change to damage permissions in v47. For a future version, use one simulation rule for arrows, spears, rings and returned bullets. Classify the current controller and target as self, ally, opponent or enemy before applying damage. Keep the original source for attribution and the original ring slot for recovery.
+For arrows, spears and returned bullets, classify the current controller and target as self, ally, opponent or enemy before applying damage. Preserve the original source. Active Chakrams threaten every player except the thrower or, after a Perfect Block, the latest blocker.
 
 | Relationship | Proposed damage rule |
 | --- | --- |
-| Player against a different player in PvE | Use one shared friendly-fire setting, off by default. Apply it after every control transfer. |
+| Player against a different player in PvE | Use a shared friendly-fire setting for arrows, spears and returned bullets, off by default. |
 | Player against a different player in PvP | Allow damage regardless of the co-op setting. |
-| Self | Keep shaft clearance and grace, owner ring catches and returned-bullet immunity. |
+| Self | Keep launch clearance. A returning shot can hit its shooter. |
 | Player against enemy or enemy against player | Keep existing attack eligibility and armor rules. Enemy allies remain protected. |
 
-For example, a Peltast can Perfect Block a teammate's ring. With friendly fire off it passes through the thrower without damage or a bounce. The thrower still recovers it after exhaustion. With friendly fire on, or in PvP, it can hit the thrower. Keep guards, catches, pickups, clashes and seeking separate from the damage rule. An ignored body should neither consume a bullet nor start a pending hit. Validate and fingerprint the setting for online matches. Version old replay behavior and test both modes with original and returned shots.
+A Peltast can Perfect Block a teammate’s ring. The ring can then hit the thrower and passes safely through the unguarded blocker. Keep guards, catches, pickups, clashes and seeking separate from damage eligibility.
 
 ## Weapons
 
@@ -42,7 +41,7 @@ These are the defensive options for **different players in PvP** with the curren
 | --- | --- | --- | --- |
 | Bow | Dash to catch or deflect. Opposing arrows can clash. | Guard, Perfect Block or dash-deflect. A spear can knock the arrow away. | Dash-deflect. A deployed ring can redirect off the arrow and knock it away. |
 | Peltast | Spear beats dash and arrow. Avoid the tip. | Guard, Perfect Block, clash spears or dash. An empty hand can keep the catch. | Spear beats dash and reflects a deployed ring without stopping. Avoid the tip. |
-| Chakram | Dash gives no protection. An arrow can redirect the ring. | Guard, Perfect Block or deflect with a spear. Dash gives no protection. | Flying rings can repel each other. Dash gives no protection and only your own ring is collectible. |
+| Chakram | Dash or redirect with an arrow. | Dash, guard, Perfect Block or deflect with a spear. | Dash to catch when empty or deflect when full. Active rings can also repel each other. |
 
 ### Equipment and recovery
 
@@ -52,58 +51,58 @@ These are the defensive options for **different players in PvP** with the curren
 | Bow, empty | Cannot sustain ordinary bow aim or fire. Can use a buffered counter-shot after a catch. | Pickup or catch any arrow regardless of shooter. Cannot take a spear or another player's ring. |
 | Peltast, loaded | One spear at 205 px/s. Hold either button to guard. Releasing one while holding both can throw and maintain guard. | Cannot keep a second spear. Can deflect it during a dash. Respawn preserves the held spear. |
 | Peltast, empty | Guard and Perfect Block still work. Release alone produces no shot. | Can take any eligible spear, including another player's. No arrow pickup. Respawn stays empty. |
-| Chakram, held | Either button aims. Release throws one ring at 240 px/s, radius 4 px, energy 6. No bow fallback or dash-shot. | No arrow or spear collection. Dash still protects against arrows and incoming bullets. |
-| Chakram, deployed | Cannot throw another or maintain ring aim. No recall. Ring and trail use the current controller's color. | Original slot retains recovery rights across death, respawn and control transfers. Catch restores full energy. |
+| Chakram, held | Either button aims. Release throws one ring at 240 px/s, radius 4 px, energy 6. No bow fallback or dash-shot. | No arrow or spear collection. Dash deflects arrows and active rings and destroys bullets. |
+| Chakram, deployed | Cannot throw another or maintain ring aim. No recall. The active ring and trail show the immune player’s color. | Catch your own active ring automatically at full energy unless it was Perfect Blocked. Dash or slide to catch any active ring. Catching another player’s ring gives them recovery rights to your outstanding ring. |
 | Bow or Peltast, dodge or slide | Dash cancels aim and guard. A buffered shot can cancel a moving dash after startup, inherit 25% of motion, or fire in a follow-up window. | Catch-stop pauses the shot buffer. Ordinary aim brakes on ground and preserves air momentum. No extra hit power from speed beyond collision thresholds. |
-| Playground weapon switch | Cancels aim and queued shots. Each loadout keeps its ammo. Deployed shots keep kind, controller and support. | Pickup eligibility uses the equipped weapon. The ring still checks its original player slot. Switching is unavailable during recording and the block drill. |
+| Playground weapon switch | Cancels aim and queued shots. Each loadout keeps its ammo. Deployed shots keep kind, controller and support. | Pickup eligibility uses the equipped weapon. Automatic catches of active rings require the Chakram loadout. Exhausted rings still use the recovery slot. Switching is unavailable during recording and the block drill. |
 
 [Launch and ammo](Simulation/Combat/CoopWorld.ArrowLaunch.cs) · [Movement](Simulation/Movement/CoopWorld.Movement.cs) · [Dodge](Simulation/Movement/CoopWorld.Dodge.cs) · [Practice switching](Session/Practice/PlaygroundTools.cs) · [World edits](Simulation/CoopWorld.Practice.cs) · [Player defaults](Config/player.json)
 
 ## Projectile states
 
-An **arrow** includes shots from either enemy archer. A **spear** uses the arrow pool with its own tuning. Perfect Block preserves the original source and projectile kind. The new combat owner controls damage, seeking and self-protection. A ring's original slot always controls recovery.
+An **arrow** includes shots from either enemy archer. A **spear** uses the arrow pool with its own tuning. Perfect Block preserves the original source and projectile kind. The new combat owner controls damage and self-protection. Reflected arrows and spears start in the guard direction and resume seeking by default. A Perfect Block transfers the active ring’s color, hit credit and immunity to the blocker. The recovery slot determines who can pick up the exhausted ring and whose color it displays.
 
 | State | Movement and transitions | Contacts still enabled |
 | --- | --- | --- |
 | Free slot, unlaunched aim, held ring | No independent projectile. Shared capacity is 80 arrows/spears and 32 bullets. Each player has one ring slot. | None. A full pool prevents that launch. A failed arrow/spear allocation costs no ammo. |
-| Arrow / spear, launch and burst | Muzzle advances in pixel steps until blocked by terrain or another tangible actor. Launch assist within 36 px. Flight seeking within 70 px for 25 / 15 ticks respectively. Spears steer less. | Normal terrain, clashes, guard, catch and damage. Shooter must first be cleared. Wrap costs no energy and can end early shooter grace. |
+| Arrow / spear, launch and burst | Muzzle advances in pixel steps until blocked by terrain or another tangible actor. Launch assist within 36 px. Flight seeking within 70 px for 25 / 15 ticks respectively. Spears steer less. | Normal terrain, clashes, guard, catch and damage. Dash catches start once the tip clears. A moving or crouched player is safe from their outgoing shot until the shaft separates, the burst ends or the shot is deflected. A return can hit immediately. Slow self-pickup still requires 6 ticks. |
 | Arrow / spear, ballistic | Gravity after burst, capped at 240 px/s downward. No timed despawn. | Same contacts while dangerous. Very slow shots switch to recovery. |
 | Arrow / spear, skim | A shallow non-ricochet impact can remove the minor velocity component if the remaining axis is clear. Threshold 18%. Seeking turns off. | Continues along the surface without embedding or registering a break hit. |
 | Arrow / spear, slow or dropped | Below 45 px/s is recoverable. A support drop sets velocity to zero, disables seeking and ages the shot into gravity. | No actor damage, guard or ordinary clash while recoverable. Pickup possible. Terrain and crusher lanes still work. Recoverable shots cannot redirect rings. Falling can restore lethality. |
 | Arrow / spear, pending hit | Mode 3 freezes the tip against a target for 3 ticks. Resolution uses the stored target even if it moved. | Starting a dash can catch through the deadline. No new terrain, clash or guard check. A late guard alone cannot undo the hit. An invalid target resumes flight, and slot reset drops a pending shot. |
 | Arrow / spear, impact hold | Bell Eye armor pauses the next tick. A valid weak hit pauses the next two ticks, including a lethal hit. | Normal stepping and clashes suspended. Rings ignore held shots. |
-| Ricochet 1 / 2 / 3 / 4 | Standard shield or protected hit / projectile clash / surviving Bell Eye weak hit / Bell Eye shell. All lose seeking and gain gravity and drag. They start 10 ticks of grace and pickup delay, except that a bullet interception skips the pickup delay. Shell has stronger gravity and lower drag. | No terrain skim. Recoverable while grace, descent distance or speed requirements are unmet. Can be picked up after delay if still recoverable. |
-| Rearmed ricochet | Requires elapsed grace, 18 px accumulated descent, at least 60 px/s downward and lethal speed. Shield and shell rearming enabled by default. | Can damage, be guarded, caught or clash with another eligible arrow/spear. Still cannot redirect rings or break bullets. Previous unshielded targets are masked until reset. |
+| Ricochet 1 / 2 / 3 / 4 | Standard shield or protected hit / projectile clash / surviving Bell Eye weak hit / Bell Eye shell. All lose seeking and gain gravity and drag. Pickup waits 10 ticks. Shell has stronger gravity and lower drag. | No terrain skim. Below 45 px/s the shaft can be collected once the delay ends. |
+| Fast ricochet | At 45 px/s or above, including upward and sideways motion. The pickup timer never prevents damage. Only older replays use the additional descent and shield rearming requirements. | Can damage, be guarded, caught or clash with another eligible arrow/spear. Clears bullets while continuing on course. Cannot redirect rings. One contact per target until the tip separates. |
 | Arrow / spear, embedded | Mode 2 holds position or tracks a dynamic tile by offset. Rest counter reaches 12 before pickup. Lost support drops it. | No attack, deflection or clash. Touch the shaft or attached body with compatible ammo space. No owner reservation. |
-| Arrow / spear, carrying a body | Keeps moving without seeking and can embed, travel with a support or drop. Attachment persists after visual fade. | Terrain still works. No normal actor contact, pickup in flight, ordinary clash or spear interception. Rings ignore carriers. |
-| Ring, flying | Constant speed. Natural bounce adds about 2.86° clockwise spin. Each ordinary bounce costs 1 energy. No gravity, timeout or homing. | Hits eligible actors, terrain, other flying rings and eligible shafts. Clears bullets for free. Skips the most recently hit actor until separated or another actor replaces it. |
-| Ring, last bounce | Energy reaches 0. Velocity becomes one third of the outgoing bounce. | Immediately exhausted. Further flying contacts cease. A cleared original owner can now recover it even after a transfer. |
-| Ring, exhausted and falling | Gravity up to 3 px/tick. Side impact stops horizontal motion. Ceiling stops ascent. Landing stops motion. | Harmless. Ignores guard, other shots and non-owners. The original owner can take it in midair after clearance. |
-| Ring, exhausted and supported | Rests against static surfaces or follows a dynamic top by offset. A rising top can catch it. Loss of support restores gravity. | Original owner only, with no 12-tick delay. No damage, trigger or platform activation. |
-| Eye bullet, born | Flying Eye fires a single shot at 145 px/s. Bell Eye emits fans at 165 px/s. | Can meet active shafts, rings, guard or dash immediately. No normal movement or body damage on its birth tick. |
+| Arrow / spear, carrying a body | Keeps moving without seeking and can embed, travel with a support or drop. The body fades after 60 ticks by default. | The tip can damage, be blocked or be dash-caught at lethal speed. The next hit or catch releases the previous body. Other projectiles ignore the carrier. At low speed the shaft can be collected. |
+| Ring, flying | Constant speed. Natural bounce adds about 2.86° clockwise spin. Each ordinary bounce costs 1 energy. No gravity, timeout or homing. | The controller is safe and automatically catches the ring with an empty Chakram hand after separation, a bounce or a redirect. Otherwise it passes through the controller during ordinary contact. Other players, including teammates, can be hit. Dashing or sliding Chakram users with an empty hand catch the ring. Other dashes reverse it with normal spin and spend one bounce per continuous contact. |
+| Ring, last bounce | Energy reaches 0. Velocity becomes one third of the outgoing bounce. | Immediately harmless and collectible by its recovery owner. No further projectile interactions. |
+| Ring, exhausted and falling | Gravity up to 3 px/tick. Side impact stops horizontal motion. Ceiling stops ascent. Landing stops motion. | Only the recovery owner can collect it, even at terminal speed. Other actors and guards have no effect. |
+| Ring, exhausted and supported | Rests against static surfaces or follows a dynamic top by offset. A rising top can catch it. Loss of support restores gravity. | Recovery owner only, with no 12-tick delay. No damage, trigger or platform activation. |
+| Eye bullet, born | Flying Eye fires a single shot at 145 px/s. Bell Eye emits fans at 165 px/s. | Can meet active shafts, flying rings, opposing bullets, guard or dash immediately. No normal movement or body damage on its birth tick. |
 | Eye bullet, live / returned | Straight flight, wraps, expires at age 90 unless returned. Perfect Block resets the lifetime and direction using base speed. Original shooter and birth tick survive. | Same terrain and projectile responses. Return changes eligible actors and enables the boss volley limit. No pickup. |
 | Destroyed / expired bullet | Slot clears on impact or expiry. | No residual attack or ammo. |
 
-Seeking checks the nearest eligible visible candidate in the forward cone, favoring an existing valid flight lock. The launch and flight cones are about 65° and 40° from the forward axis. It ignores the current shooter, prior masked hits and intangible targets. It does not aim specifically for exposed faces, guards or the Bell Eye underside. Turning off seeking leaves collision rules intact.
+Player shots favor angular alignment among eligible visible candidates, then shorter distance, then actor slot. A valid flight lock takes priority. Launch cones extend 65° to each side and flight cones extend 40°. Bow and spear launch turns are capped at about 65° and 17.4° respectively. Enemy archers use the same cones and prefer distance. See [shot assist settings](README.md#shot-assist). Seeking ignores the current shooter, prior masked hits and intangible targets. It does not aim specifically for exposed faces, guards or the Bell Eye underside. Turning off seeking leaves collision rules intact.
 
 [State layout](Simulation/Rollback/CoopWorld.State.cs) · [Arrows](Simulation/Combat/CoopWorld.Arrows.cs) · [Contact rules](Simulation/Combat/CoopWorld.ArrowHits.cs) · [Seeking](Simulation/Combat/CoopWorld.ArrowSeeking.cs) · [Rings](Simulation/Combat/CoopWorld.Chakram.cs) · [Bullets](Simulation/Combat/CoopWorld.Bullets.cs)
 
 ## Projectile pairs
 
-Each unordered pair appears once. These rows assume active, eligible shots. Source, team and Perfect Block history do not otherwise change the pair reaction. **Pass** means neither object changes from that contact.
+Each unordered pair appears once. These rows assume active, eligible shots. Only bullet pairs check the current sides after a Perfect Block. **Pass** means neither object changes from that contact.
 
 | Pair | Reaction | Conditions and exceptions |
 | --- | --- | --- |
 | Arrow × arrow | Both hop apart into clash ricochet. | Requires the shaft clash conditions below. |
-| Arrow × spear | Arrow hops away. Spear continues unchanged and can still hit an actor. | Same clash conditions. A rearmed spear can win this clash. |
+| Arrow × spear | Arrow hops away. Spear continues unchanged and can still hit an actor. | Same clash conditions. A fast rebounding spear can win this clash. |
 | Spear × spear | Both hop apart into clash ricochet. | Same clash conditions. |
 | Arrow × ring | Ring takes the arrow's heading without added spin and spends 1. Arrow enters clash ricochet. | Within 5 px of a moving, non-ricochet tip. No opposing-direction or different-owner requirement. Slow, attached and held arrows are excluded. |
 | Spear × ring | Ring reverses with spin and spends 1. Spear continues unchanged. | Entering the 5 px radius while closing. No repeat cost while continuously overlapping. Requires dangerous, non-ricochet, unattached spear outside impact hold. |
 | Ring × ring | Both bounce along opposite center-line directions with spin and each spends 1. | Both flying, closing and within 8 px. Checked by lower owner slot against higher slots. No control transfer. |
-| Arrow × bullet | Bullet breaks and arrow falls with no horizontal speed. | One bullet per active arrow. Pickup is immediately eligible during the harmless fall. Normal ricochet rearming and embedded rest rules still apply. |
-| Spear × bullet | Bullet destroyed. Spear continues and can break several. | Within 3 px of an eligible spear tip. Checked during spear and bullet movement. Same exclusion rules as spear × ring. |
+| Arrow × bullet | Bullet breaks. Arrow continues unchanged and can clear several. | Within 3 px of a lethal tip in flight, including fast ricochets. Excludes body carriers and shots on impact hold. |
+| Spear × bullet | Bullet destroyed. Spear continues and can break several. | Same 3 px contact and eligibility as arrow × bullet. Both weapons check during shaft and bullet movement. |
 | Ring × bullet | Bullet breaks. Ring continues with the same energy, speed and direction. | Flying only, within the ring radius. Works on multiple original or returned bullets. |
-| Bullet × bullet | Pass. | Same or different fans, original or returned. |
+| Bullet × bullet | Opposing bullets destroy each other within 3 px. One pair per clash. | A return opposes any original bullet. In PvP, returns from different players also oppose each other. All other pairs pass. |
 
 Shaft clashes require two flying, cleared, dangerous, unattached shots outside impact hold, different owner or generation, opposing velocities, tips within 3 px on both axes and no separation in progress. Same-owner shots, parallel shots and shots moving apart pass. These tests use wrapped distances. No ordinary clash changes ownership. Pending and embedded shafts and exhausted rings are excluded from every pair.
 
@@ -170,12 +169,12 @@ A break hit is recorded on a non-skimming terrain contact before actor damage el
 
 | Projectile and current controller | Self | Other player in PvE | Other player in PvP | Tangible enemies |
 | --- | --- | --- | --- | --- |
-| Player arrow / spear, including returns | Once clear and either age ≥6 or wrapped, if self-damage enabled | **Review** yes by default | Yes by default | Yes |
+| Player arrow / spear, including returns | Once clear, if self-damage enabled | **Review** yes by default | Yes by default | Yes |
 | Enemy archer's arrow | Its shooter can self-hit under the same rule | Yes | Yes | Other enemies ignore damage. Ground archers can still catch or deflect while dodging. |
-| Original ring, still under thrower's control | Catch after clearance | Body ignored, guard can intercept | Yes | Yes |
-| Ring taken by Perfect Block | Current controller ignored | **Review** original owner can be hit after clearance. Other allies ignored unless guarding. | All except controller, with original owner clearance rule | Yes |
-| Original eye bullet | Shooter ignored | Yes | Yes | All ignored |
-| Returned eye bullet | Controller ignored, including guard | All players ignored, including guard | Yes, can be returned again | Yes, including original shooter |
+| Active ring | Safe. Auto-catch with an empty Chakram hand after launch clearance or a bounce | Yes | Yes | Yes |
+| Active ring after Perfect Block | Safe for the latest blocker | Yes, including the original thrower | Yes, including the original thrower | Yes |
+| Original eye bullet | Can hit its shooter after clearing it | Yes | Yes | Only its shooter |
+| Returned eye bullet | Can hit the reflector after clearing them | Other players can destroy it by dashing. Ordinary contact and guard are ignored. | Yes, can be returned again | Yes, including original shooter |
 
 Arrow and spear damage each use their own `TeammateDamage` and `ArrowSelfDamage` settings, both true here. PvP changes player-shot seeking to include other players. PvE player shots seek enemies only. Enemy arrows seek players only. Turning off teammate damage skips other players' guard and ordinary damage checks for that shot type, but a compatible dash catch or protected deflection can still occur. Enemy ownership includes spawn generation. A reused enemy slot does not become the shooter of an old arrow.
 
@@ -187,19 +186,22 @@ Read the table for an eligible hostile projectile. **Pending** means a 3-tick la
 | --- | --- | --- | --- | --- |
 | Bow idle, aiming, empty or firing | Pending | Immediate kill | Kill | Kill |
 | Peltast unguarded, loaded or empty, or shot outside guard | Pending | Pending | Kill | Kill |
-| Chakram held, aiming, thrown or exhausted | Pending | Immediate kill | Kill, subject to owner rules | Kill |
-| Bow dash / slide, room | Catch, +1 | Kill | Kill | Destroy |
-| Bow dash / slide, full | Deflect | Kill | Kill | Destroy |
-| Empty Peltast dash / slide | Deflect | Catch, +1 | Kill | Destroy |
-| Loaded Peltast dash / slide | Deflect | Deflect | Kill | Destroy |
-| Chakram dash / slide | Deflect | Kill | Kill | Destroy |
+| Chakram held, aiming, thrown or exhausted | Pending | Immediate kill | Kill after launch clearance | Kill |
+| Bow dash / slide, room | Catch, +1 | Kill | Deflect, −1 | Destroy |
+| Bow dash / slide, full | Deflect | Kill | Deflect, −1 | Destroy |
+| Empty Peltast dash / slide | Deflect | Catch, +1 | Deflect, −1 | Destroy |
+| Loaded Peltast dash / slide | Deflect | Deflect | Deflect, −1 | Destroy |
+| Empty Chakram dash / slide | Deflect | Kill | Catch at full energy | Destroy |
+| Loaded Chakram dash / slide | Deflect | Kill | Deflect, −1 | Destroy |
 | Catch-stop, Bow / enemy archer | Deflect | Kill unless rear armor applies | Kill unless rear armor applies | Pass through player. Enemy rules differ below. |
 | Catch-stop, Peltast | Deflect | Deflect | Kill | Pass through |
 | Ordinary Peltast guard in arc | Shield ricochet | Shield ricochet | Reverse with spin, −1, no transfer | Destroy |
-| Perfect Block in arc | Relaunch as arrow | Relaunch as spear | Transfer control and refill energy | Return, reset lifetime |
+| Perfect Block in arc | Relaunch as arrow | Relaunch as spear | Redirect and refill energy | Return, reset lifetime |
 | Dash cooldown, tap cancel, expired guard with aim released | Normal exposed rule | Normal exposed rule | Normal exposed rule | Normal exposed rule |
 | Crouching, jumping, wing jump, hanging or wall sliding | Usual weapon rule | Usual weapon rule | Usual weapon rule | Usual weapon rule |
 | Dead or waiting to respawn | Ignore | Ignore | Ignore, no recovery | Ignore |
+
+Dashes and slides work regardless of projectile ownership. A ring catch fills the single available hand without spending a bounce. The catch transfers recovery of the outstanding ring to the other player while its trajectory, color and terrain support stay intact. A ring deflection preserves incoming speed, color and hit credit, applies the usual spin and spends one bounce. The final bounce exhausts the ring as usual. A Perfect Block aims the return, transfers protection to the blocker and can refill its energy. Each dash can clear multiple bullets without granting ammunition.
 
 A dodge includes its moving, sliding and stationary held phases while `Dash > 0`. After a tap cancel the actor may still move quickly but has lost that protection. A non-guarding Peltast can stop an arrow with a dash even though it cannot be added to the spear inventory.
 
@@ -207,7 +209,7 @@ A dodge includes its moving, sliding and stationary held phases while `Dash > 0`
 
 **Late catch.** Starting a dodge takes the first compatible pending shot if space permits. A catch stops motion for 4 ticks, ends the dodge and resolves other pending shots under that protection. A dodge or eligible jump can cancel the stop. A defender without compatible ammo space needs dodge protection at resolution to deflect a pending hit. Ordinary movement out of the way after contact does not cancel it.
 
-**Guard.** Both loaded and empty Peltasts can intercept an approaching shot in the aimed sector within 16 px of body center, minimum aim cosine 0.20. The path to the defender must be clear for that projectile kind, including Glass and directional one-ways. A fresh guard gives 6 Perfect Block ticks, then ordinary guard. A miss imposes 20 more ticks of cooldown. Success clears cooldown by default and permits multiple returns in the same window. Release and raise guard again to start a new window. Turning, changing buttons or continuing to hold does not restart it. Returns follow aim at 100% base speed by default and spend no ammo. Arrow/spear flight history resets. The ring keeps its recovery slot. Bullet volley identity survives.
+**Guard.** Both loaded and empty Peltasts can intercept an approaching shot in the aimed sector within 16 px of body center, minimum aim cosine 0.20. The path to the defender must be clear for that projectile kind, including Glass and directional one-ways. A fresh guard gives 6 Perfect Block ticks, then ordinary guard. A miss imposes 20 more ticks of cooldown. Success clears cooldown by default and permits multiple returns in the same window. Release and raise guard again to start a new window. Turning, changing buttons or continuing to hold does not restart it. Returns follow aim at 100% base speed by default and spend no ammo. Arrow/spear flight history resets. The ring and trail switch to the blocker’s color. The recovery slot stays the same. Bullet volley identity survives.
 
 **Separate shield state.** Current normal spawns have no consumable shield. The Barrier pickup grants one charge. This `Actor.Shield` is separate from guard and rear armor. An ordinary hit consumes a charge and applies recoil. Arrow/spear and player bullet hits give 12 ticks of protection. The ring, stomp and falling-tile damage paths do not set that timer. During protection, eligible shafts deflect, bullets vanish and the ring generally bounces without damage. Stomp and crush bypass the timer.
 
@@ -215,7 +217,7 @@ A dodge includes its moving, sliding and stationary held phases while `Dash > 0`
 
 ## Enemies
 
-These rows use a damaging player-controlled shot, including an enemy arrow returned by Perfect Block. Original eye bullets pass through every enemy. Other enemies' arrows normally pass through as well, subject to the catch and self-hit exceptions above. A **pierce** kills, produces a loose body and leaves the spear moving at full speed. A **carry** kills and attaches the body to the projectile with default corpse settings.
+These rows use a damaging player-controlled shot, including an enemy arrow returned by Perfect Block. Original eye bullets pass through enemies other than their shooter. Other enemies' arrows normally pass through as well, subject to the catch and self-hit exceptions above. A **pierce** kills, produces a loose body and leaves the spear moving at full speed. A **carry** kills and attaches the body to the projectile with default corpse settings.
 
 | Enemy and state | Arrow | Spear | Flying ring | Returned bullet | Stomp from above |
 | --- | --- | --- | --- | --- | --- |
@@ -223,8 +225,9 @@ These rows use a damaging player-controlled shot, including an enemy arrow retur
 | Archer, walking, jumping, aiming, firing, recovering, empty or on dodge cooldown | Pending → carry if no dodge | Pierce | Kill, bounce | Kill, bullet gone | Kill, stomper bounces |
 | Armor Archer, exposed front, vertical hit or missed rear test, including draw and recovery | Pending → carry if no dodge | Pierce | Kill, bounce | Kill, bullet gone | Kill, bypasses rear shield |
 | Armor Archer, rear shield hit | Immediate shield ricochet unless dash catch wins first | Shield ricochet | Bounce without damage | Shield stops bullet | Rear shield does not apply |
-| Either archer, dashing, quiver space | Catch, +1 | Pierce unless rear shield | Kill unless rear shield, bounce | Kill unless rear shield | Kill |
-| Either archer, dashing full or in catch-stop | Deflect | Pierce unless rear shield | Kill unless rear shield, bounce | Kill unless rear shield | Kill |
+| Either archer, dashing, quiver space | Catch, +1 | Pierce unless rear shield | Deflect, −1 | Destroy | Kill |
+| Either archer, dashing full | Deflect | Pierce unless rear shield | Deflect, −1 | Destroy | Kill |
+| Either archer, in catch-stop | Deflect | Pierce unless rear shield | Kill unless rear shield, bounce | Kill unless rear shield | Kill |
 | Flying Eye, initial delay, patrol, windup, release, recovery or cooldown | Immediate carry | Pierce | Kill, bounce | Kill, bullet gone | Kill |
 | Bell Eye, any live state | See below | See below | See below | See below | Shell shove only, stomper bounces |
 
@@ -275,13 +278,13 @@ Shell impacts shove the boss without HP loss. For arrow and spear the shell rebo
 | Grounded actor × active Jump Pad | Feet must lie over the pad. Eligible ground or coyote jump uses 900 fixed-point units/tick. The pad is reusable, prevents a normal dash-super from taking precedence and does not itself provide a floor. |
 | Wingless player or archer × active Feather | First overlap consumes it globally. Gain an extra air jump, refreshed on grounding. A winged actor cannot consume another. Wings prevent normal player wall sliding. Player respawn removes wings without restoring the pickup. |
 | Wave items before and after activation | Pads, Barriers and Feathers become available from their assigned wave onward. Prior pads and uncollected Feathers remain active. With waves disabled only wave index 0 is available. |
-| Dead player | Inactive for 90 action ticks. Returns at the assigned start when opposing bodies allow. No normal spawn shield. Old projectiles remain in play. **Likely bug** — current moving terrain is not checked by the respawn gate. |
-| Killing arrow × player, Archer, Armor Archer or Flying Eye | Body attaches, can pin to terrain and tracks the shaft even across wrap. The carrier stops hitting actors. Disabling that victim's corpse setting can therefore enable further hits. |
+| Dead player | An available return takes 90 action ticks and waits for opposing bodies to clear. PvE runs also wait for terrain clearance and share three returns. After that, a surviving teammate must clear the wave to bring players back. No normal spawn shield. Old projectiles remain in play. |
+| Killing arrow × player, Archer, Armor Archer or Flying Eye | Body attaches, can pin to terrain and tracks the shaft even across wrap. A fast arrow can hit another actor and carry the next body. |
 | Killing spear × player / non-boss enemy | Player attaches. Ground archers and Flying Eyes instead leave loose bodies and the spear pierces. |
 | Killing ring, bullet, stomp, fall or crush | Loose body for enabled victims. Bell Eye normally uses its defeat animation without a physical corpse. |
-| Pinned body × compatible collector | After 12 ticks of rest, touching the body or shaft grants one arrow or spear if space permits. This includes ground archers taking arrows. Early collection releases the body to fall. After fade the attachment clears without a visible drop. |
+| Pinned body × compatible collector | After 12 ticks of rest, touching the visible body or shaft grants one arrow or spear if space permits. This includes ground archers taking arrows. Early collection releases the body to fall. After the fade only the shaft grants pickup. |
 | Loose body, falling / resting | Can bounce and settle against body-blocking terrain and descend onto one-ways. Gravity resumes if support goes away. No dedicated platform attachment, damage, pickup, crusher trigger, pad boost, Feather consumption or projectile interception. |
-| Fade or pool pressure | Default hold 30 ticks, fade 30. Loose bodies expire. A pool of 32 loose slots reuses the oldest if full. Attached bodies use separate shaft-indexed slots and can persist invisibly. |
+| Fade or pool pressure | Default hold 30 ticks, fade 30. Loose bodies expire. A pool of 32 loose slots reuses the oldest if full. The visible body expands pickup range only while pinned. Fading never changes the damage threshold. |
 
 [Actor collision and stomp](Simulation/Movement/CoopWorld.Collision.cs#L222) · [Pads and wings](Simulation/Movement/CoopWorld.Jump.cs) · [Respawn](Simulation/CoopWorld.cs) · [Corpse simulation](Simulation/Combat/CoopWorld.Corpses.cs) · [Visual fade](Source/Presentation/ArenaView.Corpses.cs) · [Corpse settings](Config/corpses.json)
 
@@ -295,7 +298,7 @@ Order matters when more than one row applies. The simulation uses deterministic 
 | 2. Terrain | Path platforms, then crushers and falling platforms. Forced movement, damage and crush precede projectile movement. |
 | 3. Arrow and spear | Resolve due pending hits and update resting shots, then 12 shared movement substeps. Each checks terrain before shaft clashes. Active spears check rings and bullets, ordinary arrows check rings and bullets, then recovery, guard, dash catch and tip hits. A guard can intercept before another actor's body is evaluated. |
 | 4. Chakram | Per owner, check support or gravity, terrain, crusher lanes, bullets, breakable damage, bounce, owner recovery and other actors. A blocking surface ends that substep after actor contact. Otherwise check shafts then higher-slot rings. A shot can already have redirected a ring during step 3. |
-| 5. Bullets | Expire, check current-position guard and dash, skip movement on birth tick, then test terrain, flying rings and active shafts before moving-point contacts. Player checks run by slot, then returned shots check enemies. |
+| 5. Bullets | Expire, check current-position guard, dash and opposing bullets, then skip movement on the birth tick. Each movement substep checks terrain, flying rings, eligible shafts and opposing bullets before actor contacts. Dash contact destroys even friendly bullets. Remaining player checks run by slot, then returned shots check enemies. |
 | 6. Corpses | Follow carriers or advance loose body physics and fade lifetime. |
 
 ### Original v46 reproduction notes
@@ -317,4 +320,4 @@ The following observations predate the v47 changes. They are from temporary head
 
 **Existing evidence.** [Arrow contacts](Tests/Tower.Headless.Tests/ArrowContactTests.cs) · [Peltast](Tests/Tower.Headless.Tests/PeltastTests.cs) · [Perfect Block](Tests/Tower.Headless.Tests/PerfectBlockTests.cs) · [Chakram](Tests/Tower.Headless.Tests/ChakramTests.cs) · [Chakram supports](Tests/Tower.Headless.Tests/ChakramPlatformTests.cs#L74) · [Archers](Tests/Tower.Headless.Tests/EnemyArcherTests.cs) · [Corpses](Tests/Tower.Headless.Tests/CorpseTests.cs) · [Terrain diagnostics](Source/Diagnostics/CoopDiagnostics.Terrain.cs) · [Arrow diagnostics](Source/Diagnostics/CoopDiagnostics.ArrowContacts.cs) · [Enemy diagnostics](Source/Diagnostics/CoopDiagnostics.Enemies.cs) · [Tick order](Simulation/CoopWorld.cs)
 
-[Projectile regression tests](Tests/Tower.Headless.Tests/ProjectileInteractionTests.cs) cover the v47 changes and v46 playback. The original [support test](Tests/Tower.Headless.Tests/ChakramPlatformTests.cs#L74) still checks the exhausted ring’s release.
+[Shot assist tests](Tests/Tower.Headless.Tests/ShotAssistTests.cs) cover v53 targeting, tuning, forecasts, checkpoints and v52 playback. [Chakram tests](Tests/Tower.Headless.Tests/ChakramTests.cs) cover automatic catches, co-op hits, point-blank bounces, Perfect Block returns and legacy v49 and v58 playback. [Projectile regression tests](Tests/Tower.Headless.Tests/ProjectileInteractionTests.cs) cover v62 bullet collisions, v61 playback, v52 ring catches and transfers, v51 dash and slide outcomes, simultaneous ring contacts, v50 and v51 playback, the v47 changes and v46 playback. [Corpse tests](Tests/Tower.Headless.Tests/CorpseTests.cs) cover the v47 self-hit loop, v48 recovery, v49 damage and dash catches, reflected arrows, support loss and rollback across the fade. The original [support test](Tests/Tower.Headless.Tests/ChakramPlatformTests.cs#L74) still checks the exhausted ring’s release.

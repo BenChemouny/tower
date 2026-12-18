@@ -1,6 +1,8 @@
 using Microsoft.Xna.Framework;
 using Tower.Presentation;
+using Tower.Session.Configuration;
 using Tower.Session.Netcode;
+using Tower.Session.Practice;
 using Tower.Simulation;
 
 namespace Tower.App;
@@ -12,7 +14,33 @@ internal sealed partial class CoopLobby
     public ArenaDisplay Display { get; private set; }
 
     private bool practiceDark;
-    public bool InspectLighting => Session.InPlayground && Session.DisplayLevel?.Lighting != null;
+
+    // The Playground forks just the presentation settings on a toggle. The editor
+    // draft, replay and simulation keep the original level and its fingerprint.
+    private LevelFile playgroundPreview;
+    private LevelFile RenderLevel => Session.InPlayground && Session.Drill == null && playgroundPreview != null
+        ? playgroundPreview : Session.DisplayLevel;
+    public bool InspectLighting => Session.InPlayground && RenderLevel?.Lighting != null;
+    public bool ShowGroundRim => RenderLevel?.Lighting?.GroundRim?.Enabled == true;
+    public bool ShowBackdropShadows => RenderLevel?.Lighting?.BackdropShadows?.Enabled == true;
+
+    public void ToggleGroundRim() => PreviewLighting(scene => scene with
+    {
+        GroundRim = (scene.GroundRim ?? new GroundRim()) with { Enabled = !ShowGroundRim }
+    });
+
+    public void ToggleBackdropShadows() => PreviewLighting(scene => scene with
+    {
+        BackdropShadows = (scene.BackdropShadows ?? new BackdropShadows()) with { Enabled = !ShowBackdropShadows }
+    });
+
+    private void PreviewLighting(System.Func<LightingScene, LightingScene> change)
+    {
+        if (!Session.InPlayground || Session.Drill != null || RenderLevel is not { } level) return;
+        playgroundPreview = level with { Lighting = change(level.Lighting ?? LightingScene.Unlit) };
+        if (Lighting == LightingView.Original) Lighting = LightingView.Final;
+    }
+
     public LightingView Lighting { get; private set; } = LightingView.Final;
     public void SelectLighting(LightingView lighting) => Lighting = lighting;
     public bool PlaygroundEffects { get; private set; } = true;
@@ -75,7 +103,11 @@ internal sealed partial class CoopLobby
             else for (int i = 0; i < Session.World.PlayerCount; i++)
             {
                 PlayerAppearance? appearance = null;
-                if (Session.BlockDrill != null)
+                if (i == 1 && Session.Tutorial != null)
+                    appearance = new PlayerAppearance(1, 0);
+                else if (Session.Drill is ReviveDrill)
+                    appearance = new PlayerAppearance(i == 0 ? 1 : 0, 0);
+                else if (Session.Drill is PerfectBlockDrill)
                     appearance = i == 0 ? new PlayerAppearance(0, 1) : new PlayerAppearance(2, 0);
                 else if (i == 0 && Session.InPlayground)
                     appearance = SelectedAppearance with { Weapon = (int)Session.World.EquippedWeapon };
@@ -83,10 +115,11 @@ internal sealed partial class CoopLobby
                     appearance = SelectedAppearance;
                 presentation.SetPlayerAppearance(i, appearance);
             }
-            presentation.Render(Session.World, Session.InPractice ? 0 : Match.Slot, Session.InPractice && practiceDark,
-                Session.Playing && Session.World.PlayerCount == 2 && SmoothRemoteCorrections, transform,
+            presentation.Render(Session.RenderWorld, Session.InPractice ? 0 : Match.Slot, Session.InPractice && practiceDark,
+                Session.Playing && !Session.World.WatchingRound && Session.World.PlayerCount == 2 && SmoothRemoteCorrections, transform,
                 Session.InPlayground || Session.InReplay || Session.Lab != null ? Display : ArenaDisplay.Sprites,
-                forecast, Session.Lab?.Demo.World, Session.DisplayLevel, InspectLighting ? Lighting : LightingView.Final);
+                forecast, Session.Lab?.Demo.World, RenderLevel, InspectLighting ? Lighting : LightingView.Final,
+                !Session.InPlayground || PlaygroundEffects);
         }
     }
 }

@@ -17,6 +17,7 @@ internal sealed partial class ArenaView
             float alpha = fade != null
                 ? Math.Clamp((fade.DelayTicks + fade.DurationTicks - age) / (float)fade.DurationTicks, 0, 1)
                 : body.Phase == CoopWorld.CorpsePhase.Attached ? 1 : Math.Clamp((CoopWorld.CorpseLifetime - age) / 30f, 0, 1);
+            if (world.IsReturnBody(body)) alpha = 1;
             if (alpha <= 0) continue;
             // Native pivots and right floor edges from Art/Defeated/Defeated.tsv.
             var origin = new Vector2(15, 14);

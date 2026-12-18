@@ -16,6 +16,16 @@
   "JumpScaleY": 1.17,
   "LandScaleX": 1.24,
   "LandScaleY": 0.78,
+  "DashTrail": {
+    "Style": "Echo",
+    "EchoTint": 0.30,
+    "EchoOpacity": 0.83,
+    "EchoSpacingTicks": 3,
+    "EchoLifetimeTicks": 10,
+    "PhantomOpacity": 0.40,
+    "PhantomDelayTicks": 5,
+    "PhantomStreakLength": 31
+  },
   "ContactShadowReachPixels": 24,
   "ContactShadowIntensity": 0.75,
   "DustCount": 5,

@@ -10,6 +10,7 @@ using Tower.Simulation;
 
 namespace Tower.Session.Configuration;
 
+internal enum TutorialKind { None, Basics, Bow, Peltast, Chakram }
 internal enum ArenaBackdrop { CumulusBlue, CrescentDrift, LancetChapel }
 
 internal sealed record LevelFile(string World, string Name, ArenaDefinition Arena, string Problem = null, bool InvalidPvP = false)
@@ -25,6 +26,8 @@ internal sealed record LevelFile(string World, string Name, ArenaDefinition Aren
         { World: "world2", Name: "world2-1" or "world2-2" } => ArenaBackdrop.LancetChapel,
         _ => ArenaBackdrop.CumulusBlue
     };
+
+    public TutorialKind Tutorial => !PvP && World == LevelFiles.Tutorials ? LevelFiles.Lesson(Name) : TutorialKind.None;
 
     public string Mode => PvP ? "pvp" : "pve";
     public string Group => $"{Mode.ToUpperInvariant()} / {World}";
@@ -43,13 +46,15 @@ internal static partial class LevelFiles
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] CrusherTrigger Trigger = CrusherTrigger.Both,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpawnDelayTicks = 0,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MountSlot = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LocalLight[] Lights = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LocalLight[] Lights = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] GroundStyle GroundStyle = default);
     [JsonSourceGenerationOptions(
         GenerationMode = JsonSourceGenerationMode.Metadata,
         PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
         WriteIndented = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = new[] { typeof(LevelPieceKindConverter), typeof(JsonStringEnumConverter<CrusherTrigger>), typeof(LevelBackdropConverter) })]
+        Converters = new[] { typeof(LevelPieceKindConverter), typeof(JsonStringEnumConverter<CrusherTrigger>), typeof(LevelBackdropConverter),
+            typeof(JsonStringEnumConverter<GroundStyle>) })]
     [JsonSerializable(typeof(Layout))]
     [JsonSerializable(typeof(Piece[]))]
     private sealed partial class LevelJson : JsonSerializerContext
@@ -175,7 +180,8 @@ internal static partial class LevelFiles
             var anchor = piece.StartBounds.Center;
             var lights = attachments?[i].Select(l => l with { X = LightOffset(l.X, anchor.X, CoopWorld.Width),
                 Y = LightOffset(l.Y, anchor.Y, CoopWorld.Height) }).ToArray();
-            data.Add(new Piece(piece.Kind, bounds.X, bounds.Y, bounds.Width, bounds.Height, piece.Travel, piece.Wave, piece.Flipped, piece.Trigger, piece.SpawnDelayTicks, piece.MountSlot, lights is { Length: > 0 } ? lights : null));
+            data.Add(new Piece(piece.Kind, bounds.X, bounds.Y, bounds.Width, bounds.Height, piece.Travel, piece.Wave, piece.Flipped, piece.Trigger, piece.SpawnDelayTicks, piece.MountSlot,
+                lights is { Length: > 0 } ? lights : null, json == FingerprintJson ? default : piece.GroundStyle));
         }
         return lighting != null || background.HasValue || arena.PvP || !arena.WavesEnabled
             ? JsonSerializer.Serialize(new Layout(arena.PvP, data.ToArray(), arena.WavesEnabled == !arena.PvP ? null : arena.WavesEnabled, background, lighting), json.Layout)
@@ -196,7 +202,7 @@ internal static partial class LevelFiles
         if (pieces == null || pieces.Any(p => p == null))
             throw new InvalidDataException("The level needs a list of pieces.");
         var authored = pieces.Select(p => new ArenaPiece(p.Kind, p.X, p.Y, p.Width, p.Height, p.Travel, p.Wave,
-            p.Flipped, p.Trigger, p.SpawnDelayTicks) { MountSlot = p.MountSlot }).ToList();
+            p.Flipped, p.Trigger, p.SpawnDelayTicks) { MountSlot = p.MountSlot, GroundStyle = p.GroundStyle }).ToList();
         lighting = layout.Lighting;
         if (lighting?.Lights is { } lights && lights.Any(l => l?.Fixture == "GateLantern"))
         {
@@ -235,16 +241,30 @@ internal static partial class LevelFiles
     public static byte[] Fingerprint(ArenaDefinition arena) =>
         SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Encode(arena, FingerprintJson)));
 
+    public const string Tutorials = "tutorials";
+    internal static TutorialKind Lesson(string name) => name switch
+    {
+        "basics" => TutorialKind.Basics,
+        "bow" => TutorialKind.Bow,
+        "peltast" => TutorialKind.Peltast,
+        "chakram" => TutorialKind.Chakram,
+        _ => TutorialKind.None
+    };
+
     public static LevelFile[] List(string root = null, bool includeStudies = false)
     {
         root ??= Root;
         var files = new Dictionary<string, LevelFile>(StringComparer.OrdinalIgnoreCase);
         ReadRoot(root, files);
         if (includeStudies)
+        {
             ReadMode(Path.Combine(root, "training"), files, pvp: false, studies: true);
+            ReadMode(Path.Combine(root, "studies"), files, pvp: false, studies: true);
+        }
         return files.Values.OrderBy(f => f.PvP).ThenBy(f => IsStudyWorld(f.World))
-            .ThenBy(f => int.Parse(f.World.AsSpan(IsStudyWorld(f.World) ? "visuals_".Length : "world".Length)))
-            .ThenBy(f => f.Name == f.World ? 0 : int.Parse(f.Name.AsSpan(f.World.Length + 1))).ToArray();
+            .ThenBy(f => f.World == Tutorials ? 0 : int.Parse(f.World.AsSpan(IsStudyWorld(f.World) ? "visuals_".Length : "world".Length)))
+            .ThenBy(f => f.Tutorial == TutorialKind.None ? int.MaxValue : (int)f.Tutorial)
+            .ThenBy(f => f.World == Tutorials || f.Name == f.World ? 0 : int.Parse(f.Name.AsSpan(f.World.Length + 1))).ToArray();
     }
 
     private static void ReadRoot(string root, Dictionary<string, LevelFile> files)
@@ -261,7 +281,7 @@ internal static partial class LevelFiles
         foreach (string directory in Directory.GetDirectories(root))
         {
             string world = Path.GetFileName(directory);
-            if (!(studies ? IsStudyWorld(world) : IsWorldName(world)))
+            if (studies ? !IsStudyWorld(world) || StudyFolder(world) != Path.GetFileName(root) : !IsWorldName(world))
                 continue;
             foreach (string path in Directory.GetFiles(directory, "*.json"))
             {
@@ -288,8 +308,8 @@ internal static partial class LevelFiles
         file.Lighting?.Validate(file.Arena);
         bool study = !file.PvP && IsStudyWorld(file.World);
         if ((!study && !IsWorldName(file.World)) || !IsLevelName(file.World, file.Name))
-            throw new ArgumentException("Use worldN/worldN-N for levels. A visual study uses its visuals_N folder name, with an optional numbered suffix.");
-        string folder = Path.Combine(root ?? Root, study ? "training" : file.Mode, file.World);
+            throw new ArgumentException("Use worldN/worldN-N for levels, visuals_N for visual studies, or a named room in tutorials.");
+        string folder = Path.Combine(root ?? Root, study ? StudyFolder(file.World) : file.Mode, file.World);
         Directory.CreateDirectory(folder);
         string path = Path.Combine(folder, file.Name + ".json");
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -309,9 +329,11 @@ internal static partial class LevelFiles
 
     private static bool IsWorldName(string name) =>
         name.StartsWith("world", StringComparison.Ordinal) && IsNumber(name.AsSpan(5));
-    private static bool IsStudyWorld(string name) =>
+    private static string StudyFolder(string world) => world == Tutorials ? "studies" : "training";
+    public static bool IsStudyWorld(string name) => name == Tutorials ||
         name.StartsWith("visuals_", StringComparison.Ordinal) && IsNumber(name.AsSpan("visuals_".Length));
     private static bool IsLevelName(string world, string name) =>
+        (world == Tutorials && Lesson(name) != TutorialKind.None) ||
         (name == world && IsStudyWorld(world)) ||
         name.StartsWith(world + "-", StringComparison.Ordinal) && IsNumber(name.AsSpan(world.Length + 1));
     private static bool IsNumber(ReadOnlySpan<char> number) =>

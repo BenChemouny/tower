@@ -186,7 +186,7 @@ def main():
     parser.add_argument("--ready-check", action="store_true",
                         help="negotiate a profile before starting rollback on each peer")
     parser.add_argument("--wave-fixture", action="store_true",
-                        help="test two authored waves that reuse the same enemy slot")
+                        help="test two authored waves and slot reuse, plus a host retry at 1200 ticks or more")
     args = parser.parse_args()
     if args.ticks < 300:
         parser.error("--ticks must be at least 300")

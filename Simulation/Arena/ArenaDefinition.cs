@@ -4,6 +4,8 @@ using System.Collections.Generic;
 namespace Tower.Simulation;
 
 public enum ArenaPieceKind { SolidBlock, OneWayPlatform, FallingPlatform, BreakableBlock, HorizontalPlatform, VerticalPlatform, JumpPad, Feather, Player1Spawn, Player2Spawn, Archer, FlyingEye, BellEye, Player3Spawn, Player4Spawn, Glass, Crusher, ArmorArcher, GateLantern, Barrier }
+// Presentation metadata on authored solids. Order matches the Aseprite atlas.
+public enum GroundStyle { Kilnwall, Moonstone, BriarKeep, RoseWindow, Blackforge }
 public enum CrusherTrigger { Both, Bodies, Arrows }
 
 public readonly record struct ArenaPiece
@@ -15,6 +17,7 @@ public readonly record struct ArenaPiece
     public bool Flipped { get; init; }
     public CrusherTrigger Trigger { get; init; }
     public int SpawnDelayTicks { get; init; }
+    public GroundStyle GroundStyle { get; init; }
     public int? MountSlot { get; init; }
     public ArenaRect StartBounds => Flipped && ArenaDefinition.IsMoving(Kind) ?
         new ArenaRect(Bounds.X + (Kind == ArenaPieceKind.HorizontalPlatform ? Travel : 0),
@@ -108,6 +111,8 @@ public sealed class ArenaDefinition
         foreach (var piece in all)
         {
             var r = piece.Bounds;
+            if (!Enum.IsDefined(piece.GroundStyle) || piece.Kind != ArenaPieceKind.SolidBlock && piece.GroundStyle != default)
+                throw new ArgumentException("Only solid ground supports a ground style.");
             if (piece.SpawnDelayTicks < 0 || piece.SpawnDelayTicks > MaxSpawnDelayTicks ||
                 piece.SpawnDelayTicks != 0 && !IsEnemySpawn(piece.Kind))
                 throw new ArgumentException("Enemy spawn delay must be between 0 and 60 seconds.");

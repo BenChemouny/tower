@@ -36,10 +36,22 @@ internal sealed class PracticeReplay : IDisposable
         }
     }
 
-    public void Write(CoopWorld world, CoopInput input, bool seeking)
+    // Keep the original one-byte false/true values for off/both.
+    internal static byte EncodeAssist(ShotAssistMode mode) => mode switch
+    {
+        (false, false) => 0, (true, true) => 1, (true, false) => 2, (false, true) => 3
+    };
+
+    private static ShotAssistMode DecodeAssist(byte value) => value switch
+    {
+        0 => default, 1 => ShotAssistMode.Both, 2 => new(true, false), 3 => new(false, true),
+        _ => throw new InvalidDataException("Invalid replay shot assist mode.")
+    };
+
+    public void Write(CoopWorld world, CoopInput input, ShotAssistMode assist)
     {
         writer.Write((ushort)input);
-        writer.Write(seeking);
+        writer.Write(EncodeAssist(assist));
         writer.Write(SHA256.HashData(world.InitialSnapshot()));
     }
 
@@ -61,8 +73,8 @@ internal sealed class PracticeReplay : IDisposable
     public sealed class Playback
     {
         private const int CheckpointInterval = 300;
-        private readonly List<(byte[] State, bool Seeking)> checkpoints = new();
-        private const int FrameSize = sizeof(ushort) + sizeof(bool) + SHA256.HashSizeInBytes;
+        private readonly List<(byte[] State, ShotAssistMode Assist)> checkpoints = new();
+        private const int FrameSize = sizeof(ushort) + sizeof(byte) + SHA256.HashSizeInBytes;
         private readonly byte[] recording;
         private readonly int snapshotOffset, firstFrame;
         private readonly byte[] state;
@@ -70,7 +82,8 @@ internal sealed class PracticeReplay : IDisposable
         public CoopWorld World { get; }
         public int Position { get; private set; }
         public int FrameCount { get; }
-        public bool Seeking { get; private set; }
+        public ShotAssistMode Assist { get; private set; }
+        public bool Seeking => Assist.Flight;
         public CoopInput AppliedInput => Position == 0 ? 0 : ReadInput(Position - 1);
         public ReadOnlySpan<byte> State => state;
         public ReadOnlySpan<byte> Hash => hash;
@@ -95,15 +108,15 @@ internal sealed class PracticeReplay : IDisposable
         }
 
         public void Reset() => Restore(recording.AsSpan(snapshotOffset, state.Length), 0,
-            FrameCount == 0 || recording[firstFrame + sizeof(ushort)] != 0);
+            FrameCount == 0 ? ShotAssistMode.Both : DecodeAssist(recording[firstFrame + sizeof(ushort)]));
 
-        private void Restore(ReadOnlySpan<byte> snapshot, int position, bool seeking)
+        private void Restore(ReadOnlySpan<byte> snapshot, int position, ShotAssistMode assist)
         {
             World.Load(snapshot);
             snapshot.CopyTo(state);
             SHA256.HashData(state, hash);
             Position = position;
-            Seeking = seeking;
+            Assist = assist;
         }
 
         public void Seek(int frame)
@@ -118,7 +131,7 @@ internal sealed class PracticeReplay : IDisposable
                 else
                 {
                     var saved = checkpoints[checkpoint - 1];
-                    Restore(saved.State, checkpointFrame, saved.Seeking);
+                    Restore(saved.State, checkpointFrame, saved.Assist);
                 }
             }
             while (Position < frame)
@@ -132,11 +145,11 @@ internal sealed class PracticeReplay : IDisposable
 
             var frame = recording.AsSpan(firstFrame + Position * FrameSize, FrameSize);
             var controls = ReadInput(Position);
-            Seeking = frame[sizeof(ushort)] != 0;
-            World.Step(controls, 0, Seeking);
+            Assist = DecodeAssist(frame[sizeof(ushort)]);
+            World.Step(controls, 0, Assist);
             World.Save(state);
             SHA256.HashData(state, hash);
-            if (!Hash.SequenceEqual(frame[(sizeof(ushort) + sizeof(bool))..]))
+            if (!Hash.SequenceEqual(frame[(sizeof(ushort) + sizeof(byte))..]))
             {
                 int failedTick = World.Tick;
                 int lastValid = Position;
@@ -146,7 +159,7 @@ internal sealed class PracticeReplay : IDisposable
             }
             Position++;
             if (Position % CheckpointInterval == 0 && Position / CheckpointInterval > checkpoints.Count)
-                checkpoints.Add(((byte[])state.Clone(), Seeking));
+                checkpoints.Add(((byte[])state.Clone(), Assist));
             return true;
         }
 

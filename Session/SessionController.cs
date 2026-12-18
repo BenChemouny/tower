@@ -17,7 +17,7 @@ internal sealed partial class SessionController : IDisposable
     public bool Playing => Match.Playing;
     public bool Connecting => Match.Connecting;
 
-    public CoopWorld World => BlockDrill?.World ?? practice ?? Match.World;
+    public CoopWorld World => Drill?.World ?? practice ?? Match.World;
     public LevelFile SelectedLevel { get; private set; }
 
     public SessionController(SteamCoopLobby steam, string recordingPath)
@@ -25,11 +25,32 @@ internal sealed partial class SessionController : IDisposable
         Match = new MatchSession(steam, recordingPath, frame => Feedback?.Invoke(frame));
     }
 
+    private Playback.RoundClip localClip = new();
+    public CoopWorld RenderWorld => InPractice ? localClip.Frame(World) : Match.RenderWorld;
+
+    // Give the last impact and Bell Eye's defeat animation time to finish.
+    public bool ResultsReady => Tutorial == null && !InReplay && World is { RunEnded: true, WatchingRound: false } world &&
+        world.Tick - world.RunEndTick >= (world.InRelay ? CoopWorld.ResultDelay : 60) && (InPractice || Match.ResultConfirmed);
+    private CoopInput resultCommand;
+    public bool RetryPending => resultCommand != 0;
+
+    public void ReplayRound()
+    {
+        if (ResultsReady && !RetryPending && World.Phase == CoopWorld.RunPhase.RoundOver && (InPractice || Match.Loadout.Host))
+            resultCommand = CoopWorld.ReplayRound;
+    }
+
+    public void RetryRun()
+    {
+        if (ResultsReady && !RetryPending && (InPractice || Match.Loadout.Host))
+            resultCommand = World.Phase == CoopWorld.RunPhase.RoundOver ? CoopWorld.ContinueRound : CoopWorld.RetryRun;
+    }
+
     private CoopInput pendingSpawn;
     private bool spawnRelease;
 
-    public bool CanSpawn(CoopInput command) => (Playing || (InPractice && !InReplay && Lab == null && BlockDrill == null)) && pendingSpawn == 0 &&
-        World.HasSpawnSlot(command);
+    public bool CanSpawn(CoopInput command) => (Playing || (InPractice && !InReplay && Lab == null && Drill == null && Tutorial == null)) && pendingSpawn == 0 &&
+        !World.InRun && World.HasSpawnSlot(command);
 
     public void RequestSpawn(CoopInput command)
     {
@@ -69,12 +90,15 @@ internal sealed partial class SessionController : IDisposable
 
     public void Leave()
     {
+        resultCommand = 0;
+        localClip = new();
         EndPracticeRecording();
         playback = null;
         SelectedLevel = null;
         ReplayError = null;
         InPlayground = false;
-        BlockDrill = null;
+        Drill = null;
+        Tutorial = null;
         Lab = null;
         Playground.ResetInputs();
         heldPlaygroundInput = 0;
@@ -83,18 +107,28 @@ internal sealed partial class SessionController : IDisposable
         pendingSpawn = 0;
         spawnRelease = false;
         practice = null;
-        practiceSeeking = true;
+        practiceAssist = ShotAssistMode.Both;
         PresentationReset?.Invoke();
     }
 
     public void Update(CoopInput sampled, ulong additionalInputs = 0)
     {
+        int start = World?.RunStartTick ?? 0;
+        var phase = World?.Phase;
+        bool replaying = World?.WatchingRound == true;
+        if (RetryPending) sampled = resultCommand;
         if (InReplay)
             UpdateReplay();
         else if (InPractice)
             UpdatePractice(sampled, additionalInputs);
         else if (Match.Active)
             UpdateMatch(sampled, additionalInputs);
+
+        // Repeat the host command through input delay and network stalls.
+        if (World?.RunEnded != true || World.Phase != phase || World.WatchingRound)
+            resultCommand = 0;
+        if (World is { InRun: true } current && (current.RunStartTick != start || replaying != current.WatchingRound))
+            PresentationReset?.Invoke();
     }
 
     private void UpdateMatch(CoopInput sampled, ulong additionalInputs)

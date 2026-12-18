@@ -34,7 +34,9 @@ internal sealed partial class BrushWorkbench
         Button(102, y, 85, 28, "Directional", "Edit the directional light", () => PickSubject(Subject.Sun), subject == Subject.Sun);
         Button(13, y + 34, 84, 28, "+ Point", "Place a point light", () => PickSubject(Subject.Point), subject == Subject.Point);
         Button(102, y + 34, 85, 28, "+ Area", "Place an area light", () => PickSubject(Subject.Area), subject == Subject.Area);
-        y += 78;
+        Button(13, y + 68, 174, 28, "Ground lighting", "Material rim and backdrop shadows",
+            () => PickSubject(Subject.Ground), subject == Subject.Ground);
+        y += 112;
         Label("Scene lights", 14, y, 13, Muted, true);
         var standalone = Enumerable.Range(0, LocalCount).Where(i => !model.Lighting.Lights[i].OwnerPiece.HasValue).ToArray();
         if (standalone.Length > 4)
@@ -120,8 +122,47 @@ internal sealed partial class BrushWorkbench
         Changed();
     }
 
+    private void DrawGroundInspector(ref int y)
+    {
+        var scene = model.Lighting ?? LightingScene.Unlit;
+        var rim = scene.GroundRim ?? new GroundRim();
+        var shadows = scene.BackdropShadows ?? new BackdropShadows();
+        void SetRim(GroundRim value)
+        {
+            model.SetLighting(scene with { GroundRim = value });
+            Changed();
+        }
+        void SetShadows(BackdropShadows value)
+        {
+            model.SetLighting(scene with { BackdropShadows = value });
+            Changed();
+        }
+
+        int x = Right + 15;
+        Button(x, y, 209, 26, "Material rim    " + (rim.Enabled ? "On" : "Off"), "Toggle tinted ground edges",
+            () => SetRim(rim with { Enabled = !rim.Enabled }), rim.Enabled);
+        y += 34;
+        Field(ref y, "Strength", rim.Strength, "%", v => SetRim(rim with { Strength = v }), 0, 100);
+        Field(ref y, "Rim width", rim.Width, "px", v => SetRim(rim with { Width = v }), 1, 3);
+        y += 12;
+        Button(x, y, 209, 26, "Backdrop shadows    " + (shadows.Enabled ? "On" : "Off"), "Toggle projected and contact shadows",
+            () => SetShadows(shadows with { Enabled = !shadows.Enabled }), shadows.Enabled);
+        y += 34;
+        Field(ref y, "Strength", shadows.Strength, "%", v => SetShadows(shadows with { Strength = v }), 0, 100);
+        Field(ref y, "Reach", shadows.Reach, "px", v => SetShadows(shadows with { Reach = v }), 1, 48);
+        Field(ref y, "Fade steps", shadows.Steps, "", v => SetShadows(shadows with { Steps = v }), 1, 12);
+        Field(ref y, "Contact", shadows.ContactStrength, "%", v => SetShadows(shadows with { ContactStrength = v }), 0, 100);
+        Field(ref y, "Contact radius", shadows.ContactRadius, "px", v => SetShadows(shadows with { ContactRadius = v }), 1, 16);
+        Label(scene.Directional == null ? "Light from upper left" : "Follows directional light", x, y + 6, 13, Muted);
+    }
+
     private void DrawLightInspector(ref int y)
     {
+        if (subject == Subject.Ground)
+        {
+            DrawGroundInspector(ref y);
+            return;
+        }
         var scene = model.Lighting ?? EmptyScene;
         bool ambient = subject == Subject.Ambient, sun = subject == Subject.Sun;
         var light = Local;

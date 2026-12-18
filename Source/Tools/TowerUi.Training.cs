@@ -9,6 +9,7 @@ using Microsoft.Xna.Framework.Input;
 using Tower.App;
 using Tower.Input;
 using Tower.Presentation;
+using Tower.Session.Configuration;
 
 namespace Tower.UI;
 
@@ -18,13 +19,12 @@ internal sealed partial class TowerUi
     private readonly List<FrameworkElement> playgroundActions = [], labActions = [];
     private CoopLobby trainingFlow;
     private bool navigatingTools;
-    private GamePadState lastToolPad;
     public bool TrainingDock => movementLab.Visible || practice.Visible;
 
     public Rectangle TrainingBounds(Rectangle layout)
     {
         float scale = layout.Height / (float)Height;
-        var available = new Rectangle(layout.X, layout.Y + (int)(40 * scale), (int)(632 * scale), (int)(338 * scale));
+        var available = new Rectangle(layout.X, layout.Y + (int)(40 * scale), (int)(632 * scale), (int)((movementLab.Visible ? 304 : 338) * scale));
         return ArenaLayout.FitEditorArena(available, TrainingDock ? available.Center : layout.Center);
     }
 
@@ -76,7 +76,7 @@ internal sealed partial class TowerUi
         if (!archive) return;
         OpenLevelPicker(file => trainingFlow.OpenPractice(true, file), PickerUse.Playground);
         if (level == null) return;
-        SetPickerGroup(level.World.StartsWith("visuals_", StringComparison.OrdinalIgnoreCase)
+        SetPickerGroup(LevelFiles.IsStudyWorld(level.World)
             ? PickerGroup.Studies : level.PvP ? PickerGroup.PvP : PickerGroup.PvE);
         ChooseWorld(Array.IndexOf(levelWorlds, level.World));
         ChooseLevel(Array.FindIndex(worldLevels, file => file.Name == level.Name));
@@ -84,8 +84,8 @@ internal sealed partial class TowerUi
 
     private bool ToolNavigation(HostInput input)
     {
-        var previous = lastToolPad;
-        lastToolPad = input.GamePad;
+        if (trainingFlow.Session.Tutorial != null) return false;
+        var previous = input.PreviousPad;
         bool training = !LevelScreenActive && (trainingFlow.Session.InPlayground || trainingFlow.Session.Lab != null);
         if (!training) { navigatingTools = false; return false; }
         if (input.Pressed(Keys.F1)) { LeaveTraining(); return true; }
@@ -105,7 +105,7 @@ internal sealed partial class TowerUi
         if (!navigatingTools) return false;
         menus.Handle(input, audio);
         // Keep the drill clock still while a controller is busy navigating.
-        if (trainingFlow.Session.BlockDrill != null && !trainingFlow.Session.PracticePaused) return true;
+        if (trainingFlow.Session.Drill != null && !trainingFlow.Session.PracticePaused) return true;
         if (trainingFlow.Session.InPlayground || trainingFlow.Session.Lab != null)
             trainingFlow.Update(default);
         return true;

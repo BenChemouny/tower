@@ -14,6 +14,9 @@ public sealed partial class Game1
     private double pickerHandoff;
     private RenderTarget2D inGameUiTarget;
     private SpriteBatch arenaComposite;
+    private ArenaFeedback testFeedback;
+    private static Rectangle ControlBounds(int width, int height) =>
+        ArenaLayout.Fit(width, height, ArenaScaling.AspectFit);
 
     private void ReleaseRenderTargets(object sender, EventArgs args)
     {
@@ -36,6 +39,23 @@ public sealed partial class Game1
         if (width <= 0 || height <= 0)
             return;
 
+        if (ui.TestRoom is { } test)
+        {
+            arenaTarget ??= new RenderTarget2D(GraphicsDevice, CoopWorld.Width, CoopWorld.Height);
+            GraphicsDevice.SetRenderTarget(arenaTarget);
+            GraphicsDevice.Clear(ClearColor);
+            testFeedback ??= new ArenaFeedback(GameFeelTuning.Current, test.Tuning);
+            var prior = arenaView.PlayerLooks[0];
+            arenaView.PlayerLooks[0] = new PlayerAppearance(0, 0);
+            arenaView.Render(test, 0, false, null, Matrix.Identity, ArenaDisplay.Sprites,
+                null, testFeedback, null, Session.Configuration.ArenaBackdrop.CumulusBlue);
+            arenaView.PlayerLooks[0] = prior;
+            GraphicsDevice.SetRenderTarget(null);
+            GraphicsDevice.Clear(ClearColor);
+            DrawControls(width, height);
+            base.Draw(gameTime);
+            return;
+        }
         if (enteringParty != null)
         {
             DrawEntrance(width, height);
@@ -73,10 +93,18 @@ public sealed partial class Game1
         {
             arenaComposite.Begin(samplerState: SamplerState.PointClamp);
             var arenaBounds = ui.EditingLevel ? ui.EditorBounds :
-                lobby.Session.InPlayground || lobby.Session.Lab != null ? ui.TrainingBounds(layout) : ArenaLayout.Arena(layout, ui.UsesToolDock);
+                (lobby.Session.InPlayground && lobby.Session.Tutorial == null || lobby.Session.Lab != null) ? ui.TrainingBounds(layout) : ArenaLayout.Arena(layout, ui.UsesToolDock);
+            if (inArena && lobby.Session.InReplay) arenaBounds.Y -= (int)Math.Round(20 * layout.Height / 480.0);
             arenaComposite.Draw(inArena ? arenaTarget : ui.LevelPreview, arenaBounds, Color.White);
             if (inArena)
-                arenaComposite.Draw(inGameUiTarget, Vector2.Zero, Color.White * (ui.TrainingDock ? 1f : InGameUiOpacity));
+            {
+                ui.DrawTutorial(arenaComposite, layout);
+                ui.DrawRun(arenaComposite, layout, lobby);
+                ui.DrawGivePrompts(arenaComposite, layout, arenaBounds, lobby);
+                ui.DrawDeviceHints(arenaComposite, layout);
+            }
+            if (inArena)
+                arenaComposite.Draw(inGameUiTarget, Vector2.Zero, Color.White * (ui.TrainingDock || ui.ShowingResults || lobby.Session.InReplay ? 1f : InGameUiOpacity));
             arenaComposite.End();
         }
         if (TouchArena)
@@ -104,7 +132,15 @@ public sealed partial class Game1
             arenaComposite.End();
         }
         else if (!inArena) ui.Draw();
+        if (ui.ControlMenuOpen) DrawControls(width, height);
         base.Draw(gameTime);
+    }
+
+    private void DrawControls(int width, int height)
+    {
+        arenaComposite.Begin(samplerState: SamplerState.PointClamp);
+        ui.DrawControlMenu(arenaComposite, ControlBounds(width, height), arenaTarget);
+        arenaComposite.End();
     }
 
     private void DrawLeaves(Texture2D source, int width, int height, double t)
@@ -138,6 +174,7 @@ public sealed partial class Game1
             float t = Math.Clamp((float)((entranceTime - GateSeconds - BlackSeconds) / FadeSeconds), 0, 1);
             arenaComposite.Begin(samplerState: SamplerState.PointClamp);
             arenaComposite.Draw(arenaTarget, ArenaLayout.Arena(bounds, false), Color.White * (t * t * (3 - 2 * t)));
+            ui.DrawRunEntrance(arenaComposite, bounds, enteringParty.Level, t);
             arenaComposite.End();
         }
     }

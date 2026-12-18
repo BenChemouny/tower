@@ -34,7 +34,7 @@ internal sealed partial class BrushWorkbench
         if (!attachment) inspectingAttachment = false;
         string title = env || attachment ? subject switch
         {
-            Subject.Background => "Background", Subject.Ambient => "Ambient light", Subject.Sun => "Directional light",
+            Subject.Ground => "Ground lighting", Subject.Background => "Background", Subject.Ambient => "Ambient light", Subject.Sun => "Directional light",
             Subject.Point => "Place point light", Subject.Area => "Place area light",
             _ => Local == null ? "Local lights" : LightType(Local) + " " + (localIndex + 1)
         } : selected.HasValue || tool == Tool.Brush ? Name(kind) : "No selection";
@@ -60,7 +60,7 @@ internal sealed partial class BrushWorkbench
         var p = selected.GetValueOrDefault();
         var sample = new Rectangle(x, y + 1, 60, 47);
         ui.Fill(sample, PanelDeep);
-        Sprite(kind, sample);
+        Sprite(kind, sample, selected?.GroundStyle);
         if (placed)
         {
             Label("Position", x + 72, y + 2, 12, Muted);
@@ -68,6 +68,8 @@ internal sealed partial class BrushWorkbench
         }
         else Label("Ready to place", x + 72, y + 15, 14, Text);
         y += 62;
+        if (kind == ArenaPieceKind.SolidBlock)
+            DrawGroundStyles(ref y, selected?.GroundStyle);
         if (ArenaDefinition.IsWavePiece(kind) && model.WavesEnabled)
             Field(ref y, "Wave", (placed ? p.Wave : model.Wave) + 1, "", v =>
             {
@@ -126,6 +128,41 @@ internal sealed partial class BrushWorkbench
                 if (kind == ArenaPieceKind.Crusher) InspectorButton(ref y, "Trigger   " + p.Trigger, () => { model.CycleCrusherTrigger(); Changed(); });
             }
         }
+    }
+
+    private static readonly GroundStyle[] GroundStyles = Enum.GetValues<GroundStyle>();
+
+    private void DrawGroundStyles(ref int y, GroundStyle? selected)
+    {
+        int x = Right + 15;
+        bool compact = advanced && selected.HasValue;
+        Label("GROUND STYLE", x, y, 10, Muted, true);
+        y += 20;
+        foreach (var style in GroundStyles)
+        {
+            string name = style switch
+            {
+                GroundStyle.BriarKeep => "Briar Keep",
+                GroundStyle.RoseWindow => "Rose Window",
+                _ => style.ToString()
+            };
+            bool active = style == (selected ?? groundStyle);
+            var row = new Rectangle(x, y, compact ? 39 : 209, 32);
+            Tile(row, active, name, () =>
+            {
+                if (selected.HasValue) model.SetGroundStyle(style);
+                else groundStyle = style;
+                Changed();
+            });
+            Sprite(ArenaPieceKind.SolidBlock, new Rectangle(x + 2, y, compact ? 35 : 56, 32), style);
+            if (compact) x += 42;
+            else
+            {
+                Label(name, x + 64, y + 7, 14, active ? Accent : Text, active);
+                y += 36;
+            }
+        }
+        y += compact ? 39 : 5;
     }
 
     private void MoveAxis(int v, bool horizontal)

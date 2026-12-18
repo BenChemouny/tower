@@ -45,6 +45,7 @@ internal static partial class BrowserSaves
     }
 
     private static bool Allowed(string path) =>
+        path == Tower.Input.ControlProfiles.SavePath ||
         path.StartsWith(Levels, StringComparison.Ordinal) && path.EndsWith(".json", StringComparison.Ordinal) ||
         path.StartsWith(Replays, StringComparison.Ordinal) && path.EndsWith(".replay", StringComparison.Ordinal);
 }

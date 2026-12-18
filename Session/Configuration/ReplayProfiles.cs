@@ -8,16 +8,43 @@ namespace Tower.Session.Configuration;
 // starts with the current validated settings and restores the older rules.
 internal static class ReplayProfiles
 {
-    private static GameplayTuning Current => GameplayConfiguration.Current;
+    private static readonly GameplayTuning v61 = GameplayConfiguration.Current with { LegacyBulletContacts = true };
+    private static readonly GameplayTuning v60 = v61 with { LegacyLaunchClearance = true };
+    private static readonly GameplayTuning singleInventory = v60 with
+    {
+        LegacySingleInventory = true,
+        Peltast = GameplayConfiguration.Current.Peltast with { InventoryCapacity = 1 },
+        Chakram = GameplayConfiguration.Current.Chakram with { InventoryCapacity = 1 }
+    };
+
+    // Historical recordings always used the built-in return and rescue timings.
+    private static readonly GameplayTuning baseline = singleInventory with
+    {
+        LegacyChakramSelfHits = true,
+        Player = GameplayConfiguration.Current.Player with { Respawn = new() }
+    };
+
+    // All earlier profiles derive from the v52 assist values. Null omits the
+    // new JSON sections from the historical gameplay fingerprints.
+    private static readonly GameplayTuning v52 = baseline with
+    {
+        LegacyShotAssist = true,
+        Arrows = baseline.Arrows with { Targeting = null, ArrowLaunchAssistTurn = 2196, ArrowSeekTurn = 36 },
+        Peltast = baseline.Peltast with
+        {
+            Throw = baseline.Peltast.Throw with { Targeting = null, ArrowSeekTurn = 16, ArrowSeekingRange = 70 }
+        },
+        Enemies = baseline.Enemies with { Archer = baseline.Enemies.Archer with { ShotAssist = null } }
+    };
 
     // Preserve the recorded trajectories from each previous movement tuning pass.
-    private static readonly GameplayTuning arrow13x4ReplayTuning = Current with
+    private static readonly GameplayTuning arrow13x4ReplayTuning = v52 with
     {
-        Arrows = Current.Arrows with { ArrowLengthPixels = 13, ArrowThicknessPixels = 4 }
+        Arrows = v52.Arrows with { ArrowLengthPixels = 13, ArrowThicknessPixels = 4 }
     };
-    private static readonly GameplayTuning arrow14x6ReplayTuning = Current with
+    private static readonly GameplayTuning arrow14x6ReplayTuning = v52 with
     {
-        Arrows = Current.Arrows with { ArrowLengthPixels = 14, ArrowThicknessPixels = 6 }
+        Arrows = v52.Arrows with { ArrowLengthPixels = 14, ArrowThicknessPixels = 6 }
     };
     private static readonly GameplayTuning preArrowTuning = arrow14x6ReplayTuning with
     {
@@ -31,7 +58,7 @@ internal static class ReplayProfiles
     private static readonly GameplayTuning preSpawnShieldChange = preArrowTuning with { LegacySpawnShield = true };
     private static readonly GameplayTuning preSecondMovementTuning = preSpawnShieldChange with
     {
-        Player = Current.Player with
+        Player = v52.Player with
         {
             AirBoostDrag = 5,
             HyperVerticalSpeedPercent = 80
@@ -55,7 +82,7 @@ internal static class ReplayProfiles
     private static readonly GameplayTuning preBellEyeArmorTuning = preSlideJumpTuning with { BellEyeArmorCycle = false };
     private static readonly GameplayTuning preWallJumpFixTuning = preBellEyeArmorTuning with { WallJumpCancelsDash = false };
     private static readonly GameplayTuning preDashShotTuning = preWallJumpFixTuning with { DashCancelShots = false };
-    internal static GameplayTuning LegacyReplayTuning { get; } = preDashShotTuning with { LegacyCorpses = true, LegacyProjectileInteractions = true, BellEyeAim = BellEyeAimMode.LockOnAcquisition };
+    internal static GameplayTuning LegacyReplayTuning { get; } = preDashShotTuning with { LegacyCorpses = true, LegacyProjectileInteractions = true, LegacyProjectileSafety = true, LegacyDashContacts = true, BellEyeAim = BellEyeAimMode.LockOnAcquisition };
     private static readonly GameplayTuning pulseReplayTuning = preDashShotTuning with { BellEyeAim = BellEyeAimMode.TrackOnPulse };
     private static readonly GameplayTuning shortestRouteReplayTuning = preDashShotTuning with { BellEyeAim = BellEyeAimMode.ShortestRoute };
 
@@ -67,11 +94,11 @@ internal static class ReplayProfiles
     };
     private static readonly GameplayFingerprint armorFields = continuousRouteFields with
     {
-        DashCancelShots = Current.DashCancelShots, WallJumpCancelsDash = Current.WallJumpCancelsDash
+        DashCancelShots = v52.DashCancelShots, WallJumpCancelsDash = v52.WallJumpCancelsDash
     };
     private static readonly GameplayFingerprint slideJumpFields = armorFields with
     {
-        SlideJumpPriority = Current.SlideJumpPriority
+        SlideJumpPriority = v52.SlideJumpPriority
     };
     internal static string LegacyReplayFingerprint { get; } = GameplayFingerprint.Hash(fingerprintFields, beforeArmor: true);
     private static readonly string pulseReplayFingerprint =
@@ -80,13 +107,13 @@ internal static class ReplayProfiles
         GameplayFingerprint.Hash(fingerprintFields with { BellEyeTracksLastInRangePosition = true }, beforeArmor: true);
     private static readonly string preDashShotFingerprint = GameplayFingerprint.Hash(continuousRouteFields, beforeArmor: true);
     private static readonly string preWallJumpFixFingerprint =
-        GameplayFingerprint.Hash(continuousRouteFields with { DashCancelShots = Current.DashCancelShots }, beforeArmor: true);
+        GameplayFingerprint.Hash(continuousRouteFields with { DashCancelShots = v52.DashCancelShots }, beforeArmor: true);
     private static readonly string preBellEyeArmorFingerprint = GameplayFingerprint.Hash(armorFields, beforeArmor: true);
     private static readonly string preSlideJumpFingerprint = GameplayFingerprint.Hash(armorFields);
     private static readonly string preWallJumpTapBoostFingerprint = GameplayFingerprint.Hash(slideJumpFields);
-    private static readonly GameplayFingerprint wallJumpFields = slideJumpFields with { WallJumpTapBoost = Current.WallJumpTapBoost };
+    private static readonly GameplayFingerprint wallJumpFields = slideJumpFields with { WallJumpTapBoost = v52.WallJumpTapBoost };
     private static readonly string preDodgeJumpPriorityFingerprint = GameplayFingerprint.Hash(wallJumpFields);
-    private static readonly GameplayFingerprint dodgeJumpFields = wallJumpFields with { DodgeJumpPriority = Current.DodgeJumpPriority };
+    private static readonly GameplayFingerprint dodgeJumpFields = wallJumpFields with { DodgeJumpPriority = v52.DodgeJumpPriority };
     private static readonly string preMovementFingerprint = GameplayFingerprint.Hash(dodgeJumpFields);
     private static readonly string preSecondMovementFingerprint =
         GameplayFingerprint.Hash(dodgeJumpFields with { Tuning = preSecondMovementTuning });
@@ -96,29 +123,29 @@ internal static class ReplayProfiles
         GameplayFingerprint.Hash(dodgeJumpFields with { Tuning = preArrowTuning, UnshieldedPlayerSpawns = true });
     private static readonly GameplayFingerprint expandedArrowFields = dodgeJumpFields with
     {
-        Tuning = Current, UnshieldedPlayerSpawns = true, ExpandedArrowContact = true
+        Tuning = v52, UnshieldedPlayerSpawns = true, ExpandedArrowContact = true
     };
     private static readonly string arrow13x4Fingerprint =
         GameplayFingerprint.Hash(expandedArrowFields with { Tuning = arrow13x4ReplayTuning });
     private static readonly string arrow14x6Fingerprint =
         GameplayFingerprint.Hash(expandedArrowFields with { Tuning = arrow14x6ReplayTuning });
     private static readonly string bowFingerprint = GameplayFingerprint.Hash(expandedArrowFields);
-    private static readonly GameplayFingerprint peltastFields = expandedArrowFields with { Peltast = Current.Peltast with { PerfectBlock = null } };
+    private static readonly GameplayFingerprint peltastFields = expandedArrowFields with { Peltast = v52.Peltast with { PerfectBlock = null } };
     private static readonly GameplayFingerprint sharedAimFields = peltastFields with { SharedAimMovement = true };
-    private static readonly GameplayTuning spear21Replay = Current with
+    private static readonly GameplayTuning spear21Replay = v52 with
     {
         LegacyDashBlocksSpears = true,
         LegacySpearRefill = true,
-        Peltast = Current.Peltast with { PerfectBlock = null, Throw = Current.Peltast.Throw with { ArrowLengthPixels = 21 } }
+        Peltast = v52.Peltast with { PerfectBlock = null, Throw = v52.Peltast.Throw with { ArrowLengthPixels = 21 } }
     };
     private static readonly string plantedGuardFingerprint = GameplayFingerprint.Hash(peltastFields);
     private static readonly string sharedAimFingerprint = GameplayFingerprint.Hash(sharedAimFields);
     private static readonly string planted21Fingerprint = GameplayFingerprint.Hash(peltastFields with { Peltast = spear21Replay.Peltast });
     private static readonly string sharedAim21Fingerprint = GameplayFingerprint.Hash(sharedAimFields with { Peltast = spear21Replay.Peltast });
-    private static readonly GameplayTuning spear24Replay = Current with
+    private static readonly GameplayTuning spear24Replay = v52 with
     {
         LegacyDashBlocksSpears = true,
-        Peltast = Current.Peltast with { PerfectBlock = null, Throw = Current.Peltast.Throw with { ArrowLengthPixels = 24 } }
+        Peltast = v52.Peltast with { PerfectBlock = null, Throw = v52.Peltast.Throw with { ArrowLengthPixels = 24 } }
     };
     private static readonly GameplayFingerprint singleSpearFields = sharedAimFields with { PreserveSpearOnRespawn = true };
     private static readonly string spear24Fingerprint = GameplayFingerprint.Hash(singleSpearFields with { Peltast = spear24Replay.Peltast });
@@ -127,23 +154,23 @@ internal static class ReplayProfiles
     private static readonly string spearFingerprint = GameplayFingerprint.Hash(spearFields);
 
     // v43 added the corpse pool.
-    private static readonly GameplayTuning pinnedCorpseReplay = Current with
-        { CorpseRules = Current.CorpseRules with { Fade = null } };
+    private static readonly GameplayTuning pinnedCorpseReplay = v52 with
+        { CorpseRules = v52.CorpseRules with { Fade = null } };
     private static readonly string pinnedCorpseFingerprint = GameplayFingerprint.Hash(spearFields with
         { StateVersion = 43, CorpseRules = pinnedCorpseReplay.CorpseRules });
-    private static readonly GameplayTuning longHoldReplay = Current with
-        { CorpseRules = Current.CorpseRules with { Fade = new() { DelayTicks = 60, DurationTicks = 30 } } };
+    private static readonly GameplayTuning longHoldReplay = v52 with
+        { CorpseRules = v52.CorpseRules with { Fade = new() { DelayTicks = 60, DurationTicks = 30 } } };
     private static readonly string longHoldFingerprint = GameplayFingerprint.Hash(spearFields with
         { StateVersion = 43, CorpseRules = longHoldReplay.CorpseRules });
     private static readonly GameplayFingerprint corpseFields = spearFields with
-        { StateVersion = 43, CorpseRules = Current.CorpseRules };
+        { StateVersion = 43, CorpseRules = v52.CorpseRules };
     private static readonly string prePiercingFingerprint = GameplayFingerprint.Hash(corpseFields);
     private static readonly string piercingFingerprint = GameplayFingerprint.Hash(corpseFields with { PiercingSpears = true });
 
     // v44 added Chakrams.
     private static readonly GameplayFingerprint haloFields = corpseFields with { PiercingSpears = true, StateVersion = 44 };
     private static readonly string HaloBowFingerprint = GameplayFingerprint.Hash(haloFields);
-    private static readonly GameplayFingerprint chakramFields = haloFields with { Chakram = Current.Chakram };
+    private static readonly GameplayFingerprint chakramFields = haloFields with { Chakram = v52.Chakram };
     private static readonly string singleColorFingerprint = GameplayFingerprint.Hash(chakramFields);
     private static readonly GameplayFingerprint quarterFields = chakramFields with { ChakramQuarters = true };
     private static readonly string quarterFingerprint = GameplayFingerprint.Hash(quarterFields);
@@ -152,13 +179,68 @@ internal static class ReplayProfiles
 
     // v45 added guards and ownership, v46 added moving support, v47 changed contacts.
     private static readonly GameplayFingerprint perfectBlockFields = spearPriorityFields with
-        { StateVersion = 45, Peltast = Current.Peltast };
+        { StateVersion = 45, Peltast = v52.Peltast };
     private static readonly string perfectBlockFingerprint = GameplayFingerprint.Hash(perfectBlockFields);
     private static readonly string ownerColorFingerprint = GameplayFingerprint.Hash(perfectBlockFields with { ChakramQuarters = null });
     private static readonly string supportFingerprint = GameplayFingerprint.Hash(perfectBlockFields with
         { StateVersion = 46, ChakramQuarters = null });
-    public static string Fingerprint { get; } = GameplayFingerprint.Hash(perfectBlockFields with
-        { StateVersion = CoopWorld.StateVersion, ChakramQuarters = null });
+    private static readonly string projectileFingerprint = GameplayFingerprint.Hash(perfectBlockFields with
+        { StateVersion = 47, ChakramQuarters = null });
+    private static readonly string fadedCarrierFingerprint = GameplayFingerprint.Hash(perfectBlockFields with
+        { StateVersion = 48, ChakramQuarters = null });
+    private static readonly string velocityFingerprint = GameplayFingerprint.Hash(perfectBlockFields with
+        { StateVersion = 49, ChakramQuarters = null });
+    private static readonly string activeRingFingerprint = GameplayFingerprint.Hash(perfectBlockFields with
+        { StateVersion = 50, ChakramQuarters = null });
+    private static readonly string dashContactFingerprint = GameplayFingerprint.Hash(perfectBlockFields with
+        { StateVersion = 51, ChakramQuarters = null });
+    private static readonly string nearestTargetFingerprint = GameplayFingerprint.Hash(perfectBlockFields with
+        { StateVersion = 52, ChakramQuarters = null });
+    private static readonly GameplayFingerprint assistFields = perfectBlockFields with
+        { StateVersion = 53, ChakramQuarters = null, Tuning = baseline, Peltast = baseline.Peltast };
+    private static readonly string assistFingerprint = GameplayFingerprint.Hash(assistFields);
+    // The first v53 and v54 releases used narrower cones and disabled seeking on reflection.
+    private static readonly GameplayTuning narrowAssist = baseline with
+    {
+        Arrows = baseline.Arrows with
+        {
+            ArrowLaunchAssistTurn = 424, ArrowSeekTurn = 20,
+            Targeting = new() { LaunchConeDegrees = 22.5m, SeekConeDegrees = 25, SeekAfterPerfectBlock = false }
+        },
+        Peltast = baseline.Peltast with
+        {
+            Throw = baseline.Peltast.Throw with
+            {
+                ArrowSeekTurn = 8, ArrowSeekingRange = 60,
+                Targeting = new() { LaunchConeDegrees = 22.5m, SeekConeDegrees = 20, SeekAfterPerfectBlock = false }
+            }
+        }
+    };
+    private static readonly GameplayFingerprint narrowFields = assistFields with
+        { Tuning = narrowAssist, Peltast = narrowAssist.Peltast };
+    private static readonly string narrow53Fingerprint = GameplayFingerprint.Hash(narrowFields);
+    private static readonly string narrow54Fingerprint = GameplayFingerprint.Hash(narrowFields with { StateVersion = 54 });
+    private static readonly string runFingerprint = GameplayFingerprint.Hash(assistFields with { StateVersion = 54 });
+    private static readonly string relayFingerprint = GameplayFingerprint.Hash(assistFields with { StateVersion = 55 });
+    private static readonly string noGiftsFingerprint = GameplayFingerprint.Hash(assistFields with { StateVersion = 57 });
+    private static readonly string openOvertimeFingerprint = GameplayFingerprint.Hash(assistFields with { StateVersion = 56 });
+    private static readonly string originalRevivalFingerprint = GameplayFingerprint.Hash(assistFields with { StateVersion = 58 });
+    private static readonly GameplayFingerprint configuredFields = assistFields with { Tuning = singleInventory };
+    private static readonly string configuredRevivalFingerprint = GameplayFingerprint.Hash(configuredFields with { StateVersion = 58 });
+    private static readonly string singleInventoryFingerprint = GameplayFingerprint.Hash(configuredFields with { StateVersion = 59 });
+    private static readonly GameplayFingerprint currentFields = configuredFields with
+    {
+        StateVersion = CoopWorld.StateVersion, Tuning = GameplayConfiguration.Current,
+        Peltast = GameplayConfiguration.Current.Peltast, Chakram = GameplayConfiguration.Current.Chakram
+    };
+    private static readonly string v60Fingerprint = GameplayFingerprint.Hash(currentFields with { StateVersion = 60 });
+    private static readonly string v61Fingerprint = GameplayFingerprint.Hash(currentFields with { StateVersion = 61 });
+    public static string Fingerprint { get; } = GameplayFingerprint.Hash(currentFields);
+
+    internal static bool HasMatchRules(string fingerprint) => fingerprint == Fingerprint ||
+        fingerprint == v61Fingerprint || fingerprint == v60Fingerprint || fingerprint == singleInventoryFingerprint ||
+        fingerprint == originalRevivalFingerprint || fingerprint == configuredRevivalFingerprint ||
+        fingerprint == noGiftsFingerprint || fingerprint == openOvertimeFingerprint;
 
     private static readonly byte[] fingerprintBytes = Convert.FromHexString(Fingerprint);
     internal static ReadOnlySpan<byte> FingerprintBytes => fingerprintBytes;
@@ -166,25 +248,76 @@ internal static class ReplayProfiles
     internal static GameplayTuning Resolve(string fingerprint)
     {
         if (fingerprint == Fingerprint)
-            return Current;
+            return GameplayConfiguration.Current;
+        if (fingerprint == v61Fingerprint)
+            return v61;
+        if (fingerprint == v60Fingerprint)
+            return v60;
+        if (fingerprint == singleInventoryFingerprint)
+            return singleInventory;
+        if (fingerprint == configuredRevivalFingerprint)
+            return singleInventory with { LegacyChakramSelfHits = true };
+        if (fingerprint == originalRevivalFingerprint)
+            return baseline;
+        if (fingerprint == noGiftsFingerprint)
+            return baseline with { LegacyNoGifts = true };
+        if (fingerprint == openOvertimeFingerprint)
+            return baseline with { LegacyOpenOvertime = true };
+        if (fingerprint == relayFingerprint)
+            return baseline with { LegacySharedLives = true };
+        if (fingerprint == runFingerprint)
+            return baseline with { LegacyUnscoredPvP = true };
+        if (fingerprint == narrow54Fingerprint)
+            return narrowAssist with { LegacyUnscoredPvP = true };
+        if (fingerprint == narrow53Fingerprint)
+            return narrowAssist with { LegacyUnlimitedRespawns = true };
+        if (fingerprint == assistFingerprint)
+            return baseline with { LegacyUnlimitedRespawns = true };
+        if (fingerprint == nearestTargetFingerprint)
+            return v52;
+        if (fingerprint == dashContactFingerprint)
+            return v52 with { LegacyChakramDeflectOnly = true };
+        return BeforeChakramCatches(fingerprint) with { LegacyChakramDeflectOnly = true };
+    }
+
+    private static GameplayTuning BeforeChakramCatches(string fingerprint)
+    {
+        if (fingerprint == activeRingFingerprint)
+            return v52 with { LegacyDashContacts = true };
+        return BeforeDashContacts(fingerprint) with { LegacyDashContacts = true };
+    }
+
+    private static GameplayTuning BeforeDashContacts(string fingerprint)
+    {
+        if (fingerprint == velocityFingerprint)
+            return v52 with { LegacyChakramImmunity = true };
+        var previous = fingerprint == fadedCarrierFingerprint ? v52 : BeforeVelocityContacts(fingerprint);
+        return previous with { LegacyChakramImmunity = true, LegacyProjectileSafety = true };
+    }
+
+    private static GameplayTuning BeforeVelocityContacts(string fingerprint)
+    {
+        if (fingerprint == projectileFingerprint)
+            return v52 with { LegacyFadedCarriers = true };
         if (fingerprint == supportFingerprint)
-            return Current with { LegacyProjectileInteractions = true };
+            return v52 with { LegacyProjectileInteractions = true, LegacyFadedCarriers = true };
 
         return BeforeMovingSupports(fingerprint) with
         {
             LegacyFreeChakrams = true,
-            LegacyProjectileInteractions = true
+            LegacyProjectileInteractions = true,
+            LegacyFadedCarriers = true
         };
     }
 
     private static GameplayTuning BeforeMovingSupports(string fingerprint)
     {
         if (fingerprint == ownerColorFingerprint)
-            return Current;
+            return v52;
         if (fingerprint == perfectBlockFingerprint)
-            return Current with { LegacyChakramQuarters = true };
+            return v52 with { LegacyChakramQuarters = true };
         if (fingerprint == spearPriorityFingerprint)
-            return Current with { LegacyChakramQuarters = true, LegacyReflections = true };
+            return v52 with { LegacyChakramQuarters = true, LegacyReflections = true };
 
         return BeforeSpearPriority(fingerprint) with { LegacySpearPassThrough = true, LegacyReflections = true };
     }
@@ -192,17 +325,17 @@ internal static class ReplayProfiles
     private static GameplayTuning BeforeSpearPriority(string fingerprint)
     {
         if (fingerprint == quarterFingerprint)
-            return Current with { LegacyChakramQuarters = true };
+            return v52 with { LegacyChakramQuarters = true };
         if (fingerprint == singleColorFingerprint)
-            return Current with { LegacySingleColorChakram = true };
+            return v52 with { LegacySingleColorChakram = true };
         if (fingerprint == HaloBowFingerprint)
-            return Current with { LegacySingleColorChakram = true, LegacyHaloBow = true, Chakram = new() };
+            return v52 with { LegacySingleColorChakram = true, LegacyHaloBow = true, Chakram = new() };
         if (fingerprint == piercingFingerprint)
-            return Current with { LegacyHalo = true };
+            return v52 with { LegacyHalo = true };
 
         var tuning = fingerprint switch
         {
-            var value when value == prePiercingFingerprint => Current,
+            var value when value == prePiercingFingerprint => v52,
             var value when value == longHoldFingerprint => longHoldReplay,
             var value when value == pinnedCorpseFingerprint => pinnedCorpseReplay,
             _ => PreviousTuning(fingerprint) with { LegacyCorpses = true }
@@ -212,13 +345,13 @@ internal static class ReplayProfiles
 
     private static GameplayTuning PreviousTuning(string fingerprint) => fingerprint switch
     {
-        var value when value == spearFingerprint || value == bowFingerprint => Current,
-        var value when value == legacySpearDashFingerprint => Current with { LegacyDashBlocksSpears = true },
+        var value when value == spearFingerprint || value == bowFingerprint => v52,
+        var value when value == legacySpearDashFingerprint => v52 with { LegacyDashBlocksSpears = true },
         var value when value == spear24Fingerprint => spear24Replay,
         var value when value == planted21Fingerprint => spear21Replay with { LegacyPlantedGuard = true },
         var value when value == sharedAim21Fingerprint => spear21Replay,
-        var value when value == plantedGuardFingerprint => Current with { LegacyPlantedGuard = true, LegacySpearRefill = true, LegacyDashBlocksSpears = true },
-        var value when value == sharedAimFingerprint => Current with { LegacySpearRefill = true, LegacyDashBlocksSpears = true },
+        var value when value == plantedGuardFingerprint => v52 with { LegacyPlantedGuard = true, LegacySpearRefill = true, LegacyDashBlocksSpears = true },
+        var value when value == sharedAimFingerprint => v52 with { LegacySpearRefill = true, LegacyDashBlocksSpears = true },
         var value when value == arrow13x4Fingerprint => arrow13x4ReplayTuning,
         var value when value == arrow14x6Fingerprint => arrow14x6ReplayTuning,
         var value when value == preArrowFingerprint => preArrowTuning,

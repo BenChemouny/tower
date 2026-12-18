@@ -110,7 +110,7 @@ internal sealed partial class BrushWorkbench
         }
     }
 
-    private void Sprite(ArenaPieceKind kind, Rectangle bounds)
+    private void Sprite(ArenaPieceKind kind, Rectangle bounds, GroundStyle? style = null)
     {
         if (thumbnails == null) return;
         int slot = ArenaDefinition.PlayerSpawnSlot(kind);
@@ -119,13 +119,14 @@ internal sealed partial class BrushWorkbench
             Center("P" + (slot + 1), bounds, 15, Text, true);
             return;
         }
-        bool pearl = kind == ArenaPieceKind.Barrier;
-        var frame = pearl ? ArenaView.PearlSource(PearlFrame) : ArenaView.BrushFrame(kind);
+        var pickup = art.PickupArt(kind);
+        var frame = pickup != null ? ArenaView.PickupSource(PickupFrame) :
+            kind == ArenaPieceKind.SolidBlock ? ArenaView.GroundFrame(style ?? groundStyle) : ArenaView.BrushFrame(kind);
         float fit = Math.Min((bounds.Width - 6) / (float)frame.Width, (bounds.Height - 8) / (float)frame.Height);
         float scale = Math.Max(1, MathF.Floor(fit * ui.Scale)) / ui.Scale;
         scale = Math.Min(scale, fit);
         int w = Math.Max(1, (int)MathF.Round(frame.Width * scale)), h = Math.Max(1, (int)MathF.Round(frame.Height * scale));
-        ui.Art(pearl ? art.Pearl : thumbnails, new Rectangle(bounds.Center.X - w / 2, bounds.Center.Y - h / 2, w, h), frame);
+        ui.Art(pickup ?? thumbnails, new Rectangle(bounds.Center.X - w / 2, bounds.Center.Y - h / 2, w, h), frame);
     }
 
     private void DrawMapTools()

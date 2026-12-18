@@ -49,6 +49,36 @@ public sealed class ConfigurationTests
     }
 
     [Test]
+    public void RespawnDefaultsPreserveOriginalRecordingAndPartialOverrides()
+    {
+        const string original = "FF80B8D65EF62C26014C312254CAB0DABFB777C0478DD7BA59BDDE0E3FE62849";
+        var defaults = new RespawnTuning();
+        Assert.That(GameplayConfiguration.ReplayTuning(original).Player.Respawn, Is.EqualTo(defaults));
+        Assert.That(ReplayProfiles.HasMatchRules(original), Is.True);
+        var old = ConfigFile.DeserializeWithDefaults("{}", ConfigJson.Default.PlayerTuning, new PlayerTuning());
+        Assert.That(old.Respawn, Is.EqualTo(defaults));
+        var edited = ConfigFile.DeserializeWithDefaults("""{"Respawn":{"ReviveHoldTicks":17,"ReviverProtectionTicks":0}}""",
+            ConfigJson.Default.PlayerTuning, new PlayerTuning());
+        Assert.That(edited.Respawn, Is.EqualTo(defaults with { ReviveHoldTicks = 17, ReviverProtectionTicks = 0 }));
+        var fields = new GameplayFingerprint(CoopWorld.StateVersion, CoopWorld.Width, CoopWorld.Height,
+            new GameplayTuning { Player = old });
+        Assert.That(GameplayFingerprint.Hash(fields with { Tuning = fields.Tuning with { Player = edited } }),
+            Is.Not.EqualTo(GameplayFingerprint.Hash(fields)));
+    }
+
+    [Test]
+    public void InvalidRespawnSettingsAreRejected()
+    {
+        var player = GameplayConfiguration.Current.Player;
+        var settings = player.Respawn;
+        foreach (var invalid in new[] { settings with { DelayTicks = 0 }, settings with { ProtectionTicks = -1 },
+            settings with { ReviveStartDistancePixels = 0 }, settings with { ReviveHoldDistancePixels = 15 },
+            settings with { ReviveHoldTicks = 0 }, settings with { RevivedProtectionTicks = -1 },
+            settings with { ReviverProtectionTicks = -1 } })
+            Assert.Throws<InvalidDataException>(() => GameplayConfiguration.ValidatePlayer(player with { Respawn = invalid }));
+    }
+
+    [Test]
     public void GeneratedNetworkReaderRequiresProfiles()
     {
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize("{}", ConfigJson.Default.Configuration));
@@ -102,9 +132,11 @@ public sealed class ConfigurationTests
         Assert.That(LevelFiles.Fingerprint(loaded), Is.EqualTo(LevelFiles.Fingerprint(arena)));
     }
 
-    [TestCase("pve/world1/world1-1", "29CAC3051B5B4E99573EAF90D586B54CB2B5D194C33AFCE02B3DF9EFE400107C")]
-    [TestCase("pve/world1/world1-2", "C0E8DC18A50F1728DAB95A5084B0528FAC315C894B94936EFCEDA94ED0AD1A60")]
-    [TestCase("pvp/world1/world1-1", "D687269DA843D65A17C5A968AEF327B5CB81B0DBD4CD7C2F28495A145FCC902C")]
+    [TestCase("pve/world1/world1-1", "DCEBC704CC57C12F1C9E516B9A49037259F034D4AFCABDF234443FB2A907FF7E")]
+    [TestCase("pve/world1/world1-2", "3CA9F660EE2572694B63BEDC8327C1901B2E95FCA18CE7CC3FDAAA8E60751C7A")]
+    [TestCase("pve/world1/world1-3", "E7648EF85924801E4BD49509071C189F48619AB818BD0FB815D6105929576936")]
+    [TestCase("pve/world1/world1-4", "F46B1C3BD6BEDB576249F71A877F699487C234934264C259B65E52FD98B498CC")]
+    [TestCase("pvp/world1/world1-1", "96FADAF264FE6186FC511D4A7D05B15A7AF69AEA79F374F7BFF2577DA697D944")]
     public void ShippedLevelRoundTripsWithTheReferenceFingerprint(string level, string fingerprint)
     {
         string path = Path.Combine(AppContext.BaseDirectory, "Levels", level + ".json");

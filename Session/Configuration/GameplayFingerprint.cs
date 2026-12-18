@@ -33,6 +33,7 @@ internal sealed record GameplayFingerprint(int StateVersion, int Width, int Heig
     public bool? ChakramQuarters { get; init; }
     public bool? SpearPriority { get; init; }
 
+    private static readonly RespawnTuning defaultRespawn = new();
     private static readonly JsonTypeInfo<GameplayFingerprint> preBellEyeArmorJson = CreateFingerprintJson(beforeArmor: true);
     private static readonly JsonTypeInfo<GameplayFingerprint> fingerprintJson = CreateFingerprintJson(beforeArmor: false);
 
@@ -51,6 +52,15 @@ internal sealed record GameplayFingerprint(int StateVersion, int Width, int Heig
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
             TypeInfoResolver = ConfigJson.Default.WithAddedModifier(type =>
             {
+                // Before v60 both weapons carried one. Keep that canonical representation.
+                if (type.Type == typeof(PeltastTuning) || type.Type == typeof(ChakramTuning))
+                    type.Properties.Single(p => p.Name == nameof(ChakramTuning.InventoryCapacity)).ShouldSerialize =
+                        static (_, value) => (int)value != 1;
+                // The original v58 rules baked these values into the simulation.
+                // Only overrides change the bytes negotiated with peers.
+                if (type.Type == typeof(PlayerTuning))
+                    type.Properties.Single(p => p.Name == nameof(PlayerTuning.Respawn)).ShouldSerialize =
+                        static (_, value) => (RespawnTuning)value != defaultRespawn;
                 if (type.Type == typeof(EnemyTuning))
                     type.Properties.Single(p => p.Name == nameof(EnemyTuning.FlyingEye)).Name = "Flyer";
                 if (!beforeArmor || type.Type != typeof(BellEyeTuning))

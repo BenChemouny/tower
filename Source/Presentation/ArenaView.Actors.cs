@@ -33,6 +33,8 @@ internal sealed partial class ArenaView
                 ? position
                 : new Vector2(pose.X / (float)CoopWorld.Scale, pose.Y / (float)CoopWorld.Scale);
             float alpha = SpawnOpacity(world.Tick, i, actor);
+            int protection = world.ProtectionLeft(i);
+            if (protection > 0 && protection % 10 < 4) alpha *= .54f;
             if (shadowsOnly)
             {
                 if (pose.Respawn == 0)
@@ -271,9 +273,32 @@ internal sealed partial class ArenaView
             Box(aimX, aimY - 2, 1, 5, Color.White);
         }
         if (alpha == 1f && !CoopWorld.IsFlyer(a.Kind))
-            DrawAmmo(x, y - height - (id == localSlot ? 13 : 9), a.Ammo, ActorColor(id, a.Kind));
+        {
+            Color playerColor = ActorColor(id, a.Kind);
+            int top = y - height;
+            if (world.UsesPeltast(id))
+                DrawWeaponAmmo(x, top - 14, a.Ammo, playerColor, ring: false);
+            else if (world.ChakramOnly(id))
+                DrawWeaponAmmo(x, top - 14, world.HeldChakrams(id), playerColor, ring: true);
+            else
+                DrawAmmo(x, top - (id == localSlot ? 13 : 9), a.Ammo, playerColor);
+        }
         if (id == localSlot)
             Box(x - 2, y - height - 4, 4, 2, color);
+    }
+
+    private void DrawWeaponAmmo(int x, int y, int count, Color color, bool ring)
+    {
+        // Each 7×8 cell has fixed ink and glints above its player-color mask.
+        count = Math.Clamp(count, 0, CoopWorld.MaxWeaponCapacity);
+        var face = new Rectangle(ring ? 7 : 0, 0, 7, 8);
+        var mask = new Rectangle(face.X, 8, 7, 8);
+        for (int i = 0; i < count; i++)
+        {
+            var at = new Vector2(x - 3 * count + i * 6, y);
+            batch.Draw(ammoIcons, at, face, Color.White);
+            batch.Draw(ammoIcons, at, mask, color);
+        }
     }
 
     private void DrawAmmo(int x, int y, int ammo, Color color)

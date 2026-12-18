@@ -259,8 +259,77 @@ public class ChakramTests
         Assert.That((ring.Controller, ring.Energy, world.Stats.Tinks), Is.EqualTo((0, 5, 1)));
     }
 
+    [TestCase(1)]
+    [TestCase(2)]
+    public void PointBlankBounceReturnsActiveOrExhaustedRingAtFullEnergy(int energy)
+    {
+        var tuning = GameplayConfiguration.Current with { Chakram = new() { Ricochets = energy } };
+        var world = new CoopWorld(tuning, solo: true, arena: Arena(
+            new ArenaPiece(ArenaPieceKind.SolidBlock, 122, 100, 10, 80)), chakramMask: 1);
+        world.Step(Shoot | Right, 0);
+        world.Step(0, 0);
+        Assert.That(world.Stats.Catches, Is.EqualTo(1));
+        Assert.That(world.Stats.Hits, Is.Zero);
+        Assert.That(world.IsTangible(0), Is.True);
+        Assert.That(world.Chakrams[0].Mode, Is.EqualTo(CoopWorld.ChakramMode.Held));
+        Assert.That(world.Chakrams[0].Energy, Is.EqualTo(energy));
+    }
+
+    [TestCase("6ADE9DF7F6EBF85A7C6E1F55B0B4198C9F5E40CB7283B50228FFE0F82F433DF7", 0, 0)] // v49
+    [TestCase("FF80B8D65EF62C26014C312254CAB0DABFB777C0478DD7BA59BDDE0E3FE62849", 2, 0)] // v58
+    [TestCase(null, 1, 1)]
+    public void TeammateHitAndThrowerReturnFollowRecordedRulesAcrossRollback(string fingerprint, int hits, int catches)
+    {
+        var tuning = fingerprint == null ? GameplayConfiguration.Current : GameplayConfiguration.ReplayTuning(fingerprint);
+        var world = new CoopWorld(tuning, arena: Arena(), chakramMask: 1);
+        world.Step(Shoot | Right, 0);
+        world.Step(0, 0);
+        Assert.That(world.Stats.Hits, Is.Zero);
+        Assert.That(world.Chakrams[0].Mode, Is.EqualTo(CoopWorld.ChakramMode.Flying), "Launch overlap cannot catch the ring.");
+        var before = world.InitialSnapshot();
+        byte[] Advance()
+        {
+            for (int tick = 0; tick < 45; tick++) world.Step(0, 0);
+            Assert.That(world.Stats.Hits, Is.EqualTo(hits));
+            Assert.That(world.IsTangible(1), Is.EqualTo(hits == 0));
+            Assert.That(world.IsTangible(0), Is.EqualTo(hits < 2));
+            Assert.That(world.Stats.Catches, Is.EqualTo(catches));
+            return world.InitialSnapshot();
+        }
+        var after = Advance();
+        world.Load(before);
+        Assert.That(Advance(), Is.EqualTo(after));
+    }
+
     [Test]
-    public void WrapSpendsNoEnergyAndPerfectBlockTransfersControlBeforeOriginalOwnerIsHit()
+    public void PerfectBlockProtectsTheBlockerWithoutGivingThePeltastARing()
+    {
+        var world = new CoopWorld(GameplayConfiguration.Current, arena: Arena(
+            new ArenaPiece(ArenaPieceKind.SolidBlock, 140, 100, 10, 80)), chakramMask: 1, peltastMask: 2);
+        world.FixtureActors[1].Ammo = 0;
+        world.FixtureChakrams[0] = new()
+        {
+            Mode = CoopWorld.ChakramMode.Flying, X = 176 * CoopWorld.Scale, Y = 171 * CoopWorld.Scale,
+            Vx = 4 * CoopWorld.Scale, Cleared = 1, Energy = 2, IgnoreActor = -1
+        };
+        world.Step(0, Shoot | Left);
+        Assert.That(world.Sounds.HasFlag(WorldSound.PerfectBlock), Is.True);
+        Assert.That(world.Chakrams[0].Energy, Is.EqualTo(6));
+        world.FixtureActors[1].Shield = 1;
+        for (int i = 0; i < 20; i++) world.Step(0, 0);
+        Assert.That(world.IsTangible(1), Is.True);
+        Assert.That(world.Actors[1].Shield, Is.EqualTo(1));
+        Assert.That(world.Actors[1].Ammo, Is.Zero);
+        Assert.That(world.Stats.Hits, Is.Zero);
+        Assert.That(world.Stats.Catches, Is.Zero);
+        var ring = world.Chakrams[0];
+        Assert.That(ring.X, Is.GreaterThan(world.Actors[1].X));
+        Assert.That(ring.Energy, Is.EqualTo(5), "Only the wall spends energy.");
+        Assert.That(ring.Controller, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void WrapSpendsNoEnergyAndPerfectBlockGetsCreditForHittingTheThrower()
     {
         var world = new CoopWorld(GameplayConfiguration.Current, arena: Arena(), peltastMask: 2, chakramMask: 1);
         world.FixtureActors[0].X = 410 * CoopWorld.Scale;

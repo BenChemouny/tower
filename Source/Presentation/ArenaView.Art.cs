@@ -27,9 +27,10 @@ internal sealed partial class ArenaView
         falling = LoadArt(device, "FallingPlatform.png");
         breakable = LoadArt(device, "BreakableBlock.png");
         crusher = LoadArt(device, "Crusher.png");
-        Pearl = LoadArt(device, "Pearl.png", true);
+        pearl = LoadArt(device, "Pearl.png", true);
         halfMoon = LoadArt(device, "HalfMoon.png", true);
-        feather = LoadArt(device, "Feather.png");
+        ammoIcons = LoadArt(device, "Ammo.png", true);
+        feather = LoadArt(device, "Feather.png", true);
         flyer = LoadArt(device, "FlyingEye.png");
         bellEye = LoadArt(device, "BellEye.png");
         // Preserve the authored iris and glint colors through all eye-opening and closing frames.
@@ -53,18 +54,17 @@ internal sealed partial class ArenaView
 
     private static Color[] LoadGroundArt(GraphicsDevice device)
     {
-        int size = CoopWorld.TileSize;
-        var colors = new Color[size * size];
+        var colors = new Color[SolidTerrainArt.AtlasWidth * SolidTerrainArt.AtlasHeight];
         using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Content", "Arena", "SolidBlock.png"));
         using var texture = Texture2D.FromStream(device, stream, rgba =>
         {
             if (rgba.Length != colors.Length * 4)
-                throw new InvalidDataException("SolidBlock.png must be a 10×10 RGBA tile.");
+                throw new InvalidDataException("Expected the five ground styles in an 800×360 SolidBlock.png atlas.");
             for (int i = 0; i < colors.Length; i++)
                 colors[i] = Color.FromNonPremultiplied(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3]);
         });
-        if (texture.Width != size || texture.Height != size)
-            throw new InvalidDataException("SolidBlock.png must be a 10×10 RGBA tile.");
+        if (texture.Width != SolidTerrainArt.AtlasWidth || texture.Height != SolidTerrainArt.AtlasHeight)
+            throw new InvalidDataException("Expected the five ground styles in an 800×360 SolidBlock.png atlas.");
         return colors;
     }
 
@@ -149,8 +149,9 @@ internal sealed partial class ArenaView
         oneWay.Dispose();
         jumpPad.Dispose();
         dust.Dispose();
-        Pearl.Dispose();
+        pearl.Dispose();
         halfMoon.Dispose();
+        ammoIcons.Dispose();
         feather.Dispose();
         flyer.Dispose();
         bellEye.Dispose();

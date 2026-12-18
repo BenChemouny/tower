@@ -25,8 +25,9 @@ internal sealed partial class ArenaView
 
     private sealed class PlayerMotion
     {
+        public readonly DashTrail Trail = new();
         private CoopWorld animationWorld;
-        private int lastAnimationTick = -1;
+        private int lastAnimationTick = -1, lastRunStart;
         private int airDirection, airStarted, landStarted;
         private bool landed;
         private int slideSide, slideStarted, ledgeSide, ledgeStarted;
@@ -36,7 +37,9 @@ internal sealed partial class ArenaView
 
         public void Track(CoopWorld world, int id)
         {
-            bool reset = animationWorld != world || world.Tick < lastAnimationTick;
+            bool reset = animationWorld != world || world.Tick < lastAnimationTick || lastRunStart != world.RunStartTick;
+            if (reset) Trail.Reset();
+            lastRunStart = world.RunStartTick;
             if (!reset && world.Tick == lastAnimationTick)
                 return;
             var actor = world.Actors[id];
@@ -204,7 +207,7 @@ internal sealed partial class ArenaView
         if (world.UsesChakram(id))
         {
             if (DrawChakramPose(id, appearance.Character, world, actor, new Vector2(x, y), tint, alpha)) return;
-            if (world.Chakrams[id].Mode == CoopWorld.ChakramMode.Held && actor.Dash == 0)
+            if (world.HeldChakrams(id) > 0 && actor.Dash == 0)
             {
                 int hip = x - actor.Facing * 5;
                 int belt = y - (actor.Duck != 0 ? 5 : 9);

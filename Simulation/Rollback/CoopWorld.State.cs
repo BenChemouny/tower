@@ -4,6 +4,8 @@ namespace Tower.Simulation;
 
 public sealed partial class CoopWorld
 {
+    public const int MaxWeaponCapacity = 3;
+    private const int RingSlots = PlayerCapacity * MaxWeaponCapacity;
     public const int ArrowCapacity = 80;
     public const int BulletCapacity = 32;
     // The first slots belong to individual arrows. Loose bodies have a separate
@@ -22,16 +24,25 @@ public sealed partial class CoopWorld
     private readonly int[] introInputs = new int[PlayerCapacity];
     private readonly int[] collectedPickups = new int[PickupWords];
     private readonly Corpse[] corpses = new Corpse[CorpseCapacity];
-    private readonly Chakram[] chakrams = new Chakram[PlayerCapacity];
+    private readonly Chakram[] chakrams = new Chakram[RingSlots];
     private readonly GuardTiming[] guards = new GuardTiming[PlayerCapacity];
-    private readonly ChakramSupport[] chakramSupports = new ChakramSupport[PlayerCapacity];
+    private readonly ChakramSupport[] chakramSupports = new ChakramSupport[RingSlots];
+
+    // One-based original thrower for a ring transferred to another recovery slot. Zero uses its slot.
+    private readonly int[] chakramThrowers = new int[RingSlots];
+
+    private RunState run;
+    private readonly PlayerResult[] results = new PlayerResult[PlayerCapacity];
+    private RelayState relay;
+    private readonly int[] points = new int[PlayerCapacity];
+    private readonly RevivalState[] revivals = new RevivalState[PlayerCapacity];
 
     public ReadOnlySpan<Actor> Actors => actors;
     public ReadOnlySpan<Arrow> Arrows => arrows;
     public ReadOnlySpan<Tile> Tiles => tiles;
     public ReadOnlySpan<Bullet> Bullets => bullets;
     public ReadOnlySpan<Corpse> Corpses => corpses;
-    public ReadOnlySpan<Chakram> Chakrams => chakrams;
+    public ReadOnlySpan<Chakram> Chakrams => chakrams.AsSpan(0, ConfiguredRingSlots);
     public Counters Stats => counters;
 
     // Headless fixtures seed states that would otherwise need long input sequences.

@@ -12,13 +12,13 @@ internal sealed class MovementLab
 
     private static readonly Station[] stations =
     {
-        new("DASH", new(26, 215), "Try a full dodge.\n\nFor a hyper, tap\nD2 just after D1.\nTry Jump after\nD1 to launch."),
-        new("SLIDE", new(254, 215), "Down + Right + D1.\n\nJump, or D2 + Jump\ntogether, hops low.\nD2 then Jump gives\na taller launch.\nD2 alone skates."),
-        new("STORED JUMP", new(147, 154), "Dodge right off\nthe shelf, then\nJump in midair.\n\nYou have 12 ticks\nfrom the edge."),
-        new("WAVE DASH", new(32, 191), "Dodge right while\nairborne. Tap D2,\nthen hold Jump\njust before landing.\n\nTry a down-right\ndodge to slide\ninto a low hop."),
-        new("WALL JUMP", new(228, 200), $"Up + D1 at wall.\nJump away.\nHold Jump and\ntap D2 within\n{CoopWorld.WallJumpCancelWindow} ticks.\n\nClear the upper\nshelf on the left."),
-        new("AIR HYPERS", new(87, 215), "Hold Up. Tap D1\nthen D2 quickly.\n\nRepeat when the\ncooldown ends.\nAim for the ledges."),
-        new("CATCH", new(309, 116), "Feed an arrow.\nDodge into it.\n\nTap D2 for a\ncatch cancel.\nTap Shoot to\nreturn the arrow.")
+        new("DASH", new(26, 215), "Tap {1} just after {0} for a hyper. Jump after {0} to launch."),
+        new("SLIDE", new(254, 215), "Dodge down-right. Jump low or tap {1} before jumping for height."),
+        new("STORED JUMP", new(147, 154), "Dodge off the shelf. Jump within 12 ticks of the edge."),
+        new("WAVE DASH", new(32, 191), "Dodge in midair. Tap {1}, then hold jump before landing."),
+        new("WALL JUMP", new(228, 200), $"Jump off the wall. Tap {{1}} within {CoopWorld.WallJumpCancelWindow} ticks."),
+        new("AIR HYPERS", new(87, 215), "Hold up. Tap {0} then {1}. Repeat after cooldown."),
+        new("CATCH", new(309, 116), "Feed an arrow. Dodge into it, then tap {1} to cancel and shoot.")
     };
 
     public static ReadOnlySpan<Station> Stations => stations;

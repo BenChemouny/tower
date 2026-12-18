@@ -4,6 +4,12 @@
   "ArrowLaunchAssistRange": 36,
   "ArrowLaunchAssistTurn": 2196,
   "ArrowSeekTurn": 36,
+  "Targeting": {
+    "LaunchConeDegrees": 65,
+    "SeekConeDegrees": 40,
+    "PreferAlignedTargets": true,
+    "SeekAfterPerfectBlock": true
+  },
   "ArrowTinkRadiusPixels": 3,
   "ArrowTinkBounceSpeed": 58,
   "ArrowShieldBounceSpeed": 42,

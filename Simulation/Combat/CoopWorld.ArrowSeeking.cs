@@ -5,61 +5,107 @@ namespace Tower.Simulation;
 
 public sealed partial class CoopWorld
 {
+    private readonly ShotAssist bowAssist, spearAssist, archerAssist;
+
+    // Store a ratio so even a 90° half-cone can be tested without division.
+    private readonly record struct AssistPhase(int Range, int TurnCap, int Sin, int Cos)
+    {
+        public static AssistPhase Compile(int range, int turn, decimal degrees)
+        {
+            var (quarters, slope) = CompileAngle(degrees);
+            return quarters == 0 ? new(range, turn, slope, 1_000_000) : new(range, turn, 1_000_000, -slope);
+        }
+    }
+
+    private readonly record struct ShotAssist(AssistPhase Launch, AssistPhase Flight, bool PreferAligned)
+    {
+        public static ShotAssist Compile(ArrowTuning shot, GameplayTuning tuning)
+        {
+            int range = shot.ArrowLaunchAssistRange, turn = shot.ArrowLaunchAssistTurn;
+            int seekRange = shot.ArrowSeekingRange, seekTurn = shot.ArrowSeekTurn;
+            if (tuning.LegacyShotAssist)
+                return tuning.ExpandedArrowContact
+                    ? new(new(range, turn, 2196, 1024), new(seekRange, seekTurn, 859, 1024), false)
+                    : new(new(range, turn, 1, 2), new(seekRange, seekTurn, 3, 4), false);
+            return Compile(shot.Targeting, range, turn, seekRange, seekTurn);
+        }
+
+        public static ShotAssist Compile(ArcherAssistTuning archer) =>
+            Compile(archer, archer.ArrowLaunchAssistRange, archer.ArrowLaunchAssistTurn,
+                archer.ArrowSeekingRange, archer.ArrowSeekTurn);
+
+        private static ShotAssist Compile(TargetingTuning targeting, int range, int turn, int seekRange, int seekTurn) =>
+            new(AssistPhase.Compile(range, turn, targeting.LaunchConeDegrees),
+                AssistPhase.Compile(seekRange, seekTurn, targeting.SeekConeDegrees), targeting.PreferAlignedTargets);
+    }
+
+    private readonly record struct AimCandidate(long DistanceSquared, long Cross, long Dot)
+    {
+        public bool BetterThan(AimCandidate other, bool preferAligned)
+        {
+            if (preferAligned)
+            {
+                // Compare absolute tangents before rounding or limiting the steering turn.
+                Int128 left = (Int128)Math.Abs(Cross) * other.Dot;
+                Int128 right = (Int128)Math.Abs(other.Cross) * Dot;
+                if (left != right) return left < right;
+            }
+            return DistanceSquared < other.DistanceSquared;
+        }
+
+        public int Turn(int cap) => (int)Math.Clamp(Cross * 1024 / Dot, -cap, cap);
+    }
+
     private void ApplySeeking(ref Arrow arrow, bool seeking, bool launching = false)
     {
-        var settings = ProjectileTuning(arrow);
-        int range = launching ? settings.ArrowLaunchAssistRange : settings.ArrowSeekingRange;
-        int turnCap = launching ? settings.ArrowLaunchAssistTurn : settings.ArrowSeekTurn;
-        if (!seeking || range == 0 || turnCap == 0 || arrow.SeekTarget < 0)
+        if (!seeking || arrow.SeekTarget < 0)
+            return;
+        var assist = IsSpear(arrow) ? spearAssist : arrow.Owner >= PlayerCapacity ? archerAssist : bowAssist;
+        var phase = launching ? assist.Launch : assist.Flight;
+        if (phase.Range == 0 || phase.TurnCap == 0)
             return;
 
         int first = arrow.Owner < PlayerCapacity && !Arena.PvP ? PlayerCapacity : 0;
         int end = arrow.Owner < PlayerCapacity ? actors.Length : PlayerCount;
         int locked = arrow.SeekTarget - 1;
         if (!launching && locked >= first && locked < end &&
-            SeekCandidate(arrow, locked, range, turnCap, launching, out _, out int lockedTurn))
+            SeekCandidate(arrow, locked, phase, out var retained))
         {
-            Steer(ref arrow, lockedTurn);
+            Steer(ref arrow, retained.Turn(phase.TurnCap));
             return;
         }
 
-        int best = -1, turn = 0;
-        long bestDistance = long.MaxValue;
+        int best = -1;
+        AimCandidate selected = default;
         for (int i = first; i < end; i++)
-            if (SeekCandidate(arrow, i, range, turnCap, launching, out long distance, out int candidateTurn) &&
-                distance < bestDistance)
+            if (SeekCandidate(arrow, i, phase, out var candidate) &&
+                (best < 0 || candidate.BetterThan(selected, assist.PreferAligned)))
             {
                 best = i;
-                bestDistance = distance;
-                turn = candidateTurn;
+                selected = candidate;
             }
         if (!launching)
             arrow.SeekTarget = best + 1;
-        Steer(ref arrow, turn);
+        if (best >= 0)
+            Steer(ref arrow, selected.Turn(phase.TurnCap));
     }
 
-    private bool SeekCandidate(Arrow arrow, int target, int range, int turnCap, bool launching,
-        out long distance, out int turn)
+    private bool SeekCandidate(Arrow arrow, int target, AssistPhase phase, out AimCandidate candidate)
     {
-        distance = 0;
-        turn = 0;
+        candidate = default;
         var actor = actors[target];
         if (IsArrowOwner(arrow, target) || !IsTangible(target) || (arrow.HitMask & (1 << target)) != 0)
             return false;
         int dx = Difference(arrow.X, actor.X, Width);
         int dy = Difference(arrow.Y, actor.Y - ArrowOriginHeight(target, actor) * Scale, Height);
-        distance = (long)dx * dx + (long)dy * dy;
+        long distance = (long)dx * dx + (long)dy * dy;
         long dot = (long)dx * arrow.Vx + (long)dy * arrow.Vy;
         long cross = (long)dy * arrow.Vx - (long)dx * arrow.Vy;
-        // Tangent limits in fixed point: 65 degrees on release, 40 degrees in flight.
-        bool outsideCone = Tuning.ExpandedArrowContact
-            ? Math.Abs(cross) * 1024 > dot * (launching ? 2196 : 859)
-            : launching ? Math.Abs(cross) * 2 > dot : Math.Abs(cross) * 4 > dot * 3;
-        if (distance > (long)range * range * Scale * Scale || dot <= 0 ||
-            outsideCone ||
+        if (distance > (long)phase.Range * phase.Range * Scale * Scale || dot <= 0 ||
+            Math.Abs(cross) * phase.Cos > dot * phase.Sin ||
             !ArrowPathClear(arrow.X, arrow.Y, dx, dy))
             return false;
-        turn = (int)Math.Clamp(cross * 1024 / dot, -turnCap, turnCap);
+        candidate = new(distance, cross, dot);
         return true;
     }
 

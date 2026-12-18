@@ -1,192 +1,484 @@
-[
-  {
-    "kind": "SolidBlock",
-    "x": 0,
-    "y": 230,
-    "width": 420,
-    "height": 10,
-    "travel": 0
-  },
-  {
-    "kind": "SolidBlock",
-    "x": 0,
-    "y": 0,
-    "width": 10,
-    "height": 230,
-    "travel": 0
-  },
-  {
-    "kind": "SolidBlock",
-    "x": 10,
-    "y": 0,
-    "width": 410,
-    "height": 10,
-    "travel": 0
-  },
-  {
-    "kind": "SolidBlock",
-    "x": 410,
-    "y": 10,
-    "width": 10,
-    "height": 220,
-    "travel": 0
-  },
-  {
-    "kind": "Player1Spawn",
-    "x": 335,
-    "y": 230,
-    "width": 1,
-    "height": 1,
-    "travel": 0
-  },
-  {
-    "kind": "Player2Spawn",
-    "x": 75,
-    "y": 230,
-    "width": 1,
-    "height": 1,
-    "travel": 0
-  },
-  {
-    "kind": "SolidBlock",
-    "x": 10,
-    "y": 190,
-    "width": 30,
-    "height": 10,
-    "travel": 0
-  },
-  {
-    "kind": "SolidBlock",
-    "x": 380,
-    "y": 190,
-    "width": 30,
-    "height": 10,
-    "travel": 0
-  },
-  {
-    "kind": "SolidBlock",
-    "x": 10,
-    "y": 140,
-    "width": 60,
-    "height": 10,
-    "travel": 0
-  },
-  {
-    "kind": "SolidBlock",
-    "x": 350,
-    "y": 140,
-    "width": 60,
-    "height": 10,
-    "travel": 0
-  },
-  {
-    "kind": "FlyingEye",
-    "x": 295,
-    "y": 140,
-    "width": 1,
-    "height": 1,
-    "travel": 0
-  },
-  {
-    "kind": "FlyingEye",
-    "x": 205,
-    "y": 140,
-    "width": 1,
-    "height": 1,
-    "travel": 0
-  },
-  {
-    "kind": "FlyingEye",
-    "x": 135,
-    "y": 140,
-    "width": 1,
-    "height": 1,
-    "travel": 0
-  },
-  {
-    "kind": "Archer",
-    "x": 385,
-    "y": 140,
-    "width": 1,
-    "height": 1,
-    "travel": 0,
-    "wave": 1,
-    "flipped": true
-  },
-  {
-    "kind": "BellEye",
-    "x": 205,
-    "y": 140,
-    "width": 1,
-    "height": 1,
-    "travel": 0,
-    "wave": 2
-  },
-  {
-    "kind": "BellEye",
-    "x": 285,
-    "y": 110,
-    "width": 1,
-    "height": 1,
-    "travel": 0,
-    "wave": 3
-  },
-  {
-    "kind": "BellEye",
-    "x": 125,
-    "y": 110,
-    "width": 1,
-    "height": 1,
-    "travel": 0,
-    "wave": 3
-  },
-  {
-    "kind": "SolidBlock",
-    "x": 90,
-    "y": 180,
-    "width": 10,
-    "height": 20,
-    "travel": 0
-  },
-  {
-    "kind": "SolidBlock",
-    "x": 320,
-    "y": 180,
-    "width": 10,
-    "height": 20,
-    "travel": 0
-  },
-  {
-    "kind": "Glass",
-    "x": 170,
-    "y": 180,
-    "width": 70,
-    "height": 10,
-    "travel": 0
-  },
-  {
-    "kind": "SolidBlock",
-    "x": 160,
-    "y": 180,
-    "width": 10,
-    "height": 10,
-    "travel": 0
-  },
-  {
-    "kind": "SolidBlock",
-    "x": 240,
-    "y": 180,
-    "width": 10,
-    "height": 10,
-    "travel": 0
-  },
-  {
-    "kind": "ArmorArcher",
-    "x": 35,
-    "y": 140,
-    "width": 1,
-    "height": 1,
-    "travel": 0,
-    "wave": 1
+{
+  "pvP": false,
+  "wavesEnabled": true,
+  "pieces": [
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 0,
+      "width": 104,
+      "height": 18,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 316,
+      "y": 0,
+      "width": 104,
+      "height": 18,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 18,
+      "width": 65,
+      "height": 15,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 355,
+      "y": 18,
+      "width": 65,
+      "height": 15,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 33,
+      "width": 36,
+      "height": 25,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 384,
+      "y": 33,
+      "width": 36,
+      "height": 25,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 58,
+      "width": 68,
+      "height": 12,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 352,
+      "y": 58,
+      "width": 68,
+      "height": 12,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 130,
+      "width": 92,
+      "height": 16,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 328,
+      "y": 130,
+      "width": 92,
+      "height": 16,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 146,
+      "width": 46,
+      "height": 11,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 374,
+      "y": 146,
+      "width": 46,
+      "height": 11,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 157,
+      "width": 24,
+      "height": 38,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 396,
+      "y": 157,
+      "width": 24,
+      "height": 38,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 195,
+      "width": 52,
+      "height": 45,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 368,
+      "y": 195,
+      "width": 52,
+      "height": 45,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 52,
+      "y": 217,
+      "width": 90,
+      "height": 23,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 278,
+      "y": 217,
+      "width": 90,
+      "height": 23,
+      "groundStyle": "Moonstone"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 78,
+      "y": 200,
+      "width": 64,
+      "height": 17,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 278,
+      "y": 200,
+      "width": 64,
+      "height": 17,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 111,
+      "y": 82,
+      "width": 52,
+      "height": 13,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 257,
+      "y": 82,
+      "width": 52,
+      "height": 13,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 126,
+      "y": 95,
+      "width": 24,
+      "height": 13,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 270,
+      "y": 95,
+      "width": 24,
+      "height": 13,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 163,
+      "y": 0,
+      "width": 94,
+      "height": 12,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 181,
+      "y": 12,
+      "width": 58,
+      "height": 8,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 167,
+      "y": 162,
+      "width": 86,
+      "height": 12,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 185,
+      "y": 174,
+      "width": 50,
+      "height": 14,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "Glass",
+      "x": 176,
+      "y": 111,
+      "width": 8,
+      "height": 51
+    },
+    {
+      "kind": "Glass",
+      "x": 236,
+      "y": 111,
+      "width": 8,
+      "height": 51
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 101,
+      "y": 161,
+      "width": 40,
+      "height": 5
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 279,
+      "y": 161,
+      "width": 40,
+      "height": 5
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 49,
+      "y": 178,
+      "width": 32,
+      "height": 5
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 339,
+      "y": 178,
+      "width": 32,
+      "height": 5
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 71,
+      "y": 49,
+      "width": 30,
+      "height": 5
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 319,
+      "y": 49,
+      "width": 30,
+      "height": 5
+    },
+    {
+      "kind": "GateLantern",
+      "x": 20,
+      "y": 82,
+      "width": 1,
+      "height": 1,
+      "lights": [
+        {
+          "color": "#FFB452",
+          "radius": 62,
+          "x": 0,
+          "y": 0,
+          "intensity": 90,
+          "castsShadows": true
+        }
+      ]
+    },
+    {
+      "kind": "GateLantern",
+      "x": 400,
+      "y": 82,
+      "width": 1,
+      "height": 1,
+      "lights": [
+        {
+          "color": "#FFB452",
+          "radius": 62,
+          "x": 0,
+          "y": 0,
+          "intensity": 90,
+          "castsShadows": true
+        }
+      ]
+    },
+    {
+      "kind": "JumpPad",
+      "x": 53,
+      "y": 214,
+      "width": 20,
+      "height": 3
+    },
+    {
+      "kind": "JumpPad",
+      "x": 347,
+      "y": 214,
+      "width": 20,
+      "height": 3
+    },
+    {
+      "kind": "Player1Spawn",
+      "x": 67,
+      "y": 130,
+      "width": 1,
+      "height": 1
+    },
+    {
+      "kind": "Player2Spawn",
+      "x": 300,
+      "y": 200,
+      "width": 1,
+      "height": 1
+    },
+    {
+      "kind": "Player3Spawn",
+      "x": 132,
+      "y": 82,
+      "width": 1,
+      "height": 1
+    },
+    {
+      "kind": "Player4Spawn",
+      "x": 65,
+      "y": 178,
+      "width": 1,
+      "height": 1
+    },
+    {
+      "kind": "Barrier",
+      "x": 203,
+      "y": 136,
+      "width": 14,
+      "height": 14,
+      "wave": 1,
+      "lights": [
+        {
+          "color": "#88E9FD",
+          "radius": 32,
+          "x": 0,
+          "y": 0,
+          "intensity": 52,
+          "castsShadows": true
+        }
+      ]
+    },
+    {
+      "kind": "Archer",
+      "x": 364,
+      "y": 130,
+      "width": 1,
+      "height": 1,
+      "wave": 0,
+      "flipped": true,
+      "spawnDelayTicks": 72
+    },
+    {
+      "kind": "FlyingEye",
+      "x": 211,
+      "y": 89,
+      "width": 1,
+      "height": 1,
+      "wave": 0,
+      "flipped": true,
+      "spawnDelayTicks": 0
+    },
+    {
+      "kind": "ArmorArcher",
+      "x": 365,
+      "y": 130,
+      "width": 1,
+      "height": 1,
+      "wave": 1,
+      "flipped": true,
+      "spawnDelayTicks": 0
+    },
+    {
+      "kind": "FlyingEye",
+      "x": 106,
+      "y": 144,
+      "width": 1,
+      "height": 1,
+      "wave": 1,
+      "flipped": false,
+      "spawnDelayTicks": 75
+    },
+    {
+      "kind": "Archer",
+      "x": 50,
+      "y": 130,
+      "width": 1,
+      "height": 1,
+      "wave": 2,
+      "flipped": false,
+      "spawnDelayTicks": 0
+    },
+    {
+      "kind": "ArmorArcher",
+      "x": 304,
+      "y": 200,
+      "width": 1,
+      "height": 1,
+      "wave": 2,
+      "flipped": true,
+      "spawnDelayTicks": 74
+    },
+    {
+      "kind": "FlyingEye",
+      "x": 266,
+      "y": 65,
+      "width": 1,
+      "height": 1,
+      "wave": 2,
+      "flipped": true,
+      "spawnDelayTicks": 125
+    }
+  ],
+  "background": "LancetChapel",
+  "lighting": {
+    "ambient": "#261834",
+    "directional": {
+      "color": "#9FAAFE",
+      "towardX": -36,
+      "towardY": -60,
+      "intensity": 32
+    },
+    "lights": [
+      {
+        "color": "#E98BA1",
+        "radius": 66,
+        "x": 210,
+        "y": 63,
+        "intensity": 49,
+        "castsShadows": true
+      }
+    ],
+    "ambientIntensity": 93,
+    "groundRim": {
+      "enabled": true,
+      "strength": 50,
+      "width": 2
+    },
+    "backdropShadows": {
+      "enabled": true,
+      "strength": 63,
+      "reach": 16,
+      "steps": 5,
+      "contactStrength": 20,
+      "contactRadius": 6
+    }
   }
-]
+}

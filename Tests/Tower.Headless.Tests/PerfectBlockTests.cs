@@ -122,6 +122,7 @@ public sealed class PerfectBlockTests
         world.Step(Shoot | Right | Up, 0, false);
         var shot = world.Arrows[0];
         int speed = (kind == ProjectileKind.Spear ? 205 : 180) * Scale / 60 * 181 / 256;
+        Assert.That(shot.SeekTarget, Is.Zero);
         Assert.That((shot.Kind, shot.Owner, shot.OriginalOwner), Is.EqualTo((kind, 0, owner)));
         Assert.That((shot.Vx, shot.Vy, shot.Age, shot.HitMask), Is.EqualTo((speed, -speed, 0, 0)));
         Assert.That(world.Actors[0].Ammo, Is.EqualTo(1));

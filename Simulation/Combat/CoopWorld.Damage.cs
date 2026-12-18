@@ -8,7 +8,7 @@ public sealed partial class CoopWorld
     private void Hurt(int target, int vx = 0, int vy = Scale, int source = -1, bool bellEyeWeakHit = false, int arrowSlot = -1)
     {
         ref Actor a = ref actors[target];
-        if (!IsTangible(target))
+        if (!IsTangible(target) || ProtectionLeft(target) > 0)
             return;
         a.WallJumpCancelTicks = 0;
         if (a.Kind == ArenaPieceKind.BellEye && !bellEyeWeakHit)
@@ -57,7 +57,7 @@ public sealed partial class CoopWorld
     private void Kill(int target, int vx = 0, int vy = Scale, int source = -1, int arrowSlot = -1)
     {
         ref Actor actor = ref actors[target];
-        if (UsesCorpse(target)) CreateCorpse(target, vx, vy, arrowSlot, source);
+        if (UsesCorpse(target) || UsesRevivals && target < PlayerCount) CreateCorpse(target, vx, vy, arrowSlot, source);
         ReportImpact(ImpactKind.Defeat, target, actor.X, actor.Y - BodyHeight(target, actor) * Scale / 2,
             vx, vy, source);
         Sounds |= WorldSound.Hit;
@@ -68,6 +68,8 @@ public sealed partial class CoopWorld
             actor.FlyerTarget = 0;
             actor.FlyerAttackTick = ActionTick;
         }
-        actor.Respawn = target < PlayerCapacity ? ActionTick + 90 : int.MaxValue;
+        if (InRun && target >= PlayerCapacity && (uint)source < PlayerCount)
+            results[source].Eliminations++;
+        actor.Respawn = target < PlayerCapacity ? PlayerRespawn(target) : int.MaxValue;
     }
 }

@@ -5,23 +5,33 @@ namespace Tower.Simulation;
 
 public sealed partial class CoopWorld
 {
+    private static bool AtLethalSpeed(int vx, int vy, int pixelsPerSecond)
+    {
+        int lethal = (pixelsPerSecond * Scale + 59) / 60;
+        return vx * vx + vy * vy >= lethal * lethal;
+    }
+
     private bool IsRecoverable(Arrow arrow)
     {
         var settings = ProjectileTuning(arrow);
-        if (arrow.Ricochet != 0 && (ActionTick < arrow.DeflectUntil || arrow.Harmless != 0 ||
+        if (Tuning.LegacyProjectileSafety && arrow.Ricochet != 0 && (ActionTick < arrow.DeflectUntil || arrow.Harmless != 0 ||
             arrow.Vy * 60 < settings.ArrowDeflectionLethalFallSpeed * Scale ||
             arrow.Ricochet is 1 or 4 && !settings.ShieldDeflectionsCanRearm))
             return true;
-        int lethal = (settings.ArrowLethalSpeed * Scale + 59) / 60;
-        return arrow.Vx * arrow.Vx + arrow.Vy * arrow.Vy < lethal * lethal;
+        return !AtLethalSpeed(arrow.Vx, arrow.Vy, settings.ArrowLethalSpeed);
     }
 
     private void BeginDeflection(ref Arrow arrow, int kind)
     {
         var settings = ProjectileTuning(arrow);
         arrow.Ricochet = kind; // 1: shield, 2: clash, 3: BellEye weak point, 4: BellEye armor.
-        arrow.Harmless = settings.DeflectedFallDistance * Scale;
-        arrow.DeflectUntil = ActionTick + settings.ArrowDeflectionGraceTicks;
+        if (arrow.Cleared == TipClearOnly)
+            arrow.Cleared = 1;
+        if (Tuning.LegacyProjectileSafety)
+        {
+            arrow.Harmless = settings.DeflectedFallDistance * Scale;
+            arrow.DeflectUntil = ActionTick + settings.ArrowDeflectionGraceTicks;
+        }
         arrow.PickupDelay = settings.ArrowDeflectionGraceTicks;
         arrow.SeekTarget = 0;
         arrow.Age = MaxArrowAge(settings);
@@ -37,11 +47,18 @@ public sealed partial class CoopWorld
         return IsFlyer(kind) ? 0 : settings.ArrowDamageInsetPixels;
     }
 
+    private bool TipOverlapsActor(int id, in Arrow arrow)
+    {
+        // Enemy contact can extend beyond the body. Clear both before allowing another hit.
+        int padding = Math.Max(0, 1 - ArrowDamageInset(id, ProjectileTuning(arrow)));
+        return ArrowZoneContains(id, arrow.X, arrow.Y, padding);
+    }
+
     // Both moving sides of an interception must use the same eligibility test.
-    private bool CanInterceptProjectile(int slot)
+    private bool CanInterceptProjectile(int slot, bool allowRicochet = false)
     {
         ref var shot = ref arrows[slot];
-        return shot.Mode == 1 && shot.Ricochet == 0 && corpses[slot].Phase == CorpsePhase.None &&
+        return shot.Mode == 1 && (allowRicochet || shot.Ricochet == 0) && corpses[slot].Phase == CorpsePhase.None &&
             ActionTick >= shot.ImpactHoldUntil && !IsRecoverable(shot);
     }
 
@@ -49,22 +66,29 @@ public sealed partial class CoopWorld
     {
         ref var arrow = ref arrows[slot];
         var settings = ProjectileTuning(arrow);
+        // A ricochet can still be inside the defender. Suppress only that contact
+        // until separation so the rebound can hit another actor immediately.
+        if (!Tuning.LegacyProjectileSafety && arrow.HitMask != 0)
+            for (int id = 0; id < actors.Length; id++)
+                if ((arrow.HitMask & (1 << id)) != 0 && !TipOverlapsActor(id, arrow))
+                    arrow.HitMask &= ~(1 << id);
+
         if (arrow.Ricochet == 0 && IsSpear(arrow))
         {
             // A clash must never interrupt the spear's normal contact checks.
             if (!Tuning.LegacySpearPassThrough && CanInterceptProjectile(slot))
-            {
-                foreach (ref var ring in chakrams.AsSpan())
+                foreach (ref var ring in chakrams.AsSpan(0, ConfiguredRingSlots))
                     SpearChakramContact(ref ring, arrow, ring.X, ring.Y, previousX, previousY);
-                BreakBulletsNear(arrow.X, arrow.Y, settings.ArrowTinkRadiusPixels);
-            }
         }
         else if (arrow.Ricochet == 0)
         {
-            foreach (ref var ring in chakrams.AsSpan())
+            foreach (ref var ring in chakrams.AsSpan(0, ConfiguredRingSlots))
                 if (ChakramArrowContact(ref ring, slot)) return;
-            if (!Tuning.LegacyProjectileInteractions && CanInterceptProjectile(slot) &&
-                BreakBulletsNear(arrow.X, arrow.Y, settings.ArrowTinkRadiusPixels, firstOnly: true))
+        }
+        if (CanInterceptBullet(slot))
+        {
+            bool drop = Tuning.LegacyBulletContacts && !IsSpear(arrow);
+            if (BreakBulletsNear(arrow.X, arrow.Y, settings.ArrowTinkRadiusPixels, firstOnly: drop) && drop)
             {
                 DropInterceptingArrow(ref arrow);
                 return;
@@ -79,11 +103,14 @@ public sealed partial class CoopWorld
 
         for (int id = 0; id < PlayerCount; id++)
         {
-            if (IsProtectedFromOwnArrow(arrow, id) ||
+            if (IsProtectedFromOwnArrow(arrow, id) || !Tuning.LegacyProjectileSafety && (arrow.HitMask & (1 << id)) != 0 ||
                 arrow.Owner < PlayerCount && arrow.Owner != id && !settings.TeammateDamage ||
                 !GuardIntercepts(id, arrow.X, arrow.Y, arrow.Vx, arrow.Vy, blocksOnGlass: false)) continue;
             if (TryPerfectBlock(id, arrow.X, arrow.Y))
+            {
+                ReleaseCorpse(slot);
                 ReflectArrow(id, ref arrow);
+            }
             else
                 ResolveArrowHit(slot, id, backShield: true);
             return;
@@ -92,12 +119,11 @@ public sealed partial class CoopWorld
         for (int target = 0; target < actors.Length; target++)
         {
             ref Actor a = ref actors[target];
-            if (!IsTangible(target) || IsFlyer(a.Kind) || a.Dash == 0 || a.CatchStop > 0 || !CanCollect(target, arrow) || IsProtectedFromOwnArrow(arrow, target) ||
+            if (!IsTangible(target) || IsFlyer(a.Kind) || a.Dash == 0 || a.CatchStop > 0 || !CanCollect(target, arrow) ||
+                IsProtectedFromOwnArrow(arrow, target, catching: true) ||
                 !ArrowBodyOverlapsPickup(target, arrow))
                 continue;
-            var caught = arrow;
-            arrow = default;
-            CatchArrow(target, caught);
+            CatchArrow(target, slot);
             return;
         }
 
@@ -154,8 +180,17 @@ public sealed partial class CoopWorld
     private bool IsArrowOwner(Arrow arrow, int target) =>
         arrow.Owner == target && arrow.OwnerGeneration == actors[target].Generation;
 
-    private bool IsProtectedFromOwnArrow(Arrow arrow, int target) =>
-        IsArrowOwner(arrow, target) && (!ProjectileTuning(arrow).ArrowSelfDamage || arrow.Cleared == 0 || arrow.Age < ProjectileTuning(arrow).ShooterGraceTicks && arrow.Wrapped == 0);
+    private bool IsProtectedFromOwnArrow(Arrow arrow, int target, bool catching = false)
+    {
+        if (!IsArrowOwner(arrow, target)) return false;
+        if (arrow.Cleared == 0) return true;
+        // A dash can catch or deflect the shooter's own shot as soon as it clears them.
+        if (!Tuning.LegacyDashContacts && actors[target].Dash > 0 && DashCanStopProjectile(target, arrow))
+            return false;
+        var settings = ProjectileTuning(arrow);
+        return arrow.Cleared == TipClearOnly || !settings.ArrowSelfDamage ||
+            (catching || Tuning.LegacyProjectileSafety) && arrow.Age < settings.ShooterGraceTicks && arrow.Wrapped == 0;
+    }
 
     public static bool IsCatchProtected(Actor actor) => actor.Dash > 0 || actor.CatchStop > 0;
 
@@ -168,6 +203,8 @@ public sealed partial class CoopWorld
         if (!IsTangible(target))
             return;
 
+        if (!Tuning.LegacyProjectileSafety)
+            ReleaseCorpse(slot);
         var actor = actors[target];
         bool shielded = actor.Shield != 0;
         bool armored = actor.Kind == ArenaPieceKind.BellEye && !bellEyeWeakHit;
@@ -181,9 +218,9 @@ public sealed partial class CoopWorld
             Hurt(target, arrow.Vx, arrow.Vy, IsArrowOwner(arrow, arrow.Owner) ? arrow.Owner : -1, bellEyeWeakHit, pierces ? -1 : slot);
             if (shielded)
                 actors[target].ProtectedUntil = ActionTick + Tuning.Player.ShieldProtectionTicks;
-            else
-                arrow.HitMask |= 1 << target;
         }
+        if (!Tuning.LegacyProjectileSafety || !protectedFromDamage && !shielded)
+            arrow.HitMask |= 1 << target;
         bool survivingBossHit = actor.Kind == ArenaPieceKind.BellEye && actors[target].Health > 0 && !shielded && !protectedFromDamage;
         if (bellEyeWeakHit && !shielded && !protectedFromDamage)
         {
@@ -242,15 +279,18 @@ public sealed partial class CoopWorld
         }
     }
 
-    private bool ArrowBodyOverlapsPickup(int player, Arrow arrow)
+    private bool ArrowBodyOverlapsPickup(int player, Arrow arrow) =>
+        ArrowBodyOverlapsActor(player, arrow, ProjectileTuning(arrow).ArrowPickupPaddingPixels);
+
+    private bool ArrowBodyOverlapsActor(int player, Arrow arrow, int padding)
     {
         var settings = ProjectileTuning(arrow);
         const int normalScale = 1024;
         // Share the sprite's proportional tip anchor when testing the oriented
-        // arrow body against the player's padded pickup box.
+        // arrow body against the player's box.
         var actor = actors[player];
-        int halfWidth = (BodyWidth(player) + 2 * settings.ArrowPickupPaddingPixels) * Scale / 2;
-        int halfHeight = (BodyHeight(player, actor) + 2 * settings.ArrowPickupPaddingPixels) * Scale / 2;
+        int halfWidth = (BodyWidth(player) + 2 * padding) * Scale / 2;
+        int halfHeight = (BodyHeight(player, actor) + 2 * padding) * Scale / 2;
         const long squaredScale = (long)normalScale * normalScale;
         long speed = IntegerSquareRoot((arrow.Vx * (long)arrow.Vx + arrow.Vy * (long)arrow.Vy) * squaredScale);
         int ux = speed == 0 ? normalScale : (int)(arrow.Vx * squaredScale / speed);
@@ -291,7 +331,7 @@ public sealed partial class CoopWorld
 
         for (int slot = 0; slot < arrows.Length; slot++)
         {
-            if (corpses[slot].Phase != CorpsePhase.None) continue;
+            if (Tuning.LegacyProjectileSafety && corpses[slot].Phase != CorpsePhase.None) continue;
             var arrow = arrows[slot];
             bool pending = arrow.Mode == 3 && arrow.PendingTarget == archer;
             if ((!pending && arrow.Mode != 1) || arrow.Owner >= PlayerCapacity || !DashCanStopProjectile(archer, arrow) || IsRecoverable(arrow) ||
@@ -310,19 +350,23 @@ public sealed partial class CoopWorld
 
     private void CatchPending(int target)
     {
-        foreach (ref Arrow arrow in arrows.AsSpan())
+        for (int slot = 0; slot < arrows.Length; slot++)
+        {
+            ref var arrow = ref arrows[slot];
             if (arrow.Mode == 3 && arrow.PendingTarget == target && ActionTick <= arrow.PendingUntil &&
                 CanCollect(target, arrow))
             {
-                var caught = arrow;
-                arrow = default;
-                CatchArrow(target, caught);
+                CatchArrow(target, slot);
                 return;
             }
+        }
     }
 
-    private void CatchArrow(int target, Arrow arrow)
+    private void CatchArrow(int target, int caughtSlot)
     {
+        var arrow = arrows[caughtSlot];
+        ReleaseCorpse(caughtSlot);
+        arrows[caughtSlot] = default;
         ref Actor a = ref actors[target];
         a.Ammo++;
         ReportImpact(ImpactKind.Catch, target, arrow.X, arrow.Y, arrow.Vx, arrow.Vy);

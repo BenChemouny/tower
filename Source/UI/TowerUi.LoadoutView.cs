@@ -10,6 +10,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Tower.App;
+using Tower.Input;
 using Tower.Presentation;
 using Tower.Session.Netcode;
 
@@ -21,13 +22,13 @@ internal sealed partial class TowerUi
     {
         public SpriteRuntime Portrait, Weapon;
         public ContainerRuntime WeaponTile, WeaponContent;
-        public TextRuntime Name, WeaponName, Number;
+        public TextRuntime Name, WeaponName, Number, Description, Device;
         public Button Left, Right;
         public ArcherLoadout Choice;
         public bool Local, Host;
         public int Frame;
         public TimeSpan Elapsed;
-        public double BowTime;
+        public double WeaponTime;
     }
     private readonly LoadoutSlot[] loadoutSlots = new LoadoutSlot[Tower.Simulation.CoopWorld.PlayerCapacity];
 
@@ -38,8 +39,7 @@ internal sealed partial class TowerUi
     private readonly Texture2D[] selectionWeapons = new Texture2D[PlayerAppearance.Weapons.Length];
     private readonly Texture2D[] peltastIcons = new Texture2D[Tower.Simulation.CoopWorld.PlayerCapacity];
     private ContainerRuntime loadoutPage;
-    private TextRuntime loadoutTitle, loadoutHint;
-    private Button loadoutNext, loadoutBack;
+    private Button loadoutNext;
     private static readonly Color stageGold = new(255, 208, 129), stageCream = new(245, 221, 191);
 
     private void CreateLoadoutScreen(GraphicsDevice device, CoopLobby flow)
@@ -92,7 +92,7 @@ internal sealed partial class TowerUi
             loadoutTextures.Add(peltastIcons[slot]);
         }
 
-        loadoutTitle = Center(loadoutPage, "", 0, 8, CanvasWidth, 2.2f);
+        PageHeading(loadoutPage, "CHARACTER SELECTION");
         const int slotWidth = 120, arrowWidth = 24;
         int slotsLeft = (CanvasWidth - loadoutSlots.Length * slotWidth) / 2;
         for (int i = 0; i < loadoutSlots.Length; i++)
@@ -101,44 +101,54 @@ internal sealed partial class TowerUi
             var slot = new ContainerRuntime { X = slotsLeft + i * slotWidth, Width = slotWidth, Height = 406 };
             loadoutPage.Children.Add(slot);
             var view = loadoutSlots[i] = new LoadoutSlot();
+            view.Device = Center(slot, "", 0, 80, slotWidth, .92f);
+            view.Device.Color = Mint;
             view.Number = Center(slot, $"P{i + 1}", 0, 308, slotWidth, .8f, name: true);
             view.Number.Color = new Color(154, 149, 153);
             view.Portrait = Art(slot, archerPortraits[0], 72, 72);
+            var hit = new ContainerRuntime { X = 24, Y = 226, Width = 72, Height = 72, HasEvents = true };
+            slot.Children.Add(hit);
+            hit.Click += (_, _) =>
+            {
+                if (LocalPad(owner) is >= 0 and var pad && party.Local(pad).Stage == LoadoutStage.Character)
+                    ConfirmLoadout(pad);
+            };
+            view.Description = Center(slot, "", 0, 364, slotWidth, 1);
             view.Portrait.TextureAddress = Gum.Managers.TextureAddress.Custom;
             view.Portrait.X = (slotWidth - view.Portrait.Width) / 2;
             view.Portrait.Y = 226;
-            view.Name = Center(slot, "", 0, 328, slotWidth, 1.15f, name: true);
-            view.Name.Color = stageGold;
+            view.Name = Center(slot, "", 0, 334, slotWidth, 1f, name: true);
+            view.Name.Color = Muted;
             view.Name.Text = "Join";
-            const int weaponWidth = 92, weaponHeight = 40;
+            const int weaponWidth = 96, weaponHeight = 64;
             var clip = view.WeaponTile = new ContainerRuntime
             {
-                X = (slotWidth - weaponWidth) / 2, Y = 180, Width = weaponWidth, Height = weaponHeight, ClipsChildren = true
+                X = (slotWidth - weaponWidth) / 2, Y = 152, Width = weaponWidth, Height = weaponHeight, ClipsChildren = true
             };
             slot.Children.Add(clip);
             var tile = view.WeaponContent = new ContainerRuntime { Width = weaponWidth, Height = weaponHeight, HasEvents = true };
             clip.Children.Add(tile);
-            Rect(tile, 0, 0, weaponWidth, weaponHeight, new Color(169, 145, 107));
+            Rect(tile, 0, 0, weaponWidth, weaponHeight, stageGold);
             Rect(tile, 2, 2, weaponWidth - 4, weaponHeight - 4, new Color(34, 42, 55));
-            view.Weapon = Art(tile, selectionWeapons[0], 42, 34);
-            view.Weapon.X = 3;
-            view.Weapon.Y = 3;
-            view.WeaponName = Center(tile, "", 40, 8, 51, .70f, name: true);
+            view.Weapon = Art(tile, selectionWeapons[0], 48, 40);
+            view.WeaponName = Center(tile, "", 0, 38, weaponWidth, 1);
+            view.WeaponName.MaxNumberOfLines = 1;
             view.WeaponName.Color = stageGold;
-            tile.Click += (_, _) => { if (LocalPad(owner) is >= 0 and var pad) ConfirmLoadout(pad); };
+            tile.Click += (_, _) =>
+            {
+                if (LocalPad(owner) is >= 0 and var pad && party.Local(pad).Stage == LoadoutStage.Weapon)
+                    ConfirmLoadout(pad);
+            };
             view.Left = Action(slot, "<", 0, 247, arrowWidth, () => { if (LocalPad(owner) is >= 0 and var pad) CycleLoadout(pad, -1); }, height: 30);
             view.Right = Action(slot, ">", slotWidth - arrowWidth, 247, arrowWidth, () => { if (LocalPad(owner) is >= 0 and var pad) CycleLoadout(pad, 1); }, height: 30);
             ButtonTint(view.Left, new Color(69, 76, 91));
             ButtonTint(view.Right, new Color(69, 76, 91));
             view.Portrait.Visible = clip.Visible = view.Left.IsVisible = view.Right.IsVisible = false;
         }
-        loadoutHint = Center(loadoutPage, "", 148, 431, 440, .85f);
-        loadoutBack = Action(loadoutPage, "Back", 26, 420, 106, BackLoadout, height: 40);
-        loadoutNext = Action(loadoutPage, "Choose weapon", 600, 420, 238, ConfirmLoadout, height: 40);
-        ButtonTint(loadoutBack, new Color(86, 64, 78));
-        ButtonTint(loadoutNext, new Color(141, 94, 66));
-        ((ButtonVisual)loadoutBack.Visual).TextInstance.FontScale = 1f;
-        ((ButtonVisual)loadoutNext.Visual).TextInstance.FontScale = 1f;
+        Action(loadoutPage, "Controls  F8 / Y", 24, 430, 210, () => OpenControls(0), height: 40);
+        Center(loadoutPage, "Backspace / B   Back", 618, 440, 226, .9f);
+        loadoutNext = FooterAction(loadoutPage, "Continue", 260, 344, ConfirmLoadout);
+        ButtonTint(loadoutNext, PixelUiTheme.Primary);
         loadoutPage.Visible = false;
     }
 
@@ -183,12 +193,13 @@ internal sealed partial class TowerUi
             if (view.Choice.Stage == LoadoutStage.Empty)
                 continue;
             var frames = portraitFrames[view.Choice.Character];
-            if (view.WeaponTile.Visible && view.BowTime < .14)
+            if (view.WeaponTile.Visible && view.WeaponTime < .14)
             {
-                view.BowTime = Math.Min(.14, view.BowTime + elapsed.TotalSeconds);
-                int inset = 2 * (int)Math.Round(23 * Math.Pow(1 - view.BowTime / .14, 3));
-                view.WeaponTile.X = 14 + inset;
-                view.WeaponTile.Width = 92 - inset * 2;
+                view.WeaponTime = Math.Min(.14, view.WeaponTime + elapsed.TotalSeconds);
+                double progress = view.WeaponTime >= .14 ? 1 : Step30(view.WeaponTime) / .14;
+                int inset = Snap(48 * Math.Pow(1 - progress, 4));
+                view.WeaponTile.X = 12 + inset;
+                view.WeaponTile.Width = 96 - inset * 2;
                 view.WeaponContent.X = -inset;
             }
             view.Elapsed += elapsed;
@@ -203,9 +214,20 @@ internal sealed partial class TowerUi
         }
     }
 
-    private void ShowSlot(int index, ArcherLoadout choice, bool local, bool host = false)
+    private void ShowSlot(int index, ArcherLoadout choice, int seat = -1, bool host = false)
     {
         var view = loadoutSlots[index];
+        bool local = seat >= 0;
+        view.Device.Text = local ? LocalControls.Label(Devices.Device(seat)) :
+            choice.Stage == LoadoutStage.Empty ? "" : "Online";
+        view.Description.Text = choice.Stage == LoadoutStage.Empty ? "Enter / A" :
+            !local ? "" : choice.Stage switch
+            {
+                LoadoutStage.Character => Devices.Device(seat) == 0 ? "Enter" : "A",
+                LoadoutStage.Weapon => $"Hold {Devices.Prompt(seat, Binding.Fire)}\n" +
+                    (choice.Weapon == 1 ? "to guard" : "to aim"),
+                _ => $"Jump {Devices.Prompt(seat, Binding.Jump)}\nDodge {Devices.Prompt(seat, Binding.Dodge)}"
+            };
         var previous = view.Choice;
         if (previous == choice && view.Local == local && view.Host == host)
             return;
@@ -214,7 +236,8 @@ internal sealed partial class TowerUi
         view.Host = host;
         bool present = choice.Stage != LoadoutStage.Empty;
         view.Portrait.Visible = present;
-        view.Number.Color = local ? stageGold : new Color(154, 149, 153);
+        view.Number.Color = local ? Mint : Muted;
+        view.Name.Color = present ? stageGold : Muted;
         view.Number.Text = $"P{index + 1}" + (choice.Stage == LoadoutStage.Ready ? " READY" : host ? " HOST" : "");
         view.Name.Text = present ? PlayerAppearance.Characters[choice.Character].Name : "Join";
         if (present && (previous.Stage == LoadoutStage.Empty || previous.Character != choice.Character))
@@ -226,12 +249,16 @@ internal sealed partial class TowerUi
         }
         view.Left.IsVisible = view.Right.IsVisible = local && (choice.Stage == LoadoutStage.Character ||
             choice.Stage == LoadoutStage.Weapon && selectionWeapons.Length > 1);
-        view.Left.Y = view.Right.Y = choice.Stage == LoadoutStage.Character ? 247 : 222;
-        if (previous.Stage < LoadoutStage.Weapon) view.BowTime = 0;
+        view.Left.Y = view.Right.Y = choice.Stage == LoadoutStage.Character ? 247 : 218;
+        if (previous.Stage < LoadoutStage.Weapon) view.WeaponTime = 0;
         view.WeaponTile.Visible = choice.Stage is LoadoutStage.Weapon or LoadoutStage.Ready;
         view.Weapon.Texture = choice.Weapon == 1 ? peltastIcons[index] : selectionWeapons[choice.Weapon];
+        int scale = choice.Weapon == 1 ? 2 : 1;
+        view.Weapon.Width = view.Weapon.Texture.Width * scale;
+        view.Weapon.Height = view.Weapon.Texture.Height * scale;
+        view.Weapon.X = (96 - view.Weapon.Width) / 2;
+        view.Weapon.Y = (40 - view.Weapon.Height) / 2;
         view.Weapon.Color = choice.Weapon == 2 ? ArenaView.ActorColor(index) : Color.White;
-        view.WeaponName.Text = PlayerAppearance.Weapons[choice.Weapon];
-        view.WeaponName.FontScale = choice.Weapon == 2 ? .40f : choice.Weapon == 1 ? .47f : .70f;
+        view.WeaponName.Text = PlayerAppearance.Weapons[choice.Weapon].ToUpperInvariant();
     }
 }

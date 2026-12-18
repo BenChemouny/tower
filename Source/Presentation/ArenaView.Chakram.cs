@@ -23,10 +23,20 @@ internal sealed partial class ArenaView
 
     private bool DrawChakramPose(int id, int character, CoopWorld world, CoopWorld.Actor actor, Vector2 feet, Color tint, float alpha)
     {
-        var ring = world.Chakrams[id];
         bool aiming = world.ChakramOnly(id) ? actor.Aiming != 0 : (actor.Aiming & (int)CoopInput.Shoot) != 0;
+        int slot = aiming ? world.AimedChakram(id) : -1;
+        if (!aiming)
+        {
+            if (actor.Aiming != 0 || actor.Dash != 0) return false;
+            for (int i = id; i < world.Chakrams.Length; i += CoopWorld.PlayerCapacity)
+                if (world.ChakramThrower(i) == id && world.Chakrams[i].LaunchTick > 0 &&
+                    (slot < 0 || world.Chakrams[i].LaunchTick > world.Chakrams[slot].LaunchTick))
+                    slot = i;
+        }
+        if (slot < 0) return false;
+        var ring = world.Chakrams[slot];
         int age = world.ActionTick - ring.LaunchTick;
-        if (!aiming && (ring.LaunchTick == 0 || age >= 16 || actor.Aiming != 0 || actor.Dash != 0)) return false;
+        if (!aiming && age >= 16) return false;
         int dx = aiming ? actor.AimX : ring.AimX;
         int dy = aiming ? actor.AimY : ring.AimY;
         int numpad = 5 + dx - 3 * dy;
@@ -43,14 +53,25 @@ internal sealed partial class ArenaView
         return true;
     }
 
+    internal static Color ChakramColor(CoopWorld world, int slot)
+    {
+        var ring = world.Chakrams[slot];
+        // Recordings with universal ring damage kept the thrower's color.
+        if (world.Tuning.LegacyChakramSelfHits && !world.Tuning.LegacyChakramImmunity)
+            return ActorColor(world.ChakramThrower(slot));
+        if (ring.Mode == CoopWorld.ChakramMode.Exhausted && !world.Tuning.LegacyChakramImmunity)
+            return ActorColor(CoopWorld.ChakramOwner(slot));
+        return ring.Controller < 0 ? Color.Silver : ActorColor(ring.Controller);
+    }
+
     private void DrawChakrams(CoopWorld world, ArenaDisplay display, bool predicted = false)
     {
-        for (int owner = 0; owner < world.PlayerCount; owner++)
+        for (int slot = 0; slot < world.Chakrams.Length; slot++)
         {
-            var ring = world.Chakrams[owner];
+            var ring = world.Chakrams[slot];
             if (ring.Mode == CoopWorld.ChakramMode.Held) continue;
             bool active = ring.Mode == CoopWorld.ChakramMode.Flying;
-            Color color = ring.Controller < 0 ? Color.Silver : ActorColor(ring.Controller);
+            Color color = ChakramColor(world, slot);
             int age = world.ActionTick - ring.LaunchTick;
             int frame = active ? ring.Energy * 3 > world.Tuning.Chakram.Ricochets ? age / 2 % 8 : 8 + age / 4 % 6 :
                 ring.Vx == 0 && ring.Vy == 0 ? 20 : 14 + age / 6 % 6;

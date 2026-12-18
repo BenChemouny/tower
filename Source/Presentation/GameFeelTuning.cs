@@ -6,6 +6,24 @@ using Tower.Session.Configuration;
 
 namespace Tower.Presentation;
 
+internal sealed record DashTrailTuning
+{
+    public string Style { get; init; } = "Echo";
+    public float EchoTint { get; init; } = .30f;
+    public float EchoOpacity { get; init; } = .83f;
+    public int EchoSpacingTicks { get; init; } = 3;
+    public int EchoLifetimeTicks { get; init; } = 10;
+    public float PhantomOpacity { get; init; } = .40f;
+    public int PhantomDelayTicks { get; init; } = 5;
+    public int PhantomStreakLength { get; init; } = 31;
+
+    internal bool Valid => Style is "Echo" or "Phantom" or "Off" &&
+        EchoTint is >= 0 and <= 1 && EchoOpacity is >= 0 and <= 1 &&
+        EchoSpacingTicks is >= 1 and <= 30 && EchoLifetimeTicks is >= 1 and <= 30 &&
+        PhantomOpacity is >= 0 and <= 1 && PhantomDelayTicks is >= 1 and <= 30 &&
+        PhantomStreakLength is >= 0 and <= 64;
+}
+
 // This file is read only by the host. It is outside gameplay fingerprints and rollback state.
 internal sealed partial record GameFeelTuning
 {
@@ -35,6 +53,7 @@ internal sealed partial record GameFeelTuning
     public float JumpScaleY { get; init; } = 1.17f;
     public float LandScaleX { get; init; } = 1.24f;
     public float LandScaleY { get; init; } = .78f;
+    public DashTrailTuning DashTrail { get; init; } = new();
     public int ContactShadowReachPixels { get; init; } = 24;
     public float ContactShadowIntensity { get; init; } = .75f;
     public int DustCount { get; init; } = 5;
@@ -62,7 +81,7 @@ internal sealed partial record GameFeelTuning
     public static GameFeelTuning Read(string path)
     {
         var t = ConfigFile.DeserializeWithDefaults(File.ReadAllText(path), GameFeelJson.Default.GameFeelTuning, new GameFeelTuning());
-        if (t == null || !Duration(t.CatchHoldFrames) || !Duration(t.ClashHoldFrames) ||
+        if (t == null || t.DashTrail is not { Valid: true } || !Duration(t.CatchHoldFrames) || !Duration(t.ClashHoldFrames) ||
             !Duration(t.PerfectBlockFlashFrames) || !Duration(t.PerfectBlockHoldFrames) ||
             !InRange(t.PerfectBlockShakePixels, 0, 12) || !Count(t.PerfectBlockSparkCount) ||
             !Duration(t.DefeatHoldFrames) || !Duration(t.FlashFrames) || !Duration(t.LightShakeFrames) ||

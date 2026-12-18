@@ -12,25 +12,36 @@ namespace Tower.UI;
 // Screens own their actions. The navigator owns focus, return behavior, and input edges.
 internal sealed class MenuNavigator
 {
-    private sealed class Screen(ContainerRuntime view, List<FrameworkElement> controls, Action back, bool ownKeyboard)
+    private sealed class Screen(ContainerRuntime view, List<FrameworkElement> controls, Action back, bool horizontal, int entranceMs)
     {
         public readonly ContainerRuntime View = view;
         public readonly List<FrameworkElement> Controls = controls;
         public readonly Action Back = back;
-        public readonly bool OwnKeyboard = ownKeyboard;
+        public readonly int EntranceMs = entranceMs;
+        public readonly bool Horizontal = horizontal;
         public int Selection;
     }
 
     private readonly Dictionary<ContainerRuntime, Screen> screens = new();
     private Screen active;
-    private GamePadState previousPad;
-    private double entrance;
+    private double entrance, focusSeconds;
+    private FrameworkElement lastFocus;
+
+    // A short positional accent. The destination owns input from the first frame.
+    public int FocusInset
+    {
+        get
+        {
+            double progress = Math.Floor(focusSeconds * 30 + .0001) / 3;
+            return ArenaLayout.CanvasScale * (int)Math.Round(4 * Math.Pow(1 - progress, 4));
+        }
+    }
 
     public FrameworkElement Selected => active?.Controls[active.Selection];
 
-    public void Register(ContainerRuntime view, List<FrameworkElement> controls, Action back = null, Button initial = null, bool ownKeyboard = true)
+    public void Register(ContainerRuntime view, List<FrameworkElement> controls, Action back = null, Button initial = null, bool horizontal = false, int entranceMs = 200)
     {
-        var screen = new Screen(view, controls, back, ownKeyboard);
+        var screen = new Screen(view, controls, back, horizontal, entranceMs);
         if (initial != null)
             screen.Selection = controls.IndexOf(initial);
         screens.Add(view, screen);
@@ -51,7 +62,6 @@ internal sealed class MenuNavigator
             active.View.X = 0;
         }
         active = view == null ? null : screens[view];
-        previousPad = GamePad.GetState(PlayerIndex.One);
         entrance = 0;
         if (active != null)
         {
@@ -76,9 +86,14 @@ internal sealed class MenuNavigator
 
     public void Update(double elapsed, bool slide)
     {
-        if (active == null || !slide) return;
-        entrance = Math.Min(1, entrance + elapsed / .15);
-        active.View.X = ArenaLayout.CanvasScale * (int)Math.Round(8 * Math.Pow(1 - entrance, 3));
+        if (active == null) return;
+        focusSeconds = Selected == lastFocus ? Math.Min(.1, focusSeconds + elapsed) : 0;
+        lastFocus = Selected;
+        if (!slide) return;
+        double duration = active.EntranceMs / 1000.0;
+        entrance = Math.Min(duration, entrance + elapsed);
+        double progress = Math.Floor(entrance * 30 + .0001) / (duration * 30);
+        active.View.X = ArenaLayout.CanvasScale * (int)Math.Round(8 * Math.Pow(1 - progress, 4));
     }
 
     public bool Back(GameAudio audio)
@@ -89,14 +104,18 @@ internal sealed class MenuNavigator
         return true;
     }
 
-    public bool Handle(HostInput input, GameAudio audio, bool cyclePadFocus = false)
+    public bool Handle(HostInput input, GameAudio audio, bool cyclePadFocus = false, Button shortcutX = null)
     {
         var pad = input.GamePad;
-        var last = previousPad;
-        previousPad = pad;
+        var last = input.PreviousPad;
         if (active == null || !input.IsActive) return false;
         bool Press(Buttons button) => pad.IsButtonDown(button) && last.IsButtonUp(button);
-        bool Key(Keys key) => active.OwnKeyboard && input.Pressed(key);
+        bool Key(Keys key) => input.Pressed(key);
+        if (shortcutX is { IsEnabled: true, IsVisible: true } && (Key(Keys.X) || Press(Buttons.X)))
+        {
+            shortcutX.Visual.CallClick();
+            return true;
+        }
         var controls = active.Controls;
         int focused = controls.FindIndex(c => c.IsFocused);
         if (focused >= 0) active.Selection = focused;
@@ -108,6 +127,8 @@ internal sealed class MenuNavigator
         else if (cyclePadFocus && Press(Buttons.Y)) direction = 1;
         else if (Press(Buttons.DPadUp) || Press(Buttons.LeftThumbstickUp) || Key(Keys.Up)) direction = -1;
         else if (Press(Buttons.DPadDown) || Press(Buttons.LeftThumbstickDown) || Key(Keys.Down)) direction = 1;
+        else if (active.Horizontal && (Key(Keys.Left) || Press(Buttons.DPadLeft) || Press(Buttons.LeftThumbstickLeft))) direction = -1;
+        else if (active.Horizontal && (Key(Keys.Right) || Press(Buttons.DPadRight) || Press(Buttons.LeftThumbstickRight))) direction = 1;
         if (direction != 0)
         {
             int index = active.Selection;

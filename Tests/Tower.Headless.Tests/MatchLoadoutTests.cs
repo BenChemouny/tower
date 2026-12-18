@@ -10,6 +10,22 @@ public sealed class MatchLoadoutTests
     private static void Send(MatchLoadout from, MatchLoadout to) => to.Receive(from.Peer, from.Snapshot());
     private static LevelFile Level(int capacity) => LevelFiles.List().First(l => l.Arena?.PlayerSpawnCapacity == capacity);
 
+    [TestCase(2)]
+    [TestCase(3)]
+    [TestCase(4)]
+    public void ConnectionWaitsForEveryPcBeforeShowingCharacterSelection(int count)
+    {
+        var host = new MatchLoadout(0, count);
+        host.Choose(1, Ready);
+        for (int peer = count - 1; peer > 0; peer--)
+        {
+            Assert.That(host.AllPeersPresent, Is.False);
+            Send(new MatchLoadout(peer, count), host);
+        }
+        Assert.That(host.AllPeersPresent, Is.True);
+        Assert.That(host.AllReady, Is.False);
+    }
+
     [Test]
     public void TwoPlusTwoRequiresHostLevelAndBothEntrancesBeforeConnecting()
     {
@@ -27,9 +43,17 @@ public sealed class MatchLoadoutTests
         Assert.That(guest.OpenPicker(), Is.False);
         Assert.That(guest.Select(Level(4)), Is.False);
         Assert.That(host.OpenPicker(), Is.True);
+        host.SetRules(new(0, 17));
+        Send(host, guest);
+        guest.SetRules(new(9, 99));
+        host.SetRules(new(10, 0));
+        Assert.That(guest.Rules, Is.EqualTo(new Tower.Simulation.MatchRules(0, 17)));
+        Assert.That(host.Rules, Is.EqualTo(guest.Rules));
         Assert.That(host.Select(null), Is.False);
         Assert.That(host.Select(Level(4)), Is.True);
         Assert.That(host.Committed, Is.False);
+        host.SetRules(new(9, 99));
+        Assert.That(host.Rules.Rounds, Is.EqualTo(17));
         Send(host, guest);
         Assert.That(guest.Prepared, Is.True);
         var stale = guest.Snapshot();

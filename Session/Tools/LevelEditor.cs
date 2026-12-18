@@ -34,6 +34,7 @@ internal sealed class LevelEditor(LevelFile file, bool isNew = false)
 
     private static bool SameLighting(LightingScene a, LightingScene b) => a == b || a != null && b != null &&
         a.Ambient == b.Ambient && a.AmbientIntensity == b.AmbientIntensity && a.Directional == b.Directional &&
+        a.GroundRim == b.GroundRim && a.BackdropShadows == b.BackdropShadows &&
         a.Lights.AsSpan().SequenceEqual(b.Lights.AsSpan());
     public int Selection { get; private set; } = -1;
     public ArenaPiece? Selected => Selection >= 0 ? pieces[Selection] : null;
@@ -63,9 +64,9 @@ internal sealed class LevelEditor(LevelFile file, bool isNew = false)
         BrowseWave(0);
     }
 
-    public void Place(ArenaPieceKind kind, ArenaPoint start, ArenaPoint end, int travel, int delay = 0)
+    public void Place(ArenaPieceKind kind, ArenaPoint start, ArenaPoint end, int travel, int delay = 0, GroundStyle groundStyle = default)
     {
-        var piece = PreviewPlacement(kind, start, end, travel) with { SpawnDelayTicks = delay };
+        var piece = PreviewPlacement(kind, start, end, travel, groundStyle) with { SpawnDelayTicks = delay };
         if (ArenaDefinition.PlayerSpawnSlot(kind) >= 0 && pieces.FindIndex(p => p.Kind == kind) is >= 0 and var existing)
         {
             ReplacePiece(existing, piece);
@@ -77,7 +78,7 @@ internal sealed class LevelEditor(LevelFile file, bool isNew = false)
         Selection = pieces.Count - 1;
     }
 
-    public ArenaPiece PreviewPlacement(ArenaPieceKind kind, ArenaPoint start, ArenaPoint end, int travel)
+    public ArenaPiece PreviewPlacement(ArenaPieceKind kind, ArenaPoint start, ArenaPoint end, int travel, GroundStyle groundStyle = default)
     {
         int x = Math.Min(start.X, end.X), y = Math.Min(start.Y, end.Y);
         int width = Math.Abs(start.X - end.X) + CoopWorld.TileSize;
@@ -112,7 +113,16 @@ internal sealed class LevelEditor(LevelFile file, bool isNew = false)
         height = Math.Min(height, CoopWorld.Height - (vertical ? range : 0));
         x = Math.Clamp(x, 0, CoopWorld.Width - width - (horizontal ? range : 0));
         y = Math.Clamp(y, 0, CoopWorld.Height - height - (vertical ? range : 0));
-        return new ArenaPiece(kind, x, y, width, height, range, ArenaDefinition.IsWavePiece(kind) ? Wave : 0);
+        return new ArenaPiece(kind, x, y, width, height, range, ArenaDefinition.IsWavePiece(kind) ? Wave : 0)
+        {
+            GroundStyle = kind == ArenaPieceKind.SolidBlock ? groundStyle : default
+        };
+    }
+
+    public void SetGroundStyle(GroundStyle style)
+    {
+        if (Selected is { Kind: ArenaPieceKind.SolidBlock } ground)
+            ReplaceSelected(ground with { GroundStyle = style });
     }
 
     public int HitTest(ArenaPoint point, Predicate<ArenaPiece> visible = null)
@@ -317,9 +327,9 @@ internal sealed class LevelEditor(LevelFile file, bool isNew = false)
             }
             CopyLights(mirrored.Count, false);
             CopyLights(mirrored.Count + 1, true);
-            mirrored.Add(new ArenaPiece(p.Kind, left, r.Y, width, r.Height, travel, flipped: p.Flipped, trigger: p.Trigger));
+            mirrored.Add(new ArenaPiece(p.Kind, left, r.Y, width, r.Height, travel, flipped: p.Flipped, trigger: p.Trigger) { GroundStyle = p.GroundStyle });
             mirrored.Add(new ArenaPiece(p.Kind, CoopWorld.Width - right, r.Y, width, r.Height, travel,
-                flipped: horizontal ? !p.Flipped : p.Flipped, trigger: p.Trigger));
+                flipped: horizontal ? !p.Flipped : p.Flipped, trigger: p.Trigger) { GroundStyle = p.GroundStyle });
         }
         if (pieces.SequenceEqual(mirrored))
             return;

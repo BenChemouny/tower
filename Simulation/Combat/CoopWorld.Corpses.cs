@@ -20,11 +20,12 @@ public sealed partial class CoopWorld
 
     private int LooseCorpseSlot()
     {
-        int oldest = ArrowCapacity;
+        int oldest = -1;
         for (int i = ArrowCapacity; i < corpses.Length; i++)
         {
             if (corpses[i].Phase == CorpsePhase.None) return i;
-            if (corpses[i].Born < corpses[oldest].Born) oldest = i;
+            if (IsReturnBody(corpses[i])) continue;
+            if (oldest < 0 || corpses[i].Born < corpses[oldest].Born) oldest = i;
         }
         return oldest;
     }
@@ -61,11 +62,14 @@ public sealed partial class CoopWorld
         }
     }
 
+    private bool FullyFaded(in Corpse body) =>
+        !IsReturnBody(body) && Tuning.CorpseRules.Fade is { } fade && ActionTick - body.Born >= fade.DelayTicks + fade.DurationTicks;
+
     private void ReleaseCorpse(int slot)
     {
         ref var body = ref corpses[slot];
         if (body.Phase != CorpsePhase.Attached) return;
-        if (Tuning.CorpseRules.Fade is { } fade && ActionTick - body.Born >= fade.DelayTicks + fade.DurationTicks)
+        if (FullyFaded(body))
         {
             body = default;
             return;
@@ -74,7 +78,7 @@ public sealed partial class CoopWorld
         body.Phase = CorpsePhase.Falling;
         // Once released the horizontal attachment offset is free. Keep the release
         // tick there for the turn onto the floor while Born continues to time the fade.
-        if (Tuning.CorpseRules.Fade == null)
+        if (Tuning.CorpseRules.Fade == null && !IsReturnBody(body))
             body.Born = ActionTick; // Original v43 replay layout and lifetime.
         else
             body.OffsetX = ActionTick;
@@ -107,7 +111,8 @@ public sealed partial class CoopWorld
     private bool TouchesPinnedBody(int target, int slot)
     {
         var body = corpses[slot];
-        if (body.Phase != CorpsePhase.Attached) return false;
+        if (body.Phase != CorpsePhase.Attached || !Tuning.LegacyFadedCarriers && FullyFaded(body) ||
+            !Tuning.LegacyProjectileSafety && arrows[slot].Mode != 2) return false;
         FollowArrow(ref body, arrows[slot]);
         return ArrowZoneContains(target, body.X, body.Y, 7);
     }
@@ -122,10 +127,13 @@ public sealed partial class CoopWorld
             if (body.Phase == CorpsePhase.None) continue;
             if (body.Phase == CorpsePhase.Attached)
             {
-                FollowArrow(ref body, arrows[slot]);
+                if (IsReturnBody(body) && ActionTick - body.Born >= 30)
+                    ReleaseCorpse(slot);
+                else
+                    FollowArrow(ref body, arrows[slot]);
                 continue;
             }
-            if (ActionTick - body.Born >= lifetime)
+            if (ActionTick - body.Born >= lifetime && !IsReturnBody(body))
             {
                 body = default;
                 continue;

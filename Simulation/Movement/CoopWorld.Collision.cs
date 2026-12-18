@@ -94,7 +94,7 @@ public sealed partial class CoopWorld
     {
         ref Actor a = ref actors[id];
         bool player = id < PlayerCapacity;
-        bool destroysBullets = player && a.Dash > 0;
+        bool destroysBullets = a.Dash > 0 && (player || !Tuning.LegacyDashContacts);
         if (destroysBullets && horizontal)
             DestroyBulletsInDash(id);
         while (amount != 0)

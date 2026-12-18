@@ -19,6 +19,7 @@ internal sealed partial class GekkoSession : IDisposable
     private readonly IReadOnlyDictionary<ulong, IRollbackTransport> mesh;
     private IntPtr handle;
     public CoopWorld World { get; }
+    internal Playback.RoundClip Clip { get; } = new();
     public GekkoNetworkStatus Stats { get; private set; }
     public bool Connected { get; private set; }
     public bool Finished { get; private set; }
@@ -65,7 +66,7 @@ internal sealed partial class GekkoSession : IDisposable
 
     public static GekkoSession ConnectRoster(int slot, ulong[] roster,
         IReadOnlyDictionary<ulong, IRollbackTransport> peers, bool recording, byte delay, byte prediction,
-        ArenaDefinition arena, int weaponMask = 0)
+        ArenaDefinition arena, int weaponMask = 0, MatchRules? rules = null)
     {
         ValidateSettings(delay, prediction);
         if (roster.Length is < 2 or > CoopWorld.PlayerCapacity || slot < 0 || slot >= roster.Length ||
@@ -74,7 +75,7 @@ internal sealed partial class GekkoSession : IDisposable
             throw new ArgumentException("Invalid rollback roster.");
         return new GekkoSession(tower_open_roster(slot, roster, roster.Length, (uint)CoopWorld.StateSize,
             delay, prediction, recording ? 1 : 0), slot: slot, delay: delay, prediction: prediction,
-            arena: arena, playerCount: roster.Length, mesh: peers, weaponMask: weaponMask);
+            arena: arena, playerCount: roster.Length, mesh: peers, tuning: GameplayConfiguration.Current with { Rules = rules ?? MatchRules.Default }, weaponMask: weaponMask);
     }
 
     public static bool SupportsSettings(byte delay, byte prediction) =>
@@ -102,7 +103,8 @@ internal sealed partial class GekkoSession : IDisposable
             throw new InvalidOperationException("GekkoNet could not start the session.");
         try
         {
-            World = new CoopWorld(tuning ?? GameplayConfiguration.Current, arena: arena, playerCount: playerCount, peltastMask: weaponMask & 15, chakramMask: weaponMask >> 4);
+            World = new CoopWorld(tuning ?? GameplayConfiguration.Current, arena: arena, playerCount: playerCount,
+                peltastMask: weaponMask & 15, chakramMask: weaponMask >> 4, playRun: true);
         }
         catch
         {
@@ -185,7 +187,7 @@ internal sealed partial class GekkoSession : IDisposable
             throw new InvalidOperationException("No confirmed recording.");
         byte[] recording = new byte[size];
         Marshal.Copy(data, recording, 0, recording.Length);
-        return GekkoReplay.Encode(World.Arena, World.PlayerCount, recording, World.WeaponMask);
+        return GekkoReplay.Encode(World.Arena, World.PlayerCount, recording, World.WeaponMask, World.Tuning.Rules);
     }
 
     public void Dispose()

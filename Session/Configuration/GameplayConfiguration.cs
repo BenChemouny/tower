@@ -13,13 +13,20 @@ internal static class GameplayConfiguration
     internal static GameplayTuning ReplayTuning(string fingerprint) => ReplayProfiles.Resolve(fingerprint);
     internal static ReadOnlySpan<byte> FingerprintBytes => ReplayProfiles.FingerprintBytes;
 
+    internal static PlayerTuning ReadPlayer(string file = "player.json")
+    {
+        var player = ConfigFile.Read(file, ConfigJson.Default.PlayerTuning, new PlayerTuning());
+        ValidatePlayer(player);
+        return player;
+    }
+
     private static GameplayTuning Load()
     {
-        var player = ConfigFile.Read("player.json", ConfigJson.Default.PlayerTuning, new PlayerTuning());
+        var player = ReadPlayer();
         var arrows = ConfigFile.Read("arrows.json", ConfigJson.Default.ArrowTuning, new ArrowTuning());
 
-        ValidatePlayer(player);
         var peltast = ConfigFile.Read("peltast.json", ConfigJson.Default.PeltastTuning, new PeltastTuning());
+        ValidateCapacity(peltast.InventoryCapacity, "peltast.json");
         if (peltast.Throw == null || peltast.GuardRadiusPixels is < 6 or > 40 || peltast.GuardMinDotPercent is < 0 or > 95)
             throw new InvalidDataException("Out-of-range guard settings in peltast.json.");
         ValidateProjectile(arrows, player, "arrows.json");
@@ -28,6 +35,7 @@ internal static class GameplayConfiguration
             throw new InvalidDataException("Invalid PerfectBlock settings in peltast.json. Use 0–60 window ticks, 0–600 cooldown ticks and 25–200 percent speed.");
         ValidateProjectile(peltast.Throw, player, "peltast.json");
         var chakram = ConfigFile.Read("chakram.json", ConfigJson.Default.ChakramTuning, new ChakramTuning());
+        ValidateCapacity(chakram.InventoryCapacity, "chakram.json");
         if (chakram.FlightSpeedPixelsPerSecond is < 1 or > 2400 || chakram.CollisionRadiusPixels is < 1 or > 64 ||
             chakram.Ricochets is < 1 or > 1024 || chakram.SpinAngleDegrees is < -180 or > 180)
             throw new InvalidDataException("Out-of-range flight speed (1–2400), radius (1–64), ricochets (1–1024), or spin angle (−180–180) in chakram.json.");
@@ -37,8 +45,24 @@ internal static class GameplayConfiguration
         return new GameplayTuning { CorpseRules = corpses, Player = player, Arrows = arrows, Peltast = peltast, Chakram = chakram, Enemies = LoadEnemies(), Tiles = LoadTiles() };
     }
 
-    private static void ValidatePlayer(PlayerTuning player)
+    internal static void ValidateCapacity(int capacity, string file)
     {
+        if (capacity is < 1 or > CoopWorld.MaxWeaponCapacity)
+            throw new InvalidDataException($"InventoryCapacity in {file} must be 1–{CoopWorld.MaxWeaponCapacity}.");
+    }
+
+    internal static void ValidatePlayer(PlayerTuning player)
+    {
+        var respawn = player.Respawn ?? throw new InvalidDataException("Expected a Respawn object in player.json.");
+        if (respawn.DelayTicks is < 1 or > 36000 || respawn.ReviveHoldTicks is < 1 or > 36000)
+            throw new InvalidDataException("Respawn.DelayTicks and ReviveHoldTicks in player.json must be 1–36000 ticks.");
+        if (respawn.ProtectionTicks is < 0 or > 36000 || respawn.RevivedProtectionTicks is < 0 or > 36000 ||
+            respawn.ReviverProtectionTicks is < 0 or > 36000)
+            throw new InvalidDataException("Respawn protection times in player.json must be 0–36000 ticks.");
+        if (respawn.ReviveStartDistancePixels < 1 || respawn.ReviveHoldDistancePixels > CoopWorld.Width ||
+            respawn.ReviveHoldDistancePixels < respawn.ReviveStartDistancePixels)
+            throw new InvalidDataException($"Revive distances in player.json must be 1–{CoopWorld.Width} pixels. ReviveHoldDistancePixels must be at least ReviveStartDistancePixels.");
+
         if (player.ActorWidthPixels is < 3 or > 20 ||
             player.ActorHeightPixels is < 3 or > 32 || player.ActorCrouchHeightPixels < 3 ||
             player.ActorCrouchHeightPixels > player.ActorHeightPixels ||
@@ -89,8 +113,20 @@ internal static class GameplayConfiguration
             throw new InvalidDataException("Missing or out-of-range value in player.json.");
     }
 
+    internal static void ValidateAssist(TargetingTuning targeting, int launchRange, int launchTurn,
+        int seekRange, int seekTurn, string file)
+    {
+        if (targeting is not { LaunchConeDegrees: >= 0 and <= 90, SeekConeDegrees: >= 0 and <= 90 } ||
+            launchRange is < 0 or > 60 || launchTurn is < 0 or > 2200 ||
+            seekRange is < 0 or > 120 || seekTurn is < 0 or > 64)
+            throw new InvalidDataException($"Invalid shot assist in {file}. Use 0–90° cones, launch range 0–60, " +
+                "launch turn 0–2200, seeking range 0–120 and seeking turn 0–64.");
+    }
+
     private static void ValidateProjectile(ArrowTuning arrows, PlayerTuning player, string file)
     {
+        ValidateAssist(arrows.Targeting, arrows.ArrowLaunchAssistRange, arrows.ArrowLaunchAssistTurn,
+            arrows.ArrowSeekingRange, arrows.ArrowSeekTurn, file);
         if (arrows.ArrowPickupPaddingPixels is < 0 or > 8 || arrows.ArrowDamageInsetPixels is < 0 or > 4 ||
             2 * arrows.ArrowDamageInsetPixels >= Math.Min(player.ActorWidthPixels, player.ActorCrouchHeightPixels) ||
             arrows.ArrowLaunchSpeed is < 60 or > 420 || arrows.ArrowLethalSpeed < 15 ||
@@ -98,9 +134,8 @@ internal static class GameplayConfiguration
             arrows.ArrowLengthPixels is < 1 or > 24 || arrows.ArrowThicknessPixels is < 1 or > 12 ||
             arrows.ArrowBurstTicks is < 1 or > 60 || arrows.ArrowGravity is < 60 or > 900 ||
             arrows.ArrowTerminalSpeed is < 60 or > 420 || arrows.ShooterGraceTicks is < 1 or > 60 ||
-            arrows.ArrowSeekingRange is < 1 or > 120 || arrows.DeflectedFallDistance is < 1 or > 120 ||
-            arrows.ArrowLaunchAssistRange is < 0 or > 60 || arrows.ArrowLaunchAssistTurn is < 0 or > 2200 ||
-            arrows.ArrowSeekTurn is < 0 or > 64 || arrows.ArrowTinkRadiusPixels is < 1 or > 8 ||
+            arrows.DeflectedFallDistance is < 1 or > 120 ||
+            arrows.ArrowTinkRadiusPixels is < 1 or > 8 ||
             arrows.ArrowTinkBounceSpeed is < 15 or > 240 || arrows.ArrowShieldBounceSpeed is < 15 or > 240 ||
             arrows.ArrowShieldHopSpeed is < 1 or > 240 || arrows.ArrowTinkHopSpeed is < 1 or > 240 ||
             arrows.ArrowTerrainSkimPercent is < 0 or > 50 ||
@@ -166,6 +201,9 @@ internal static class GameplayConfiguration
             flyer.ShotIntervalTicks - flyer.ShotIntervalVariationTicks <= CoopWorld.FlyerAttackPhases * flyer.ShootingFrameTicks ||
             flyer.ShotIntervalTicks + flyer.ShotIntervalVariationTicks > 3600 || flyer.ShootingRangePixels is < 1 or > 200)
             throw new InvalidDataException("Out-of-range enemy settings in enemies.json.");
+        var assist = archer.ShotAssist ?? throw new InvalidDataException("Missing Archer.ShotAssist in enemies.json.");
+        ValidateAssist(assist, assist.ArrowLaunchAssistRange, assist.ArrowLaunchAssistTurn,
+            assist.ArrowSeekingRange, assist.ArrowSeekTurn, "enemies.json");
         return enemies;
     }
 }

@@ -10,7 +10,7 @@ using Tower.Simulation;
 namespace Tower.Session.Netcode;
 
 internal readonly record struct SteamLobbyStatus(bool Online, bool Busy, ulong LobbyId,
-    bool IsHost, bool LocalReady, bool PeerReady, int MemberCount, string LocalName, string PeerName,
+    bool IsHost, bool LocalReady, SteamCoopLobby.Member[] Members,
     string SelectedFriendName, string Status, string InitializationDetail, string RelayAvailability)
 {
     public bool InLobby => LobbyId != 0;
@@ -34,7 +34,7 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
     private (byte Delay, byte Window)? manualSettings;
 
     public MatchLoadout Loadout { get; private set; }
-    public bool SelectingLoadout => Loadout != null && Active && !Playing;
+    public bool SelectingLoadout => Active && !Playing && Loadout is { AllPeersPresent: true };
 
     private void BeginLoadout(int slot, int count)
     {
@@ -47,6 +47,8 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
     public bool Connecting => SteamChecking || readyCheck != null || session != null && !Playing;
     public bool Active => SteamChecking || readyCheck != null || session != null;
     public CoopWorld World => session?.World;
+    public CoopWorld RenderWorld => session?.Clip.Frame(World);
+    public bool ResultConfirmed => World is { RunEnded: true } && session.ConfirmedTick >= World.RunEndTick;
     public byte? InputDelay => session?.InputDelay;
     public byte? Prediction => session?.Prediction;
     public GekkoNetworkStatus Stats => session?.Stats ?? default;
@@ -61,11 +63,10 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
 
     public bool SteamOnline => steam.Online;
     public bool SteamOverlayActive => steam.OverlayActive;
-    public bool InSteamLobby => steam.InLobby;
-    public bool IsSteamHost => steam.IsHost;
+    public void OpenSteamFriends() => steam.OpenFriends();
     public SteamLobbyStatus ReadSteamLobby() =>
-        new(steam.Online, steam.Busy, steam.LobbyId, steam.IsHost, steam.LocalReady, steam.PeerReady, steam.MemberCount,
-            steam.LocalName, steam.PeerName, steam.SelectedFriendName, steam.Status,
+        new(steam.Online, steam.Busy, steam.LobbyId, steam.IsHost, steam.LocalReady, steam.Members,
+            steam.SelectedFriendName, steam.Status,
             steam.InitializationDetail, steam.RelayAvailability);
 
     public void QueueSteamInvite(ulong id) => steam.QueueInvite(id);
@@ -111,7 +112,7 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
         steamRoute = null;
         waitingTicks = 0;
         feedback.Reset();
-        if (steam.InLobby || steam.Busy)
+        if (steam is { InLobby: true } or { Busy: true })
             steam.Leave();
     }
 
@@ -162,7 +163,7 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
             Slot = Loadout.Actor(Loadout.Peer, 0);
             session = GekkoSession.ConnectRoster(Slot, ActorOwners([1, 2]),
                 new Dictionary<ulong, IRollbackTransport> { [sessionPeer] = new MatchDatagrams(check, check.MatchToken) },
-                false, manualSettings?.Delay ?? profile.Delay, manualSettings?.Window ?? profile.Window, Loadout.Level.Arena, Loadout.WeaponMask);
+                false, manualSettings?.Delay ?? profile.Delay, manualSettings?.Window ?? profile.Window, Loadout.Level.Arena, Loadout.WeaponMask, Loadout.Rules);
             waitingTicks = 0;
         }
         catch (Exception failure) when (IsConnectionError(failure))
@@ -241,7 +242,7 @@ internal sealed class MatchSession(SteamCoopLobby steam, string recordingPath, A
             Slot = Loadout.Actor(Loadout.Peer, 0);
             session = GekkoSession.ConnectRoster(Slot, ActorOwners(steamStart.Roster),
                 steamLinks.ToDictionary(link => link.Key, link => (IRollbackTransport)link.Value.Check),
-                recordingPath != null, profile.Delay, profile.Window, Loadout.Level.Arena, Loadout.WeaponMask);
+                recordingPath != null, profile.Delay, profile.Window, Loadout.Level.Arena, Loadout.WeaponMask, Loadout.Rules);
             ReadyStatus = $"{profile.Name} profile   {profile.Delay}f delay / {profile.Window}f rollback";
             waitingTicks = 0;
         }

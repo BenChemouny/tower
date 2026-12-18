@@ -105,6 +105,7 @@ internal static partial class CoopDiagnostics
         CheckArenaFeedback();
         CheckArenaLightWrap();
         CheckContactShadows();
+        CheckChakramColor();
         CheckPlaygroundTools();
         CheckArrowTuning();
         CheckArrowSupports();

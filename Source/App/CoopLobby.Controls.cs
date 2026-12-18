@@ -1,4 +1,3 @@
-using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
 using Tower.Input;
 using Tower.Session.Practice;
@@ -8,9 +7,28 @@ namespace Tower.App;
 
 internal sealed partial class CoopLobby
 {
+    internal LocalControls Controls { get; } = new(new ControlProfiles(ControlProfiles.SavePath));
+
+    private CoopInput Primary(HostInput input) => !input.IsActive ? Controls.Suspended(0) :
+        Controls.Read(0, Session.World?.CanGive == true) | input.Touch;
+
     public void Update(HostInput keys)
     {
         presentation.Advance();
+        if (Session.ResultsReady)
+        {
+            Controls.ClearFire();
+            Controls.ConsumeHeld();
+            if (keys.Pressed(Keys.F1))
+                ExitArena();
+            else
+            {
+                if (keys.Pressed(Keys.R) && !Match.SteamOverlayActive)
+                    Session.RetryRun();
+                Session.Update(0);
+            }
+            return;
+        }
         if (Session.InPractice)
         {
             UpdatePracticeControls(keys);
@@ -26,9 +44,7 @@ internal sealed partial class CoopLobby
                 LeaveMatch();
             else
             {
-                CoopInput input = keys.IsActive && (!steamMode || !Match.SteamOverlayActive)
-                    ? ArcherInput.Read(keys) : 0;
-                Session.Update(input, OtherInputs(keys));
+                Session.Update(Primary(keys), OtherInputs(keys));
                 if (Session.Playing && Session.World.PlayerCount == 2 && SmoothRemoteCorrections)
                     presentation.UpdateRemote(Session.World.Actors[1 - Match.Slot], Match.RemoteCorrection);
             }
@@ -52,49 +68,69 @@ internal sealed partial class CoopLobby
             return;
         }
 
-        if (keys.Pressed(Keys.R))
+        if (Session.Tutorial != null)
+        {
+            Session.Update(Primary(keys));
+            return;
+        }
+        if (Session.World.RunEnded)
+        {
+            Session.Update(0);
+            return;
+        }
+        if (Session.World.InRelay)
+        {
+            Session.Update(Primary(keys), OtherInputs(keys));
+            return;
+        }
+        bool Shortcut(Keys key) => keys.Pressed(key) && (Session.InReplay || !Controls.Bound(key));
+        // Run restarts go through the confirmation in the match menu.
+        if (Shortcut(Keys.R) && (!Session.World.InRun || Party == null))
         {
             if (Session.InReplay)
                 Session.RestartReplay();
             else
+            {
+                Controls.ClearFire();
                 Session.ResetPractice();
+            }
         }
         if (!Session.InReplay)
         {
-            if (keys.Pressed(Keys.H))
+            if (Shortcut(Keys.H))
                 Session.ToggleSeeking();
-            if (keys.Pressed(Keys.F))
+            if (Shortcut(Keys.F))
                 practiceDark = !practiceDark;
         }
         if (Session.CanChangeWeapon)
         {
-            if (keys.Pressed(Keys.D1)) Session.ChangePlaygroundWeapon(PracticeWeapon.Bow);
-            if (keys.Pressed(Keys.D2)) Session.ChangePlaygroundWeapon(PracticeWeapon.Peltast);
-            if (keys.Pressed(Keys.D3)) Session.ChangePlaygroundWeapon(PracticeWeapon.Chakram);
+            if (Shortcut(Keys.D1)) Session.ChangePlaygroundWeapon(PracticeWeapon.Bow);
+            if (Shortcut(Keys.D2)) Session.ChangePlaygroundWeapon(PracticeWeapon.Peltast);
+            if (Shortcut(Keys.D3)) Session.ChangePlaygroundWeapon(PracticeWeapon.Chakram);
         }
         if (Session.Lab is { } lab)
         {
             for (int i = 0; i < MovementLab.Stations.Length; i++)
-                if (keys.Pressed(Keys.D1 + i))
+                if (Shortcut(Keys.D1 + i))
                 {
                     Session.SelectMovementDrill((MovementLab.Drill)i);
                     break;
                 }
-            if (keys.Pressed(Keys.T))
+            if (Shortcut(Keys.T))
                 lab.FeedArrow();
-            if (keys.Pressed(Keys.G))
+            if (Shortcut(Keys.G))
                 lab.ToggleGhostSpeed();
         }
-        if ((Session.InPlayground || Session.InReplay || Session.Lab != null) && keys.Pressed(Keys.B))
+        if ((Session.InPlayground || Session.InReplay || Session.Lab != null) && Shortcut(Keys.B))
             CycleDisplay();
-        if (keys.Pressed(Keys.Enter))
+        if (Shortcut(Keys.Enter))
             Session.TogglePracticePause();
-        if (Session.InReplay && Session.ReplayFrame > 0 && keys.Pressed(Keys.OemComma))
+        if (Session.InReplay && Session.ReplayFrame > 0 && Shortcut(Keys.OemComma))
             Session.SeekReplay(Session.ReplayFrame - 1);
-        else if (keys.Pressed(Keys.OemPeriod))
+        else if (Shortcut(Keys.OemPeriod))
             Session.RequestPracticeStep();
 
-        Session.Update(Session.InReplay ? 0 : ArcherInput.Read(keys), OtherInputs(keys));
+        Session.Update(Session.InReplay ? 0 : Primary(keys), OtherInputs(keys));
     }
 
     private void UpdateSteam(HostInput keys)
@@ -117,24 +153,28 @@ internal sealed partial class CoopLobby
                 SelectSteamFriend(1);
             else if (keys.Pressed(Keys.R))
                 ToggleSteamReady();
-            else if (!EditingJoinCode && keys.Pressed(Keys.Enter) && !Match.InSteamLobby)
-                HostSteamLobby();
         }
 
         Match.StartSteamWhenReady();
     }
 
+    internal void UpdateOnlineMenu()
+    {
+        presentation.Advance();
+        Session.Update(Controls.Suspended(0), OtherInputs(default));
+    }
+
     private ulong OtherInputs(HostInput input)
     {
         var party = Party;
-        if (party == null || !input.IsActive || Match.SteamOverlayActive) return 0;
+        if (party == null) return 0;
         ulong result = 0;
         for (int pad = 1; pad < 4; pad++)
         {
             int actor = party.Actor(party.Peer, pad);
             if (actor < 0) continue;
-            var keys = new HostInput(default, default, GamePad.GetState((PlayerIndex)pad), true);
-            result |= (ulong)(ushort)ArcherInput.Read(keys) << (actor * 16);
+            var mask = input.IsActive ? Controls.Read(pad, Session.World?.CanGive == true) : Controls.Suspended(pad);
+            result |= (ulong)(ushort)mask << (actor * 16);
         }
         return result;
     }

@@ -19,6 +19,7 @@ internal sealed partial class TowerUi
         {
             bool selected = menus.Selected == button;
             marker.Visible = selected;
+            if (selected) marker.X = 294 - menus.FocusInset;
             ButtonTint(button, selected ? PixelUiTheme.Primary : PixelUiTheme.Button);
         }
     }
@@ -35,11 +36,7 @@ internal sealed partial class TowerUi
             label.Width = 264;
             label.HorizontalAlignment = RenderingLibrary.Graphics.HorizontalAlignment.Center;
         }
-        Rect(rail, 262, 0, 2, 426, new Color(86, 81, 101));
-        Rect(rail, 0, 426, CanvasWidth, 2, new Color(86, 81, 101));
-        Label(rail, "Arrows / D-pad  Move", 24, 440, Muted).FontScale = 2;
-        Label(rail, "Enter / A  Select", 376, 440, Muted).FontScale = 2;
-        Label(rail, "F3  Info", 702, 440, Muted).FontScale = 2;
+        Rect(rail, 262, 0, 2, Height, new Color(86, 81, 101));
     }
 
     private ContainerRuntime RailPage(string name)
@@ -75,11 +72,10 @@ internal sealed partial class TowerUi
         RailAction(main, "DIRECT UDP", 89, () => game.ChooseLobby(false)).IsEnabled = !OperatingSystem.IsBrowser();
         RailAction(main, "TOOLS", 119, () => flow.OpenSubmenu(MainSubmenu.Tools));
         RailAction(main, "SETTINGS", 143, () => flow.OpenSubmenu(MainSubmenu.Settings));
-        RailAction(main, "QUIT", 172, () => flow.OpenSubmenu(MainSubmenu.Quit));
+        RailAction(main, "QUIT", 172, game.Exit);
 
-        RailAction(quit, "RETURN TO MENU", 65, () => flow.OpenSubmenu(MainSubmenu.None));
-        RailAction(quit, "QUIT GAME", 94, game.Exit);
-
+        Label(main, "Arrows / D-pad   Move      Enter / A   Select", 288, 430, Mint);
+        Label(settings, "Backspace / B   Back", 288, 430, Mint);
         RailAction(tools, "MOVEMENT LAB", 48, flow.OpenMovementLab);
         RailAction(tools, "DEBUG PLAYGROUND", 76, game.OpenPlayground);
         RailAction(tools, "PLAY REPLAY", 104, () => replayBrowserPanel.Open(flow));

@@ -38,7 +38,7 @@ internal sealed class GameAudio : IDisposable
     {
         foreach (var cue in worldClips)
             Load(cue.Clip);
-        foreach (string name in new[] { "ui-focus", "ui-confirm", "ui-back", "ui-ready" })
+        foreach (string name in new[] { "ui-focus", "ui-confirm", "ui-back", "ui-ready", "ui-final-wave" })
             Load(name);
     }
 

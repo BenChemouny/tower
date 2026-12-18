@@ -27,6 +27,22 @@ public sealed record CorpseRules
 public sealed record GameplayTuning
 {
     internal CorpseRules CorpseRules { get; init; } = new();
+    internal MatchRules Rules { get; init; } = MatchRules.Default;
+    internal bool LegacySingleInventory { get; init; }
+    internal bool LegacyLaunchClearance { get; init; }
+    internal bool LegacyBulletContacts { get; init; }
+    internal bool LegacyChakramSelfHits { get; init; }
+    internal bool LegacyNoGifts { get; init; }
+    internal bool LegacyOpenOvertime { get; init; }
+    internal bool LegacySharedLives { get; init; }
+    internal bool LegacyUnscoredPvP { get; init; }
+    internal bool LegacyUnlimitedRespawns { get; init; }
+    internal bool LegacyShotAssist { get; init; }
+    internal bool LegacyChakramDeflectOnly { get; init; }
+    internal bool LegacyDashContacts { get; init; }
+    internal bool LegacyChakramImmunity { get; init; }
+    internal bool LegacyProjectileSafety { get; init; }
+    internal bool LegacyFadedCarriers { get; init; }
     internal bool LegacyProjectileInteractions { get; init; }
     internal bool LegacyFreeChakrams { get; init; }
     internal bool LegacyChakramQuarters { get; init; }
@@ -57,10 +73,22 @@ public sealed record GameplayTuning
     public TileTuning Tiles { get; init; } = new();
 }
 
+public sealed record RespawnTuning
+{
+    public int DelayTicks { get; init; } = 90;
+    public int ProtectionTicks { get; init; } = 60;
+    public int ReviveStartDistancePixels { get; init; } = 16;
+    public int ReviveHoldDistancePixels { get; init; } = 24;
+    public int ReviveHoldTicks { get; init; } = 30;
+    public int RevivedProtectionTicks { get; init; } = 90;
+    public int ReviverProtectionTicks { get; init; } = 30;
+}
+
 public sealed record PlayerTuning
 {
     public int StartingArrows { get; init; } = 3;
     public int ArrowInventoryCapacity { get; init; } = 12;
+    public RespawnTuning Respawn { get; init; } = new();
     public int ShieldProtectionTicks { get; init; } = 12;
     public int ShieldRecoilPercent { get; init; } = 45;
     public int ShieldRecoilLiftSpeed { get; init; } = 54;
@@ -133,7 +161,11 @@ public sealed record PlayerTuning
 
 public sealed record PeltastTuning
 {
-    public ArrowTuning Throw { get; init; } = new();
+    public int InventoryCapacity { get; init; } = 1;
+    public ArrowTuning Throw { get; init; } = new()
+    {
+        ArrowLaunchAssistTurn = 320, ArrowSeekTurn = 16
+    };
     public int GuardRadiusPixels { get; init; } = 16;
     public int GuardMinDotPercent { get; init; } = 20;
     public PerfectBlockTuning PerfectBlock { get; init; } = new();
@@ -149,6 +181,18 @@ public sealed record PerfectBlockTuning
     public int ReflectionSpeedPercent { get; init; } = 100;
 }
 
+public record TargetingTuning
+{
+    public decimal LaunchConeDegrees { get; init; } = 65;
+    public decimal SeekConeDegrees { get; init; } = 40;
+    public bool PreferAlignedTargets { get; init; } = true;
+}
+
+public sealed record PlayerTargetingTuning : TargetingTuning
+{
+    public bool SeekAfterPerfectBlock { get; init; } = true;
+}
+
 public sealed record ArrowTuning
 {
     internal const int TipAnchorNumerator = 13;
@@ -156,9 +200,10 @@ public sealed record ArrowTuning
 
     public bool TeammateDamage { get; init; } = true;
     public bool ArrowSelfDamage { get; init; } = true;
-    public int ArrowLaunchAssistRange { get; init; } = 28;
-    public int ArrowLaunchAssistTurn { get; init; } = 128;
-    public int ArrowSeekTurn { get; init; } = 32;
+    public PlayerTargetingTuning Targeting { get; init; } = new();
+    public int ArrowLaunchAssistRange { get; init; } = 36;
+    public int ArrowLaunchAssistTurn { get; init; } = 2196;
+    public int ArrowSeekTurn { get; init; } = 36;
     public int ArrowTinkRadiusPixels { get; init; } = 3;
     public int ArrowTinkBounceSpeed { get; init; } = 58;
     public int ArrowShieldBounceSpeed { get; init; } = 42;
@@ -177,7 +222,7 @@ public sealed record ArrowTuning
     public int ArrowGravity { get; init; }
     public int ArrowTerminalSpeed { get; init; }
     public int ShooterGraceTicks { get; init; }
-    public int ArrowSeekingRange { get; init; }
+    public int ArrowSeekingRange { get; init; } = 70;
     public int DeflectedFallDistance { get; init; }
     public int ArrowPickupPaddingPixels { get; init; }
     public int ArrowDamageInsetPixels { get; init; }

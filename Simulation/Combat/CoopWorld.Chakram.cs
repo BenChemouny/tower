@@ -6,7 +6,7 @@ namespace Tower.Simulation;
 public sealed partial class CoopWorld
 {
     // Old recordings used the aim word as a bitmask in flight. Reproduce those
-    // snapshot bytes only for playback. The renderer always uses Controller.
+    // snapshot bytes only for playback.
     private void LegacyChakramContact(ref Chakram ring, int player)
     {
         if (Tuning.LegacyReflections) ring.Controller = player;
@@ -19,6 +19,40 @@ public sealed partial class CoopWorld
     private readonly (int QuarterTurns, int SlopeMillionths) chakramSpin;
     public bool ChakramOnly(int id) => UsesChakram(id) && !Tuning.LegacyHaloBow;
     public bool UsesChakram(int id) => (uint)id < PlayerCount && actors[id].PatrolX == 2;
+    // Each inventory row contains one recovery slot per player. Row zero keeps the original slot IDs.
+    private int ConfiguredRingSlots => PlayerCapacity * Tuning.Chakram.InventoryCapacity;
+    internal static int ChakramOwner(int slot) => slot % PlayerCapacity;
+    internal int ChakramThrower(int slot) => chakramThrowers[slot] == 0 ? ChakramOwner(slot) : chakramThrowers[slot] - 1;
+
+    public int HeldChakrams(int id)
+    {
+        if (!UsesChakram(id)) return 0;
+        int count = 0;
+        for (int slot = id; slot < ConfiguredRingSlots; slot += PlayerCapacity)
+            if (chakrams[slot].Mode == ChakramMode.Held) count++;
+        return count;
+    }
+
+    internal int AimedChakram(int id)
+    {
+        // A returning ring can fill a lower slot during wind-up. Keep the original aim clock.
+        int aimed = -1;
+        for (int slot = id; slot < ConfiguredRingSlots; slot += PlayerCapacity)
+            if (chakrams[slot].Mode == ChakramMode.Held &&
+                (aimed < 0 || chakrams[slot].AimStart > chakrams[aimed].AimStart))
+                aimed = slot;
+        return aimed;
+    }
+
+    private int RecoverySlot(int id, int incoming)
+    {
+        if (ChakramOwner(incoming) == id) return incoming;
+        // A foreign catch exchanges recovery rights with the first deployed ring in slot order.
+        for (int slot = id; slot < ConfiguredRingSlots; slot += PlayerCapacity)
+            if (chakrams[slot].Mode != ChakramMode.Held) return slot;
+        return -1;
+    }
+
     public int WeaponMask
     {
         get
@@ -32,8 +66,9 @@ public sealed partial class CoopWorld
 
     private void ThrowChakram(int id, Actor actor)
     {
-        if (chakrams[id].Mode != ChakramMode.Held) return;
-        ref var ring = ref chakrams[id];
+        int slot = AimedChakram(id);
+        if (slot < 0) return;
+        ref var ring = ref chakrams[slot];
         ring = new Chakram
         {
             Mode = ChakramMode.Flying,
@@ -48,20 +83,21 @@ public sealed partial class CoopWorld
             AimY = actor.AimY
         };
         if (Tuning.LegacyChakramQuarters) ring.AimStart = 1 << id;
-        SetChakramVelocity(ref ring, actor.AimX * Scale, actor.AimY * Scale);
+        SetChakramVelocity(ref ring, actor.AimX * Scale, actor.AimY * Scale, chakramSpeed);
         counters.Shots++;
         Sounds |= WorldSound.Bow;
     }
 
-    private void SetChakramVelocity(ref Chakram ring, int dx, int dy)
+    private static void SetChakramVelocity(ref Chakram ring, int dx, int dy, int speed)
     {
         long length = Math.Max(1, IntegerSquareRoot((long)dx * dx + (long)dy * dy));
-        ring.Vx = (int)(dx * (long)chakramSpeed / length);
-        ring.Vy = (int)(dy * (long)chakramSpeed / length);
+        ring.Vx = (int)(dx * (long)speed / length);
+        ring.Vy = (int)(dy * (long)speed / length);
     }
 
-    private void BounceChakram(ref Chakram ring, int dx, int dy, bool applySpin = true)
+    private void BounceChakram(ref Chakram ring, int dx, int dy, bool applySpin = true, bool keepSpeed = false)
     {
+        int speed = keepSpeed ? (int)IntegerSquareRoot((long)ring.Vx * ring.Vx + (long)ring.Vy * ring.Vy) : chakramSpeed;
         // A small clockwise bias on a natural reflection. An arrow explicitly picks the new heading.
         if (applySpin)
         {
@@ -72,7 +108,9 @@ public sealed partial class CoopWorld
             int slope = chakramSpin.SlopeMillionths;
             (dx, dy) = (dx - (int)((long)dy * slope / 1_000_000), dy + (int)((long)dx * slope / 1_000_000));
         }
-        SetChakramVelocity(ref ring, dx, dy);
+        SetChakramVelocity(ref ring, dx, dy, speed);
+        // A point-blank bounce counts as a return even before leaving the thrower.
+        if (!Tuning.LegacyChakramImmunity) ring.Cleared = 1;
         ring.BounceTick = ActionTick;
         Sounds |= WorldSound.ChakramRicochet;
         impacts.Add(new WorldImpact(ImpactKind.ChakramRicochet, ring.X, ring.Y, ring.Vx, ring.Vy,
@@ -119,14 +157,14 @@ public sealed partial class CoopWorld
         return true;
     }
 
-    private void RestChakram(int owner, int index, ref Chakram ring)
+    private void RestChakram(int slot, int index, ref Chakram ring)
     {
         var tile = tiles[index];
         // Keep the bottom probe just outside the solid, including across a seam.
         int offsetY = -ChakramRadius * Scale - 1;
         ring.Y = Wrap(tile.Y + offsetY, Height * Scale);
         ring.Vx = ring.Vy = 0;
-        chakramSupports[owner] = new ChakramSupport
+        chakramSupports[slot] = new ChakramSupport
         {
             Slot = index + 1, OffsetX = Difference(tile.X, ring.X, Width), OffsetY = offsetY
         };
@@ -138,26 +176,32 @@ public sealed partial class CoopWorld
     {
         if (Tuning.LegacyFreeChakrams) return;
         var tile = tiles[index];
-        for (int owner = 0; owner < PlayerCount; owner++)
+        for (int slot = 0; slot < ConfiguredRingSlots; slot++)
         {
-            ref var ring = ref chakrams[owner];
-            if (ring.Mode != ChakramMode.Exhausted || ring.Vy < 0 || chakramSupports[owner].Slot != 0) continue;
+            ref var ring = ref chakrams[slot];
+            if (ring.Mode != ChakramMode.Exhausted || ring.Vy < 0 || chakramSupports[slot].Slot != 0) continue;
             int bottom = ring.Y + ChakramRadius * Scale;
             int gap = Difference(bottom, previousY, Height);
             if (gap >= 0 && gap <= previousY - tile.Y && ArrowInTile(index, ring.X, tile.Y))
-                RestChakram(owner, index, ref ring);
+                RestChakram(slot, index, ref ring);
         }
     }
 
     private void StepChakrams()
     {
-        for (int owner = 0; owner < PlayerCount; owner++)
+        // A catch can move a ring to another slot mid-tick. Visit each physical ring
+        // once, in its original order, including for ring-versus-ring checks.
+        Span<int> order = stackalloc int[PlayerCount * Tuning.Chakram.InventoryCapacity];
+        for (int i = 0; i < order.Length; i++)
+            order[i] = i / PlayerCount * PlayerCapacity + i % PlayerCount;
+        for (int index = 0; index < order.Length; index++)
         {
-            ref var ring = ref chakrams[owner];
+            int slot = order[index];
+            ref var ring = ref chakrams[slot];
             if (ring.Mode == ChakramMode.Held) continue;
             if (ring.Mode == ChakramMode.Exhausted)
             {
-                ref var support = ref chakramSupports[owner];
+                ref var support = ref chakramSupports[slot];
                 if (support.Slot != 0)
                 {
                     var tile = tiles[support.Slot - 1];
@@ -165,7 +209,7 @@ public sealed partial class CoopWorld
                     ring.Y = Wrap(tile.Y + support.OffsetY, Height * Scale);
                     if (tile.Mode != 3)
                     {
-                        ChakramActorContact(owner, ref ring, ring.X, ring.Y);
+                        ChakramActorContact(order, slot, ref ring, ring.X, ring.Y);
                         continue;
                     }
                     support = default;
@@ -206,14 +250,14 @@ public sealed partial class CoopWorld
                     else if (!Tuning.LegacyFreeChakrams && surface > 0 && ring.Vy > 0 &&
                         Difference(ring.Y + ChakramRadius * Scale, tiles[surface - 1].Y, Height) >= 0 &&
                         ArrowInTile(surface - 1, ring.X, tiles[surface - 1].Y))
-                        RestChakram(owner, surface - 1, ref ring);
+                        RestChakram(slot, surface - 1, ref ring);
                     else
                     {
                         if (blockX || blockY && ring.Vy > 0) ring.Vx = 0;
                         if (blockY) ring.Vy = 0;
                     }
                 }
-                if (ChakramActorContact(owner, ref ring, startX, startY) || blockX || blockY) break;
+                if (ChakramActorContact(order, slot, ref ring, startX, startY) || blockX || blockY) break;
                 if (ring.Mode != ChakramMode.Flying) continue;
                 bool redirected = false;
                 for (int i = 0; i < arrows.Length; i++)
@@ -227,9 +271,9 @@ public sealed partial class CoopWorld
                     if (redirected) break;
                 }
                 if (redirected) break;
-                for (int other = owner + 1; other < PlayerCount; other++)
+                for (int other = index + 1; other < order.Length; other++)
                 {
-                    ref var second = ref chakrams[other];
+                    ref var second = ref chakrams[order[other]];
                     if (second.Mode != ChakramMode.Flying ||
                         !ProjectilesNear(ring.X, ring.Y, second.X, second.Y, 2 * ChakramRadius)) continue;
                     int nx = Difference(ring.X, second.X, Width), ny = Difference(ring.Y, second.Y, Height);
@@ -252,31 +296,102 @@ public sealed partial class CoopWorld
             Wrap(oldY + ny * radius, Height * Scale), blocksOnGlass: true);
     }
 
-    private bool ChakramActorContact(int owner, ref Chakram ring, int startX, int startY)
+    private void ClearSeparatedChakramContacts(ref Chakram ring)
     {
-        bool overlapsOwner = IsTangible(owner) && ArrowZoneContains(owner, ring.X, ring.Y, ChakramRadius);
-        if (!overlapsOwner) ring.Cleared = 1;
-        if (overlapsOwner && ring.Cleared != 0 && (ring.Mode == ChakramMode.Exhausted || ring.Controller == owner))
+        // Clear each overlap independently before a new impact can end the substep.
+        int mask = ring.ContactMask;
+        for (int id = 0; mask != 0 && id < actors.Length; id++)
         {
-            ReportImpact(ImpactKind.Catch, owner, ring.X, ring.Y, ring.Vx, ring.Vy);
-            counters.Catches++;
-            Sounds |= WorldSound.Catch;
-            chakramSupports[owner] = default;
-            ring = new Chakram { Energy = ChakramEnergy, Controller = owner };
+            if ((mask & (1 << id)) == 0) continue;
+            if (IsTangible(id) && (ArrowZoneContains(id, ring.X, ring.Y, ChakramRadius) ||
+                GuardIntercepts(id, ring.X, ring.Y, ring.Vx, ring.Vy, blocksOnGlass: true)))
+                continue;
+            mask &= ~(1 << id);
+        }
+        ring.ContactMask = mask;
+    }
+
+    private void CatchChakram(Span<int> order, int incoming, int destination)
+    {
+        int catcher = ChakramOwner(destination);
+        var caught = chakrams[incoming];
+        ReportImpact(ImpactKind.Catch, catcher, caught.X, caught.Y, caught.Vx, caught.Vy);
+        counters.Catches++;
+        Sounds |= WorldSound.Catch;
+        if (incoming != destination)
+        {
+            int thrower = ChakramThrower(destination);
+            chakramThrowers[incoming] = thrower == ChakramOwner(incoming) ? 0 : thrower + 1;
+            chakrams[incoming] = chakrams[destination];
+            chakramSupports[incoming] = chakramSupports[destination];
+            int first = order.IndexOf(incoming), second = order.IndexOf(destination);
+            (order[first], order[second]) = (destination, incoming);
+        }
+        chakramThrowers[destination] = 0;
+        chakramSupports[destination] = default;
+        chakrams[destination] = new Chakram { Energy = ChakramEnergy, Controller = catcher };
+    }
+
+    private bool ChakramActorContact(Span<int> order, int slot, ref Chakram ring, int startX, int startY)
+    {
+        int owner = ChakramOwner(slot);
+        bool legacy = Tuning.LegacyChakramImmunity;
+        bool dangerous = ring.Mode == ChakramMode.Flying;
+        if (legacy && !Tuning.LegacyProjectileSafety)
+            dangerous |= AtLethalSpeed(ring.Vx, ring.Vy, Tuning.Arrows.ArrowLethalSpeed);
+        int thrower = ChakramThrower(slot);
+        if (ring.Cleared == 0 && (!IsTangible(thrower) || !ArrowZoneContains(thrower, ring.X, ring.Y, ChakramRadius)))
+            ring.Cleared = 1;
+        bool collectible = legacy ? ring.Cleared != 0 && (!dangerous || ring.Controller == owner) : !dangerous;
+        if (collectible && IsTangible(owner) && ArrowZoneContains(owner, ring.X, ring.Y, ChakramRadius))
+        {
+            CatchChakram(order, slot, slot);
             return true;
         }
-        if (ring.Mode != ChakramMode.Flying) return false;
+        if (!dangerous) return false;
+        if (!Tuning.LegacyDashContacts && ring.ContactMask != 0)
+            ClearSeparatedChakramContacts(ref ring);
         for (int id = 0; id < actors.Length; id++)
         {
-            if (!IsTangible(id) || id == owner && ring.Cleared == 0) continue;
+            if (!Tuning.LegacyDashContacts && (ring.ContactMask & (1 << id)) != 0) continue;
+            if (!IsTangible(id))
+            {
+                if (Tuning.LegacyDashContacts && !legacy && ring.IgnoreActor == id) ring.IgnoreActor = -1;
+                continue;
+            }
+            if (id == thrower && ring.Cleared == 0 && (!legacy || Tuning.LegacyProjectileSafety)) continue;
             bool guarding = GuardIntercepts(id, ring.X, ring.Y, ring.Vx, ring.Vy, blocksOnGlass: true);
             if (!guarding && !ArrowZoneContains(id, ring.X, ring.Y, ChakramRadius))
             {
-                if (ring.IgnoreActor == id) ring.IgnoreActor = -1;
+                if (Tuning.LegacyDashContacts && ring.IgnoreActor == id) ring.IgnoreActor = -1;
                 continue;
             }
-            if (id == ring.IgnoreActor || id == ring.Controller ||
-                id < PlayerCount && ring.Controller >= 0 && !Arena.PvP && id != owner && !guarding) continue;
+            if (Tuning.LegacyDashContacts && id == ring.IgnoreActor) continue;
+            if (legacy && (id == ring.Controller ||
+                id < PlayerCount && ring.Controller >= 0 && !Arena.PvP && id != owner && !guarding)) continue;
+            if (Tuning.LegacyDashContacts)
+                ring.IgnoreActor = id;
+            else
+            {
+                // A Perfect Block transfers safety along with hit credit. Ordinary
+                // redirects and recovery-slot swaps leave the controller unchanged.
+                bool safe = !Tuning.LegacyChakramSelfHits && id == ring.Controller;
+                bool dashing = actors[id].Dash > 0;
+                int destination = (safe || dashing) && !Tuning.LegacyChakramDeflectOnly && UsesChakram(id)
+                    ? RecoverySlot(id, slot) : -1;
+                if (destination >= 0)
+                {
+                    CatchChakram(order, slot, destination);
+                    return true;
+                }
+                if (safe && !dashing && !guarding) continue;
+                ring.ContactMask |= 1 << id;
+                if (dashing)
+                {
+                    BounceChakram(ref ring, -ring.Vx, -ring.Vy, keepSpeed: true);
+                    return true;
+                }
+            }
             var contact = new Arrow { Vx = ring.Vx, Vy = ring.Vy, X = ring.X, Y = ring.Y };
             int previousX = Wrap(ring.X - ring.Vx, Width * Scale), previousY = Wrap(ring.Y - ring.Vy, Height * Scale);
             bool armor = actors[id].Kind == ArenaPieceKind.ArmorArcher && HitsBackShield(id, contact, previousX, previousY, -ChakramRadius);
@@ -289,11 +404,15 @@ public sealed partial class CoopWorld
                 if (guarding && TryPerfectBlock(id, ring.X, ring.Y))
                 {
                     ring.Controller = id;
+                    if (!legacy) ring.Cleared = 1;
                     LegacyChakramContact(ref ring, id);
-                    ring.IgnoreActor = id;
                     ring.BounceTick = ActionTick;
                     (ring.Vx, ring.Vy) = BlockVelocity(id, chakramSpeed);
-                    if (Tuning.Peltast.PerfectBlock.RestoreChakramEnergy) ring.Energy = ChakramEnergy;
+                    if (Tuning.Peltast.PerfectBlock.RestoreChakramEnergy)
+                    {
+                        ring.Mode = ChakramMode.Flying;
+                        ring.Energy = ChakramEnergy;
+                    }
                     return true;
                 }
                 if (guarding) ReportImpact(ImpactKind.PeltastBlock, id, ring.X, ring.Y, ring.Vx, ring.Vy);
@@ -305,8 +424,10 @@ public sealed partial class CoopWorld
                 Hurt(id, ring.Vx, ring.Vy, ring.Controller, weak);
                 if (weak) Sounds |= WorldSound.BellEyeWeakHit;
             }
-            ring.IgnoreActor = id;
-            BounceChakram(ref ring, -ring.Vx, -ring.Vy);
+            if (ring.Mode == ChakramMode.Flying)
+                BounceChakram(ref ring, -ring.Vx, -ring.Vy);
+            else
+                ring.Vx = ring.Vy = 0; // No bounces left. Gravity resumes next tick.
             return true;
         }
         return false;

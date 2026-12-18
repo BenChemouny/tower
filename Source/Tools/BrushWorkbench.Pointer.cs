@@ -196,7 +196,11 @@ internal sealed partial class BrushWorkbench
     {
         if (gesture == Gesture.None) return;
         if (gesture == Gesture.Paint)
-            model.Place(brush, start, end, defaultTravel, ArenaDefinition.IsEnemySpawn(brush) ? paintDelay : 0);
+        {
+            model.Place(brush, start, end, defaultTravel, ArenaDefinition.IsEnemySpawn(brush) ? paintDelay : 0, groundStyle);
+            // Stay in brush settings so the next swatch never repaints the last stroke.
+            if (brush == ArenaPieceKind.SolidBlock) model.Deselect();
+        }
         else model.EndGesture();
         gesture = Gesture.None;
         scrub = null;

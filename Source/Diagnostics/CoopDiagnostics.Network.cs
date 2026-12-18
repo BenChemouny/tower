@@ -171,6 +171,7 @@ internal static partial class CoopDiagnostics
         int updates = 0;
         double stalledSince = -1, longestStall = 0;
         int confirmedTick = 0;
+        bool retryFixture = waveFixture && ticks >= 1200;
         while (session.World.Tick < ticks)
         {
             if (clock.Elapsed.TotalSeconds > ticks / 60.0 + 18)
@@ -183,10 +184,14 @@ internal static partial class CoopDiagnostics
             }
             int before = session.World.Tick;
             // Let the first Flying Eye fire before the script tries to clear the waves.
-            CoopInput input = waveFixture ? session.World.WaveIntroRemaining > 0 || before < 215 ? 0 : slot == 0
-                ? CoopInput.Right | (before % 18 < 6 ? CoopInput.Shoot : 0)
-                : (before + slot) % 29 == 0 ? CoopInput.Jump : 0
+            int elapsed = session.World.RunTicks;
+            CoopInput input = waveFixture ? session.World.WaveIntroRemaining > 0 || elapsed < 215 ? 0 : slot == 0
+                ? CoopInput.Right | (elapsed % 18 < 6 ? CoopInput.Shoot : 0)
+                : (elapsed + slot) % 29 == 0 ? CoopInput.Jump : 0
                 : Script(slot, before);
+            if (retryFixture && slot == 0 && session.World is { WavesCleared: true, RunStartTick: 0 } &&
+                confirmedTick >= session.World.RunEndTick + 60)
+                input = CoopWorld.RetryRun;
             session.Update(input);
             if (session.Connected)
             {
@@ -212,6 +217,9 @@ internal static partial class CoopDiagnostics
             updates++;
         }
 
+        if (retryFixture && (session.World.RunStartTick == 0 || !session.World.WavesCleared ||
+            session.World.RunEndTick > confirmedTick))
+            throw new InvalidOperationException("Expected two confirmed wave clears across a host retry.");
         File.WriteAllBytes(output, session.FinishRecording());
         var s = session.Stats;
         var summary = new PeerSummary(slot, session.InputDelay, session.Prediction, check?.ProfileIndex,

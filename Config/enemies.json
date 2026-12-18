@@ -1,5 +1,14 @@
 {
   "Archer": {
+    "ShotAssist": {
+      "ArrowLaunchAssistRange": 36,
+      "ArrowLaunchAssistTurn": 2196,
+      "ArrowSeekingRange": 70,
+      "ArrowSeekTurn": 36,
+      "LaunchConeDegrees": 65,
+      "SeekConeDegrees": 40,
+      "PreferAlignedTargets": false
+    },
     "MovementSpeedPixelsPerSecond": 62,
     "ReactionTicks": 1,
     "ShotIntervalTicks": 142,

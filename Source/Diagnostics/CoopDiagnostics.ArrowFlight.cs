@@ -63,7 +63,7 @@ internal static partial class CoopDiagnostics
         Require(world.Stats.Tinks == 1 && world.Arrows[0].Vx < 0 && world.Arrows[1].Vx > 0 &&
             world.Arrows[2].Ricochet == 0, "swept head-on tink and independent follow-up shot");
         Require((world.Sounds & WorldSound.Tink) != 0, "tink sound");
-        Require(world.Arrows[0].DeflectUntil > world.Tick, "harmless grace after tink");
+        Require(world.Arrows[0].PickupDelay > 0 && world.Arrows[0].DeflectUntil == 0, "tink delays pickup only");
         Require(world.Arrows[0].Vy == -tuning.Arrows.ArrowTinkHopSpeed * s / 60 &&
             world.Arrows[1].Vy == world.Arrows[0].Vy, "both tink arrows get the configured upward hop");
         var nearWall = Arena();
@@ -105,10 +105,10 @@ internal static partial class CoopDiagnostics
         }
         Require(world.Arrows[0].Vx == leftBounce && world.Arrows[1].Vx == rightBounce &&
             world.Arrows[0].Vy > 0 && world.Arrows[1].Vy > 0, "both tink arrows lose horizontal speed and fall");
-        for (int tick = 0; tick < 60 && world.Arrows[0].Harmless > 0 && world.Arrows[0].Mode == 1; tick++)
+        for (int tick = 0; tick < 60 && world.Arrows[0].Vy * 60 < tuning.Arrows.ArrowLethalSpeed * s; tick++)
             world.Step(0, 0, seeking: false);
-        Require(world.Arrows[0].Mode == 1 && world.Arrows[0].Harmless == 0 &&
-            world.Arrows[0].Vy * 60 >= tuning.Arrows.ArrowDeflectionLethalFallSpeed * s, $"gravity naturally rearms a high tink ({world.Arrows[0].Mode}, {world.Arrows[0].X / s}, {world.Arrows[0].Y / s}, {world.Arrows[0].Harmless}, {world.Arrows[0].Vy})");
+        Require(world.Arrows[0].Mode == 1 && world.Arrows[0].Vy * 60 >= tuning.Arrows.ArrowLethalSpeed * s,
+            "a falling arrow regains lethal speed after a clash");
         // Use the same deflection state on a clear falling approach to a living target.
         var falling = Arena();
         falling.FixtureActors[0].Respawn = int.MaxValue;
@@ -122,7 +122,6 @@ internal static partial class CoopDiagnostics
         spent.Y = 174 * s;
         spent.Vx = -s;
         spent.Vy = 3 * s;
-        spent.DeflectUntil = falling.Tick;
         falling.FixtureArrows[0] = spent;
         for (int tick = 0; tick < 10 && flyer.Respawn == 0; tick++)
             falling.Step(0, 0, seeking: false);
@@ -142,10 +141,10 @@ internal static partial class CoopDiagnostics
         world.FixtureArrows[0] = Shot(133, 31, 7, 0);
         for (int tick = 0; tick < 6; tick++)
             world.Step(0, 0, seeking: false);
-        Require(world.Stats.Hits == 1 && world.IsTangible(CoopWorld.FirstFlyer + 1) &&
-            world.Corpses[0].Target == CoopWorld.FirstFlyer && world.Corpses[0].Phase == CoopWorld.CorpsePhase.Attached &&
+        Require(world.Stats.Hits == 2 && !world.IsTangible(CoopWorld.FirstFlyer + 1) &&
+            world.Corpses[0].Target == CoopWorld.FirstFlyer + 1 && world.Corpses[0].Phase == CoopWorld.CorpsePhase.Attached &&
             world.Arrows[0].Mode == 1 && world.Arrows[0].Vx == 7 * s,
-            "the arrow carries the first flyer past the second");
+            "a fast arrow releases the first flyer and carries the second");
 
         world = Arena();
         foreach (var (direction, x, y) in new[]

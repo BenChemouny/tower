@@ -1,4 +1,5 @@
 {
+  "InventoryCapacity": 1,
   "FlightSpeedPixelsPerSecond": 240,
   "CollisionRadiusPixels": 4,
   "Ricochets": 6,

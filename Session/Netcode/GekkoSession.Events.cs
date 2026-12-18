@@ -28,6 +28,7 @@ internal sealed partial class GekkoSession
                     for (int slot = 0; slot < inputs.Length; slot++)
                         inputs[slot] = ReadInput(e.Data, slot * sizeof(ushort));
                     World.Step(inputs);
+                    Clip.Capture(World);
                     if (onStep != null)
                         onStep(FeedbackFrame.Capture(World));
                     LastResimulated += e.Rollback;

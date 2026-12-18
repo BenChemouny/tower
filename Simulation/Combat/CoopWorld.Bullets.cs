@@ -6,6 +6,7 @@ namespace Tower.Simulation;
 public sealed partial class CoopWorld
 {
     private const int BulletLifetimeTicks = 90;
+    private const int BulletClashRadiusPixels = 3;
 
     private void FireBullet(int owner, int eyeX, int eyeY, int dx, int dy, long distance, int speedPixelsPerSecond, int muzzleOffsetPixels = 4)
     {
@@ -20,6 +21,7 @@ public sealed partial class CoopWorld
         bullets[slot] = new Bullet
         {
             Owner = owner, OriginalOwner = owner, LaunchSpeed = speed,
+            ContactMask = Tuning.LegacyProjectileSafety ? 0 : Bullet.AtMuzzle,
             X = x,
             Y = y,
             Vx = (int)(dx * (long)speed / length),
@@ -43,6 +45,11 @@ public sealed partial class CoopWorld
         return hit;
     }
 
+    // Fast rebounds can clear bullets without gaining the ability to redirect rings.
+    private bool CanInterceptBullet(int slot) =>
+        CanInterceptProjectile(slot, allowRicochet: !Tuning.LegacyBulletContacts) &&
+        (IsSpear(arrows[slot]) ? !Tuning.LegacySpearPassThrough : !Tuning.LegacyProjectileInteractions);
+
     private void DropInterceptingArrow(ref Arrow arrow)
     {
         DropArrow(ref arrow);
@@ -53,7 +60,7 @@ public sealed partial class CoopWorld
     private bool BulletHitsProjectile(int x, int y)
     {
         if (!Tuning.LegacyProjectileInteractions)
-            foreach (ref readonly var ring in chakrams.AsSpan())
+            foreach (ref readonly var ring in chakrams.AsSpan(0, ConfiguredRingSlots))
                 if (ring.Mode == ChakramMode.Flying && ProjectilesNear(x, y, ring.X, ring.Y, ChakramRadius))
                     return true;
 
@@ -61,10 +68,27 @@ public sealed partial class CoopWorld
         {
             ref var shot = ref arrows[i];
             if (shot.Mode != 1 || !ProjectilesNear(x, y, shot.X, shot.Y, ProjectileTuning(shot).ArrowTinkRadiusPixels) ||
-                !CanInterceptProjectile(i)) continue;
-            if (IsSpear(shot)) return true;
-            if (Tuning.LegacyProjectileInteractions) continue;
-            DropInterceptingArrow(ref shot);
+                !CanInterceptBullet(i)) continue;
+            if (Tuning.LegacyBulletContacts && !IsSpear(shot))
+                DropInterceptingArrow(ref shot);
+            return true;
+        }
+        return false;
+    }
+
+    private bool OpposingBullets(in Bullet first, in Bullet second) =>
+        first.Reflected != second.Reflected ||
+        (Arena.PvP && first.Reflected && first.Owner != second.Owner);
+
+    private bool ClashBullets(ref Bullet shot, int x, int y)
+    {
+        // One return cancels one opposing shot. Slot order breaks simultaneous ties.
+        foreach (ref var other in bullets.AsSpan())
+        {
+            if (other.Expires <= ActionTick || !OpposingBullets(shot, other) ||
+                !ProjectilesNear(x, y, other.X, other.Y, BulletClashRadiusPixels)) continue;
+            DestroyBulletOnImpact(ref other, other.X, other.Y);
+            DestroyBulletOnImpact(ref shot, x, y);
             return true;
         }
         return false;
@@ -84,6 +108,7 @@ public sealed partial class CoopWorld
                 continue;
             }
             if (BulletContact(ref bullet, bullet.X, bullet.Y, dashOnly: true)) continue;
+            if (!Tuning.LegacyBulletContacts && ClashBullets(ref bullet, bullet.X, bullet.Y)) continue;
             if (bullet.Born == ActionTick)
                 continue;
 
@@ -98,6 +123,7 @@ public sealed partial class CoopWorld
                     DestroyBulletOnImpact(ref bullet, x, y);
                     break;
                 }
+                if (!Tuning.LegacyBulletContacts && ClashBullets(ref bullet, x, y)) break;
                 if (BulletContact(ref bullet, x, y)) break;
                 bullet.X = x;
                 bullet.Y = y;
@@ -105,11 +131,26 @@ public sealed partial class CoopWorld
         }
     }
 
+    private bool CanHitPlayer(in Bullet bullet, int id) =>
+        !bullet.Reflected || (id == bullet.Owner
+            ? !Tuning.LegacyProjectileSafety && (bullet.ContactMask & Bullet.AtMuzzle) == 0
+            : Arena.PvP);
+
     private bool BulletContact(ref Bullet bullet, int x, int y, bool dashOnly = false)
     {
+        if ((bullet.ContactMask & Bullet.AtMuzzle) != 0 && !ActorContains(bullet.Owner, x, y))
+            bullet.ContactMask &= ~Bullet.AtMuzzle;
+        // Dash interception is independent of who would take damage from this bullet.
+        if (!Tuning.LegacyDashContacts)
+            for (int id = 0; id < actors.Length; id++)
+                if (actors[id].Dash > 0 && IsTangible(id) && ActorContains(id, x, y))
+                {
+                    DestroyBulletOnImpact(ref bullet, x, y);
+                    return true;
+                }
         for (int id = 0; id < PlayerCount; id++)
         {
-            if (bullet.Reflected && (id == bullet.Owner || !Arena.PvP)) continue;
+            if (!CanHitPlayer(bullet, id)) continue;
             var player = actors[id];
             if (GuardIntercepts(id, x, y, bullet.Vx, bullet.Vy, blocksOnGlass: true))
             {
@@ -118,6 +159,8 @@ public sealed partial class CoopWorld
                     if (bullet.LaunchSpeed == 0)
                         bullet.LaunchSpeed = (int)IntegerSquareRoot((long)bullet.Vx * bullet.Vx + (long)bullet.Vy * bullet.Vy);
                     bullet.Owner = id;
+                    if (!Tuning.LegacyProjectileSafety)
+                        bullet.ContactMask |= Bullet.AtMuzzle;
                     bullet.X = x;
                     bullet.Y = y;
                     // Keep the original birth tick as the volley identifier. Only the lifetime restarts.
@@ -148,15 +191,16 @@ public sealed partial class CoopWorld
             DestroyBulletOnImpact(ref bullet, x, y);
             return true;
         }
-        if (dashOnly || !bullet.Reflected) return false;
+        if (dashOnly || !bullet.Reflected && (Tuning.LegacyProjectileSafety || (bullet.ContactMask & Bullet.AtMuzzle) != 0))
+            return false;
 
         var tip = new Arrow { X = x, Y = y, Vx = bullet.Vx, Vy = bullet.Vy };
         for (int id = PlayerCapacity; id < actors.Length; id++)
         {
-            if (!IsTangible(id) || !ActorContains(id, x, y)) continue;
+            if (!bullet.Reflected && id != bullet.Owner || !IsTangible(id) || !ActorContains(id, x, y)) continue;
             var actor = actors[id];
             bool armored = actor.Kind == ArenaPieceKind.ArmorArcher && HitsBackShield(id, tip, bullet.X, bullet.Y, 0);
-            bool weak = actor.Kind == ArenaPieceKind.BellEye && (bullet.VolleyBossHits & (1 << id)) == 0 &&
+            bool weak = actor.Kind == ArenaPieceKind.BellEye && (bullet.ContactMask & (1 << id)) == 0 &&
                 BellEyeWeakHit(id, tip, bullet.X, bullet.Y, 0);
             if (armored)
             {
@@ -172,7 +216,7 @@ public sealed partial class CoopWorld
                     // Side rays may return several ticks later, while the iris is still closing.
                     foreach (ref var sibling in bullets.AsSpan())
                         if (sibling.Expires != 0 && sibling.OriginalOwner == bullet.OriginalOwner && sibling.Born == bullet.Born)
-                            sibling.VolleyBossHits |= 1 << id;
+                            sibling.ContactMask |= 1 << id;
                 }
             }
             DestroyBulletOnImpact(ref bullet, x, y);
@@ -184,7 +228,8 @@ public sealed partial class CoopWorld
     private void DestroyBulletsInDash(int id)
     {
         foreach (ref Bullet bullet in bullets.AsSpan())
-            if (bullet.Expires > ActionTick && (!bullet.Reflected || Arena.PvP && bullet.Owner != id) && ActorContains(id, bullet.X, bullet.Y))
+            if (bullet.Expires > ActionTick && (!Tuning.LegacyDashContacts || CanHitPlayer(bullet, id)) &&
+                ActorContains(id, bullet.X, bullet.Y))
                 DestroyBulletOnImpact(ref bullet, bullet.X, bullet.Y);
     }
 

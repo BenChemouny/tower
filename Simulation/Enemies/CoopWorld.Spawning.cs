@@ -111,6 +111,10 @@ public sealed partial class CoopWorld
 
         counters.Wave++;
         counters.WaveIntroUntil = Tick + WaveIntroTicks;
+        if (InRun && !InRelay && counters.Wave > 1)
+            for (int slot = 0; slot < PlayerCount; slot++)
+                if (actors[slot].Respawn == int.MaxValue)
+                    actors[slot].Respawn = ActionTick;
         foreach (var spawn in Arena.Enemies)
             if (spawn.Wave == counters.Wave - 1)
                 PlaceEnemy(FindEnemySlot(spawn.Kind), spawn.Kind,
@@ -137,6 +141,14 @@ public sealed partial class CoopWorld
             Health = kind == ArenaPieceKind.BellEye ? Tuning.Enemies.BellEye.Health : 1
         };
         ClearArrowHitHistory(id);
+        // An old shot belongs to the previous generation of this enemy slot.
+        if (!Tuning.LegacyProjectileSafety)
+            foreach (ref var bullet in bullets.AsSpan())
+                if (bullet.Expires != 0 && bullet.Owner == id)
+                {
+                    bullet.Owner = -1;
+                    bullet.ContactMask &= ~Bullet.AtMuzzle;
+                }
         foreach (ref var tile in tiles.AsSpan())
             tile.HitMask &= ~(1 << id);
         counters.Spawned++;

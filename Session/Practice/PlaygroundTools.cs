@@ -1,9 +1,22 @@
 using System;
 using System.Collections.Generic;
 
+using Tower.Session.Configuration;
 using Tower.Simulation;
 
 namespace Tower.Session.Practice;
+
+// Forecasts reuse the drill's input filter and scripted events on a snapshot.
+// Advance must only mutate the supplied world, never the live drill's readouts.
+internal interface IPlaygroundDrill
+{
+    CoopWorld World { get; }
+    LevelFile Room { get; }
+    bool CanForecast(int frames) => true;
+    CoopInput Controls(CoopInput sampled);
+    void Advance(CoopWorld world, CoopInput input);
+    void Step(PlaygroundTools tools, CoopInput sampled);
+}
 
 internal sealed class PlaygroundTools
 {
@@ -17,7 +30,7 @@ internal sealed class PlaygroundTools
     public void ResetWeapons(CoopWorld world)
     {
         bowAmmo = world.Tuning.Player.StartingArrows;
-        spearAmmo = 1;
+        spearAmmo = world.Tuning.Peltast.InventoryCapacity;
     }
 
     public void SwitchWeapon(CoopWorld world, PracticeWeapon weapon)
@@ -68,9 +81,12 @@ internal sealed class PlaygroundTools
         return pending.Dequeue();
     }
 
-    public CoopWorld Predict(CoopWorld live, CoopInput held, bool seeking, PerfectBlockDrill drill = null)
+    public CoopWorld Predict(CoopWorld live, CoopInput held, bool seeking, IPlaygroundDrill drill = null) =>
+        Predict(live, held, new ShotAssistMode(seeking, seeking), drill);
+
+    public CoopWorld Predict(CoopWorld live, CoopInput held, ShotAssistMode assist, IPlaygroundDrill drill = null)
     {
-        if (ForecastFrames == 0 || drill != null && live.Tick + ForecastFrames > PerfectBlockDrill.AttemptTicks)
+        if (ForecastFrames == 0 || drill?.CanForecast(ForecastFrames) == false)
             return null;
 
         if (forecast == null || forecast.Tuning != live.Tuning || forecast.Arena != live.Arena || forecast.PlayerCount != live.PlayerCount)
@@ -80,8 +96,8 @@ internal sealed class PlaygroundTools
 
         void Advance(CoopInput input)
         {
-            if (drill == null) forecast.Step(input, 0, seeking);
-            else forecast.Step(input, PerfectBlockDrill.Archer(forecast.Tick + 1), false);
+            if (drill == null) forecast.Step(input, 0, assist);
+            else drill.Advance(forecast, input);
         }
 
         // Honor controls already queued by the delay. Beyond those, assume the current buttons stay held.
@@ -93,7 +109,7 @@ internal sealed class PlaygroundTools
                 return forecast;
         }
         for (; frames < ForecastFrames; frames++)
-            Advance(drill == null ? held : drill.Guard(held));
+            Advance(drill == null ? held : drill.Controls(held));
 
         return forecast;
     }

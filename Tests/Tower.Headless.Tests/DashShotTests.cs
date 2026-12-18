@@ -19,6 +19,100 @@ public sealed class DashShotTests
     private static void Step(CoopWorld world, CoopInput input) => world.Step(input, 0, seeking: false);
     private static int Launch(CoopWorld world) => world.Tuning.Arrows.ArrowLaunchSpeed * S / 60;
 
+    [TestCase(Right, Right, 0)]
+    [TestCase(Left, Left, 1)]
+    [TestCase(Up, Up, 2)]
+    [TestCase(Right | Up, Right | Up, 3)]
+    [TestCase(Down, Up, 7)] // Stand up from a slide under the departing arrow.
+    public void OutgoingDashShotNeverRegistersALaunchHit(CoopInput dash, CoopInput aim, int press)
+    {
+        var world = World();
+        for (int tick = 0; tick <= press + 20; tick++)
+        {
+            Step(world, (tick == 0 ? dash | Dodge : 0) | (tick == press ? aim | Shoot : 0));
+            Assert.That(world.Arrows[0].Mode, Is.Not.EqualTo(3), $"Pending self-hit on tick {tick + 1}");
+        }
+        Assert.That((world.Stats.Shots, world.Stats.Hits, world.Arrows[0].Mode), Is.EqualTo((1, 0, 1)));
+    }
+
+    [TestCase(70, false)]
+    [TestCase(396, false)] // The tip wraps before the shooter.
+    [TestCase(70, true)]
+    public void DashShotClearsShooterAcrossRollback(int startX, bool spear)
+    {
+        var world = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: arena, peltastMask: spear ? 1 : 0);
+        world.FixtureActors[0].X = startX * S;
+        Step(world, Right | ShootAlt);
+        Step(world, Right | Dodge | ShootAlt);
+        for (int i = 0; i < 3; i++) Step(world, Right);
+        Assert.That(world.Stats.Shots, Is.EqualTo(1));
+        Assert.That(world.IsSpear(world.Arrows[0]), Is.EqualTo(spear));
+        var restored = World();
+        restored.Load(world.InitialSnapshot());
+        for (int i = 0; i < 20; i++)
+        {
+            Step(world, Right);
+            Step(restored, Right);
+        }
+        Assert.That(world.Stats.Hits, Is.Zero);
+        Assert.That(world.Arrows[0].Cleared, Is.EqualTo(1));
+        Assert.That(restored.InitialSnapshot(), Is.EqualTo(world.InitialSnapshot()));
+    }
+
+    [Test]
+    public void FastFallingIntoASeparatedArrowStillHurts()
+    {
+        var room = new ArenaDefinition([
+            new(ArenaPieceKind.Player1Spawn, 70, 180, 1, 1),
+            new(ArenaPieceKind.Player2Spawn, 250, 180, 1, 1)
+        ], wavesEnabled: false);
+        var world = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: room);
+        Step(world, Right | Down | Dodge);
+        for (int i = 0; i < 6; i++) Step(world, Down);
+        Step(world, Down | Shoot);
+        for (int i = 0; i < 10; i++) Step(world, Down);
+        Assert.That(world.Arrows[0].Cleared, Is.EqualTo(1));
+        Assert.That(world.Stats.Hits, Is.Zero);
+        for (int i = 0; i < 12; i++) Step(world, Down);
+        Assert.That(world.Stats.Hits, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void DashShotCanHitAnotherPlayerWhileLeavingTheBow()
+    {
+        var world = new CoopWorld(GameplayConfiguration.Current, arena: arena, playerCount: 2);
+        world.FixtureActors[1].X = 100 * S;
+        Step(world, Right | Dodge | Shoot);
+        for (int i = 0; i < 4; i++) Step(world, Right);
+        Assert.That((world.Arrows[0].Mode, world.Arrows[0].PendingTarget), Is.EqualTo((3, 1)));
+    }
+
+    [Test]
+    public void ImmediateClashCanSendADashShotBackIntoItsShooter()
+    {
+        var world = World();
+        Step(world, Right | Dodge | Shoot);
+        for (int i = 0; i < 3; i++) Step(world, Right);
+        var shot = world.Arrows[0];
+        world.FixtureArrows[1] = new CoopWorld.Arrow
+        {
+            Mode = 1, Owner = 1, Cleared = 1, X = shot.X + 3 * S, Y = shot.Y, Vx = -Launch(world)
+        };
+        Step(world, Right);
+        Assert.That(world.Stats.Tinks, Is.EqualTo(1));
+        Assert.That((world.Arrows[0].Mode, world.Arrows[0].PendingTarget), Is.EqualTo((3, 0)));
+    }
+
+    [Test]
+    public void V60PlaybackPreservesTheOriginalDashShotSelfHit()
+    {
+        var old = GameplayConfiguration.ReplayTuning("565B973711AE4CFA22AC77E4F8CDBFBF6111000A7658160D83BAB47F0EB9ECFE");
+        var world = new CoopWorld(old, solo: true, arena: arena);
+        Step(world, Right | Dodge | Shoot);
+        for (int i = 0; i < 7; i++) Step(world, Right);
+        Assert.That(world.Stats.Hits, Is.EqualTo(1));
+    }
+
     [TestCase(0)]
     [TestCase(1)]
     [TestCase(2)]

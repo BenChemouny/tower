@@ -10,8 +10,17 @@ internal sealed record LocalLight(string Color, int X, int Y, int Radius, int Wi
     bool CastsShadows = true, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string Fixture = null, int? PlatformSlot = null, int Intensity = 100,
     [property: JsonIgnore] int? OwnerPiece = null);
 
-internal sealed record LightingScene(string Ambient, DirectionalLight Directional = null, LocalLight[] Lights = null, int AmbientIntensity = 100)
+internal sealed record GroundRim(bool Enabled = false, int Strength = 50, int Width = 2);
+internal sealed record BackdropShadows(bool Enabled = false, int Strength = 63, int Reach = 16, int Steps = 5,
+    int ContactStrength = 20, int ContactRadius = 6);
+
+internal sealed record LightingScene(string Ambient, DirectionalLight Directional = null, LocalLight[] Lights = null, int AmbientIntensity = 100,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GroundRim GroundRim = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BackdropShadows BackdropShadows = null)
 {
+    // Adding ground effects to an unlit room must preserve the original palette.
+    public static readonly LightingScene Unlit = new("#101020", AmbientIntensity: 0);
+
     internal static int Rgb(string color)
     {
         if (color?.Length == 7 && color[0] == '#' && int.TryParse(color.AsSpan(1),
@@ -24,6 +33,11 @@ internal sealed record LightingScene(string Ambient, DirectionalLight Directiona
     {
         Rgb(Ambient);
         if (AmbientIntensity is < 0 or > 100) throw new ArgumentException("Ambient intensity must be 0–100%.");
+        if (GroundRim is { } rim && (rim.Strength is < 0 or > 100 || rim.Width is < 1 or > 3))
+            throw new ArgumentException("Rim strength must be 0–100% and width 1–3 pixels.");
+        if (BackdropShadows is { } shadow && (shadow.Strength is < 0 or > 100 || shadow.Reach is < 1 or > 48 ||
+            shadow.Steps is < 1 or > 12 || shadow.ContactStrength is < 0 or > 100 || shadow.ContactRadius is < 1 or > 16))
+            throw new ArgumentException("Backdrop shadows need 0–100% strengths, 1–48 px reach, 1–12 steps and 1–16 px contact radius.");
         if (Directional is { } sun)
         {
             Rgb(sun.Color);

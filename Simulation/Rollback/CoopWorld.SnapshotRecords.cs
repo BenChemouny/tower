@@ -46,7 +46,10 @@ public sealed partial class CoopWorld
     public struct Bullet
     {
         public int X, Y, Vx, Vy, Born, Expires;
-        public int OriginalOwner, Owner, LaunchSpeed, VolleyBossHits;
+        public int OriginalOwner, Owner, LaunchSpeed;
+        // Actor bits track boss hits across the volley. The next bit protects only the launch overlap.
+        public int ContactMask;
+        internal const int AtMuzzle = 1 << ActorCount;
         public readonly ProjectileKind Kind => ProjectileKind.Bullet;
         public readonly bool Reflected => LaunchSpeed > 0 && (uint)Owner < PlayerCapacity;
     }
@@ -72,6 +75,14 @@ public sealed partial class CoopWorld
         public int X, Y, Vx, Vy, Controller, Energy, Cleared, IgnoreActor;
         public int LaunchTick, AimX, AimY, BounceTick;
         private int aimStart;
+
+        // v51 uses the old single-actor word for all continuous contacts.
+        // Keep -1 as the empty value for old recordings and fixtures.
+        internal int ContactMask
+        {
+            readonly get => IgnoreActor < 0 ? 0 : IgnoreActor;
+            set => IgnoreActor = value == 0 ? -1 : value;
+        }
 
         public int AimStart { readonly get => aimStart; internal set => aimStart = value; }
         public readonly ProjectileKind Kind => ProjectileKind.Chakram;
