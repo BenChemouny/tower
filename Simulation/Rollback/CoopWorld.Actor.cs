@@ -5,7 +5,7 @@ namespace Tower.Simulation;
 public sealed partial class CoopWorld
 {
     [StructLayout(LayoutKind.Sequential)]
-    public struct Actor
+    public partial struct Actor
     {
         public int X, Y, Vx, Vy, Previous, Facing, AimX, AimY, Aiming;
         public int Ammo, Shield, Dash, Cooldown, JumpHold, Coyote, JumpBuffer, Respawn, CatchStop;
@@ -64,13 +64,5 @@ public sealed partial class CoopWorld
             readonly get => (int)((uint)pressedAndShot >> 29);
             internal set => pressedAndShot = (pressedAndShot & ~(7 << 29)) | (value << 29);
         }
-
-        // BellEye reuses these player-only slots to track the target's wrap route.
-        internal int BellEyeTargetDx { readonly get => CatchVx; set => CatchVx = value; }
-        internal int BellEyeTargetDy { readonly get => CatchVy; set => CatchVy = value; }
-        internal int BellEyePreviousMuzzleX { readonly get => DodgeDirX; set => DodgeDirX = value; }
-        internal int BellEyePreviousMuzzleY { readonly get => DodgeDirY; set => DodgeDirY = value; }
-        // Zero means no recovery. Store the start tick plus one in a player-only slot.
-        internal int BellEyeRecoveryStart { readonly get => LedgeGraceTicks; set => LedgeGraceTicks = value; }
     }
 }

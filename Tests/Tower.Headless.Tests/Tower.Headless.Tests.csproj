@@ -14,6 +14,6 @@
   <ItemGroup>
     <None Include="../../Config/*.json" Link="Config/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../Levels/**/*.json" Link="Levels/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../Baseline/solo-v42.replay" Link="Baseline/solo-v42.replay" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Baseline/solo-v*.replay" Link="Baseline/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -33,20 +33,7 @@ public sealed partial class CoopWorld
         }
         else if (a.Kind == ArenaPieceKind.BellEye && --a.Health > 0)
         {
-            var tuning = Tuning.Enemies.BellEye;
-            a.StaggerUntil = ActionTick + tuning.StaggerTicks + 1;
-            if (Tuning.BellEyeArmorCycle)
-            {
-                if (BellEyeRecovery(a).Phase == BellEyeRecoveryPhase.Exposed)
-                    a.BellEyeRecoveryStart = ActionTick + 1;
-                int reopened = a.BellEyeRecoveryStart - 1 + tuning.EyeClosingTicks +
-                    tuning.EyeClosedTicks + tuning.EyeOpeningTicks;
-                a.FlyerAttackTick = Math.Max(a.FlyerTarget == 0 ? a.FlyerAttackTick : 0,
-                    Math.Max(reopened, ActionTick + tuning.CooldownTicks));
-                a.FlyerTarget = 0;
-            }
-            else if (a.FlyerTarget == 0)
-                a.FlyerAttackTick = Math.Max(a.FlyerAttackTick, ActionTick + Math.Max(BellEyeHurtTicks, tuning.CooldownTicks));
+            RecoverBellEye(ref a);
             ReportImpact(ImpactKind.EnemyHurt, target, a.X, a.Y, vx, vy, source);
             Sounds |= WorldSound.Hit;
         }

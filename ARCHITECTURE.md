@@ -55,3 +55,21 @@ The v55 snapshot appends eight words to v54. They store round, last-standing tic
 ## Investigating a mismatch
 
 Find the first differing confirmed frame. Compare the input masks in slot order, shot assist, level and tuning fingerprints, then the saved bytes in codec order. If the bytes agree, check feedback capture and presentation separately. [SnapshotCompatibilityTests](Tests/Tower.Headless.Tests/SnapshotCompatibilityTests.cs) compares four-player traces with a known build across v42–v47. Keep the reference independent of the code under test.
+
+## Boss ownership and compatibility
+
+[Boss behavior](Simulation/Bosses/BellEye/) runs in enemy slot order. The world owns actor position, health, slot generations and tick order. Boss logic requests targeting, projectiles and terrain changes through simulation operations. The movement and terrain systems resolve contacts and carry, including upcoming velocity queries during player movement. Combat owns weapon reactions. A boss owns its vulnerability and interruption decisions. Presentation consumes the resulting poses and confirmed impacts, never driving gameplay from an animation frame.
+
+Keep independent, integer-only motion primitives under `Simulation/Motion`. Add boss runtime records to the world in codec order. Append sequential 32-bit words, retain old lengths and rule selection in ReplayProfiles, clear new records on retry and slot reuse, and restore them before replaying predicted ticks. Check the level and tuning fingerprints, native byte count, Steam lobby protocol and ready checks together. Do not extend the [historical Bell Eye aliases](Simulation/Bosses/BellEye/BellEyeLegacyFields.cs).
+
+### v62 reference
+
+[BellEyeBaselineTests](Tests/Tower.Headless.Tests/BellEyeBaselineTests.cs) pins every snapshot in two 720-tick traces recorded before the extraction. A solo archer hits the opening from below and a four-player room tracks across the horizontal seam. [The solo recording](Tests/Baseline/solo-v62.replay) also checks assist decoding and backward seeks through checkpoints. The v62 snapshot is 19,684 bytes.
+
+Run the observational benchmark separately from correctness tests.
+
+```sh
+dotnet test Tests/Tower.Headless.Tests -c Release --filter FullyQualifiedName=Tower.Headless.Tests.BellEyeBaselineTests.Measure --logger 'console;verbosity=detailed'
+```
+
+The pre-extraction Linux .NET 10 Release run measured median microseconds per operation over seven warmed batches of 4,000. Step took 6.330, save 3.364, load 3.257, and a restore plus 12 steps from tick 144 took 36.852. Continuous play and the fixed replay interval exercise different inputs. Compare each row with the same workload on the same machine. These numbers are informational and machine-dependent.

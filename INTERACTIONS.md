@@ -266,7 +266,7 @@ A surviving weak hit starts a 6-tick stagger, cancels the current attack and del
 
 Shell impacts shove the boss without HP loss. For arrow and spear the shell rebound has a 1-tick hold, special drag and a vertical hop directed downward on an underside strike. A surviving weak hit has a 2-tick hold and usually sends an upward shot back down. Ordinary stomps and falling hits cannot exploit the opening. Direct crush bypasses it.
 
-[Shell geometry, timing and attack](Simulation/Enemies/CoopWorld.BellEye.cs) · [Weak and armor resolution](Simulation/Combat/CoopWorld.ArrowHits.cs#L162) · [Returned volleys](Simulation/Combat/CoopWorld.Bullets.cs#L160) · [Health and interruption](Simulation/Combat/CoopWorld.Damage.cs)
+[Shell geometry and timing](Simulation/Bosses/BellEye/BellEyeDamage.cs) · [Volley](Simulation/Bosses/BellEye/BellEyeAttacks.cs) · [Weak and armor resolution](Simulation/Combat/CoopWorld.ArrowHits.cs#L162) · [Returned volleys](Simulation/Combat/CoopWorld.Bullets.cs#L160) · [Health and interruption](Simulation/Combat/CoopWorld.Damage.cs)
 
 ## Bodies and pickups
 

@@ -12,12 +12,14 @@ public sealed partial class CoopWorld
         {
             if (!IsTangible(id))
                 continue;
-            if (IsFlyer(actors[id].Kind))
+            if (actors[id].Kind == ArenaPieceKind.BellEye)
             {
-                bool bellEye = actors[id].Kind == ArenaPieceKind.BellEye;
-                bool pushed = bellEye && StepBellEyePush(id);
-                bool attacking = bellEye ? StepBellEyeAttack(id) : StepFlyerAttack(id);
-                if (!attacking && !pushed)
+                StepBellEye(id, seed);
+                continue;
+            }
+            if (actors[id].Kind == ArenaPieceKind.FlyingEye)
+            {
+                if (!StepFlyerAttack(id))
                     MoveFlyer(id, seed);
                 continue;
             }
@@ -60,21 +62,16 @@ public sealed partial class CoopWorld
         ref Actor a = ref actors[id];
         if (ActionTick < a.StaggerUntil)
             return;
-        FlightTuning patrol = a.Kind == ArenaPieceKind.FlyingEye ? Tuning.Enemies.FlyingEye : Tuning.Enemies.BellEye;
+        var patrol = Tuning.Enemies.FlyingEye;
         uint noiseId = (uint)(id - PlayerCapacity + 3);
-        int x, y;
-        if (a.Kind == ArenaPieceKind.BellEye)
-        {
-            // Use fixed-point samples and separate channels, keyed by slot and spawn generation.
-            uint patrolSeed = unchecked(seed ^ ((uint)a.Generation * 0x9E3779B9u));
-            x = a.PatrolX + PatrolOffset(12, (uint)patrol.HorizontalPatrolPeriodTicks, noiseId, patrolSeed);
-            y = a.PatrolY + PatrolOffset(5, (uint)patrol.VerticalPatrolPeriodTicks, noiseId, patrolSeed ^ 0x431CB983);
-        }
-        else
-        {
-            x = a.PatrolX + (42 * Noise((uint)patrol.HorizontalPatrolPeriodTicks, noiseId, seed) / IntegerValueNoise.Scale - 21) * Scale;
-            y = a.PatrolY + (10 * Noise((uint)patrol.VerticalPatrolPeriodTicks, noiseId, seed ^ 0x431CB983) / IntegerValueNoise.Scale - 5) * Scale;
-        }
+        int x = a.PatrolX + (42 * Noise((uint)patrol.HorizontalPatrolPeriodTicks, noiseId, seed) / IntegerValueNoise.Scale - 21) * Scale;
+        int y = a.PatrolY + (10 * Noise((uint)patrol.VerticalPatrolPeriodTicks, noiseId, seed ^ 0x431CB983) / IntegerValueNoise.Scale - 5) * Scale;
+        MoveFlyerToward(id, x, y, patrol);
+    }
+
+    private void MoveFlyerToward(int id, int x, int y, FlightTuning patrol)
+    {
+        ref Actor a = ref actors[id];
         int speed = SpeedPerTick(patrol.MovementSpeedPixelsPerSecond);
         x = Approach(a.X, x, speed);
         y = Approach(a.Y, y, speed);
@@ -88,9 +85,6 @@ public sealed partial class CoopWorld
         else if (!BodyAt(id, a.X, y))
             a.Y = y;
     }
-
-    private int PatrolOffset(int amplitude, uint period, uint id, uint seed) =>
-        amplitude * Scale * (2 * Noise(period, id, seed) - IntegerValueNoise.Scale) / IntegerValueNoise.Scale;
 
     public const int ArcherDrawTicks = 37, ArcherRecoveryTicks = 32;
 
