@@ -47,7 +47,7 @@ internal sealed partial class TowerUi
             workbench.DrawScene(view);
         else
             view.DrawLevelPreview(level?.Arena?.Pieces.ToArray() ?? Array.Empty<ArenaPiece>(),
-                level?.Arena == null ? null : level.Background, false, null, level?.Lighting);
+                level?.Arena == null ? null : level.Background, false, null, level?.Lighting, hands: level?.Arena?.BossSettings?.Colossus);
         device.SetRenderTarget(null);
         previewWasEditor = editing;
         previewDirty = false;

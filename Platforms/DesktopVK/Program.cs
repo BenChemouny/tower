@@ -3,9 +3,9 @@ using System.Linq;
 using Tower.App;
 using Tower.Diagnostics;
 
-if (args.Length == 2 && args[0] == "--capture-bosses")
+if (args is ["--capture-bosses", _] or ["--capture-bosses", _, "--frames"])
 {
-    using var capture = new BossCapture(args[1]);
+    using var capture = new BossCapture(args[1], args.Length == 3);
     capture.Run();
     return 0;
 }

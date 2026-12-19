@@ -149,6 +149,13 @@ internal sealed partial record GameFeelTuning
 
     public static GameFeelTuning Current { get; } = Load();
 
+    public float MusicVolume { get; init; } = .65f;
+    public float BossVolume { get; init; } = .82f;
+    public float CombatVolume { get; init; } = 1;
+    public float InterfaceVolume { get; init; } = 1;
+    public bool ReducedMotion { get; init; }
+    public bool ReducedFlashes { get; init; }
+    public int BossParticleBudget { get; init; } = 128;
     public int CatchHoldFrames { get; init; } = 3;
     public int ClashHoldFrames { get; init; } = 3;
     public int DefeatHoldFrames { get; init; } = 5;
@@ -206,7 +213,9 @@ internal sealed partial record GameFeelTuning
     public static GameFeelTuning Read(string path)
     {
         var t = ConfigFile.DeserializeWithDefaults(File.ReadAllText(path), GameFeelJson.Default.GameFeelTuning, new GameFeelTuning());
-        if (t == null || t.DashTrail is not { Valid: true } || t.ChalkPuff is not { Valid: true } ||
+        if (t == null || t.BossParticleBudget is < 0 or > 256 || !InRange(t.MusicVolume, 0, 1) ||
+            !InRange(t.BossVolume, 0, 1) || !InRange(t.CombatVolume, 0, 1) || !InRange(t.InterfaceVolume, 0, 1) ||
+            t.DashTrail is not { Valid: true } || t.ChalkPuff is not { Valid: true } ||
             t.HeelPuff is not { Valid: true } || t.ChalkBloom is not { Valid: true } ||
             t.ChalkRoll is not { Valid: true } ||
             t.Flint is not { Valid: true } ||

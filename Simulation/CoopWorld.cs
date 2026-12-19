@@ -45,6 +45,7 @@ public sealed partial class CoopWorld : IMovementWorld
         Sounds = WorldSound.None;
         SoloMovement = MovementAction.None;
         impacts.Clear();
+        bossCues.Clear();
     }
 
     private void ReportImpact(ImpactKind kind, int target, int x, int y, int vx, int vy, int source = -1, int jumpPad = 0)

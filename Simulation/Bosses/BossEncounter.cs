@@ -64,6 +64,7 @@ public sealed partial class CoopWorld
         state.MaxHealth = actors[id].Health;
         state.PartySize = PlayerCount;
         state.Stage = EncounterStage.Introduction;
+        Cue(id, BossMoment.Entrance);
     }
 
     private void ActivateBoss(int id)
@@ -82,6 +83,7 @@ public sealed partial class CoopWorld
         if (state.HandSlot != 0) BeginHand(ref state, BossStep.Raise, Tuning.Boss.Hand.Raise);
         state.PhaseStart = ActionTick;
         state.Stage = EncounterStage.Active;
+        Cue(id, BossMoment.Ready);
         if (state.Mode == BossMode.Collector) SpawnCollector(id);
         if (state.Mode == BossMode.Colossus)
         {
@@ -132,6 +134,7 @@ public sealed partial class CoopWorld
             {
                 Sounds |= WorldSound.BossPhase;
                 ReleasePlatform(state.DropSlot);
+                Cue(state.ActorSlot, BossMoment.Phase, detail: state.Phase + 1);
                 state.Stage = EncounterStage.Transition;
                 state.PhaseStart = ActionTick;
                 state.Motion = state.Emitter = default;

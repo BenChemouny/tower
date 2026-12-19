@@ -33,6 +33,7 @@ public sealed partial class Game1
 
     protected override void Draw(GameTime gameTime)
     {
+        audio.BeginAudioFrame();
         var backBuffer = GraphicsDevice.PresentationParameters;
         int width = backBuffer.BackBufferWidth;
         int height = backBuffer.BackBufferHeight;

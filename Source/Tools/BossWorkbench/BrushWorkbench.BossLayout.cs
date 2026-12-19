@@ -27,16 +27,19 @@ internal sealed partial class BrushWorkbench
             Button(x + 44, 10, 151, 28, "Make boss level", "Enable level tuning and add or promote a Bell Eye", () => ShowBoss());
             return;
         }
-        Button(x, 10, 92, 28, "Arena", "Edit platforms, spawns, waves and lighting", CloseBoss, !bossOpen);
-        Button(x + 97, 10, 98, 28, "Boss", "Tune this level and preview attacks", () => ShowBoss(), bossOpen);
+        Button(x, 10, 59, 28, "Arena", "Edit platforms, spawns, waves and lighting", CloseBoss, !bossOpen);
+        Button(x + 63, 10, 55, 28, "Boss", "Tune this level and preview attacks", () => ShowBoss(), bossOpen && !directing);
+        Button(x + 122, 10, 80, 28, "Director", "Edit boss presentation and audition cues",
+            () => OpenDirector(BossMoment.Entrance), directing, !model.HasPrototype);
     }
 
-    private string BossHint() => preview?.FullTest == true
+    private string BossHint() => directing ? "P   Pause     .   Step     Drag tracks to move or resize     Shift   Fine adjustment     Esc   Arena" : preview?.FullTest == true
         ? "Full playtest   ·   Normal damage and waves   ·   Esc returns to tuning"
         : "P   Pause or resume     .   Step     Drag a value to adjust     Esc   Arena";
 
     private void DrawBossWorkspace()
     {
+        if (directing) { DrawDirector(); return; }
         bool testing = preview?.FullTest == true;
         bossPage = Math.Min(bossPage, BossPages.Length - 1);
         Label("BOSS LEVEL", 14, 64, 11, Accent, true);
@@ -246,7 +249,7 @@ internal sealed partial class BrushWorkbench
                 if (weapon.Socket >= 0)
                 {
                     var s = w.Sockets[weapon.Socket];
-                    Row("Rack", w.Parts[s.Part].Target < 0 ? "Left" : "Right");
+                    Row("Lantern slot", (weapon.Socket + 1).ToString());
                     Row("Age", $"{w.ActionTick - s.Stored} t");
                     if (s.Release > w.ActionTick && s.Release < s.Deadline)
                         Row("Release", $"{s.Release - w.ActionTick} t");

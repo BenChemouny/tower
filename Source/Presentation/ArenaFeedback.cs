@@ -8,6 +8,7 @@ namespace Tower.Presentation;
 
 internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gameplay)
 {
+    public Tower.Session.Playback.BossPlayback Bosses { get; } = new();
     internal readonly record struct Particle(Vector2 Origin, Vector2 Velocity, Color Color, int Born, int Life, int Size, bool Dust);
     // The first four rows use ChalkPuff. Wall jumps use the separate ChalkBloom atlas.
     internal enum PuffKind { Standing, Running, Short, Heavy, WallJump }
@@ -96,6 +97,7 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
     public void Apply(FeedbackFrame frame, CoopWorld live = null)
     {
         KillChain = CatchChain = 0;
+        Bosses.Remember(frame.BossCues, live);
         ApplyMotion(frame.Impacts, landings: live == null);
         int parried = 0;
         foreach (var impact in frame.Impacts)
@@ -117,6 +119,8 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
                     Burst(impact, direction, ArenaView.ActorColor(impact.Target), 2);
                     break;
                 case ImpactKind.CrusherImpact:
+                    if (frame.BossCues != null && Array.Exists(frame.BossCues,
+                        cue => cue.Moment == BossMoment.Impact && cue.X == impact.X && cue.Y == impact.Y)) break;
                     CrusherDust(impact);
                     StartShake(Vector2.UnitY, tuning.CrusherShakePixels, tuning.CrusherShakeFrames);
                     break;
@@ -128,6 +132,8 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
                     break;
                 case ImpactKind.BreakableShatter:
                     Burst(impact, -Vector2.UnitY, new Color(200, 133, 224), 7);
+                    break;
+                case ImpactKind.Catch when impact.TargetPose.Kind == ArenaPieceKind.Collector:
                     break;
                 case ImpactKind.Catch:
                     Hold(impact.Target, impact.TargetPose, tuning.CatchHoldFrames, flash: false, live);
@@ -166,12 +172,16 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
                     ShowCombat(impact);
                     if (impact.TargetPose.Kind == ArenaPieceKind.BellEye)
                     {
+                        if (frame.BossCues is { Length: > 0 }) break;
                         StartShake(direction, tuning.LightShakePixels, tuning.LightShakeFrames);
                         break;
                     }
                     actors[impact.Target].FlashUntil = tick + tuning.FlashFrames;
                     break;
                 case ImpactKind.Defeat:
+                    if (impact.Target >= CoopWorld.PlayerCapacity && frame.BossCues != null &&
+                        Array.Exists(frame.BossCues, cue => cue.Moment == BossMoment.Defeat && cue.Actor == impact.Target))
+                        break;
                     if (impact.Source >= 0 && impact.Source != impact.Target)
                         Hold(impact.Source, impact.SourcePose, tuning.CatchHoldFrames, flash: false, live);
                     if (impact.Target < CoopWorld.PlayerCapacity)
@@ -414,6 +424,7 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
     public void Reset()
     {
         Array.Clear(actors);
+        Bosses.Reset();
         Array.Clear(enemyDefeats);
         Array.Clear(releases);
         Array.Clear(heldArrows);

@@ -4,7 +4,7 @@ using Tower.Simulation;
 
 namespace Tower.Session.Netcode;
 
-internal readonly record struct FeedbackFrame(int Tick, WorldSound Sounds, WorldImpact[] Impacts)
+internal readonly record struct FeedbackFrame(int Tick, WorldSound Sounds, WorldImpact[] Impacts, BossCue[] BossCues = null)
 {
     public static FeedbackFrame Capture(CoopWorld world)
     {
@@ -12,7 +12,7 @@ internal readonly record struct FeedbackFrame(int Tick, WorldSound Sounds, World
         var copy = impacts.Count == 0 ? Array.Empty<WorldImpact>() : new WorldImpact[impacts.Count];
         for (int i = 0; i < copy.Length; i++)
             copy[i] = impacts[i];
-        return new FeedbackFrame(world.Tick, world.Sounds, copy);
+        return new FeedbackFrame(world.Tick, world.Sounds, copy, world.BossCues.ToArray());
     }
 }
 
@@ -111,7 +111,7 @@ internal sealed class CoopFeedback
                 Sounds = frame.Sounds & ~actionSounds,
                 Impacts = Array.FindAll(frame.Impacts, impact => LocalActionSound(impact) == WorldSound.None)
             };
-        if (frame.Sounds != WorldSound.None || frame.Impacts.Length > 0)
+        if (frame.Sounds != WorldSound.None || frame.Impacts.Length > 0 || frame.BossCues is { Length: > 0 })
             play(frame);
     }
 

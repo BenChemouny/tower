@@ -12,6 +12,7 @@ internal sealed partial class ArenaView
     public ArenaView(GraphicsDevice device)
     {
         batch = new SpriteBatch(device);
+        radiance = LightFalloff(device);
         pixel = new Texture2D(device, 1, 1);
         pixel.SetData(new[] { Color.White });
         backgrounds = Array.ConvertAll(Enum.GetValues<ArenaBackdrop>(),
@@ -26,6 +27,10 @@ internal sealed partial class ArenaView
         verticalPlatform = LoadArt(device, "VerticalPlatform.png");
         falling = LoadArt(device, "FallingPlatform.png");
         breakable = LoadArt(device, "BreakableBlock.png");
+        bossGlass = new Tower.UI.CrownCanvas(device);
+        bossDetails = LoadArt(device, "BossDetails.png", true);
+        dawnFist = LoadArt(device, "DawnFist.png", true);
+        oculus = LoadArt(device, "Oculus.png", true);
         collector = LoadArt(device, "Collector.png", true);
         colossus = LoadArt(device, "CathedralColossus.png", true);
         crusher = LoadArt(device, "Crusher.png");
@@ -147,6 +152,10 @@ internal sealed partial class ArenaView
             backdrop.Dispose();
         lightingRenderer.Dispose();
         gateLantern.Dispose();
+        bossGlass.Dispose();
+        bossDetails.Dispose();
+        dawnFist.Dispose();
+        oculus.Dispose();
         collector.Dispose();
         colossus.Dispose();
         crusher.Dispose();
@@ -177,6 +186,7 @@ internal sealed partial class ArenaView
         bullet.Dispose();
         bulletCore.Dispose();
         solidTerrain.Dispose();
+        radiance.Dispose();
         pixel.Dispose();
         batch.Dispose();
     }

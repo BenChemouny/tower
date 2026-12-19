@@ -2,41 +2,43 @@
 
 ## The Collector
 
-Play **PvE → World 1 → The Collector** in the [sixth room](Levels/pve/world1/world1-6.json). Shoot first. The armor catches a direct hit, lights a gold segment and displays the actual weapon on a shoulder. Watch for the red aim line. Move, dash to catch a compatible weapon or Perfect Block it back into the armor. A reflected weapon counts as one fresh hit when it connects. A miss stays in the world. The Collector cannot retrieve it from the floor.
+Play **PvE → World 1 → The Collector** in the [sixth room](Levels/pve/world1/world1-6.json). Shoot first. The armor catches a direct hit, lights a gold segment and shows the captured weapon beside the red Wisp Lantern. Watch for the red aim line. Move, dash to catch a compatible weapon or Perfect Block it back into the armor. A reflected weapon counts as one fresh hit when it connects. A miss stays in the world. The Collector cannot retrieve it from the floor.
 
 The body moves across the background. You can pass through it. A committed shot locks a point and the body pauses. A spear has a longer warning. A Chakram keeps bouncing after release. Active hostile rings are orange-red. An exhausted ring shows its recovery player's color.
 
 | Phase | Opening | How to play |
 | --- | --- | --- |
-| The Hoarder | Start | One rack holds one weapon. Charge persists after it fires. Overload ejects stored weapons and exposes the cyan core. Hit it up to twice. |
-| The Arsenal | At or below 65% HP | Both shoulders store weapons. Strike the glowing center of a loaded rack to break the lock and drop its contents. The rack repairs after 90 ticks. |
-| The Unbound | At or below 30% HP | Holds are shorter and releases come closer together. Both shoulders take damage during an opening. |
+| The Hoarder | Start | The lantern holds one weapon. Charge persists after it fires. Overload ejects stored weapons and exposes the cyan core. Hit it up to twice. |
+| The Arsenal | At or below 65% HP | The lantern holds multiple weapons. Hit either end of the lit band on the loaded lantern to break its lock and drop everything. It repairs after 90 ticks. |
+| The Unbound | At or below 30% HP | Holds are shorter and releases come closer together. Hit the cyan glass during an opening. |
 
 | Players | HP | Captures to open | Slots after phase one | Release origins | Open ticks |
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | 8 | 2 | 2 | 1 | 150 |
 | 2 | 12 | 3 | 3 | 1 | 135 |
-| 3 | 16 | 4 | 4 | 2 | 120 |
-| 4 | 20 | 5 | 5 | 2 | 120 |
+| 3 | 16 | 4 | 4 | 1 | 120 |
+| 4 | 20 | 5 | 5 | 1 | 120 |
 
-Charge is shared. One surviving player can fill it across several releases. Shots resolve in slot order. The opening begins after that tick's projectile contacts, so threshold shots cannot also score core damage. A full rack deflects excess hits. By default an unavailable target triggers safe ejection by tick 120 after capture. If a released weapon remains stranded for 300 ticks, it returns to an eligible player for normal pickup. Arrows and spears require compatible inventory space. An exhausted Chakram returns to its recovery slot's owner.
+Oculus shows the actual weapon sprites in their source colors. Rings sit above shafts and can share a row in a crowded lantern. The pile is rebuilt from the occupied sockets and their capture ticks on every draw, including after timeline seeks and rollback.
+
+All stored weapons launch in sequence from the center of the glass. The charge survives a broken lock. One surviving player can fill it across several releases. Shots resolve in slot order. The opening begins after that tick's projectile contacts, so threshold shots cannot also score core damage. A full lantern deflects excess hits. By default an unavailable target triggers safe ejection by tick 120 after capture. If a released weapon remains stranded for 300 ticks, it returns to an eligible player for normal pickup. Arrows and spears require compatible inventory space. An exhausted Chakram returns to its recovery slot's owner.
 
 ### Tune the Collector
 
-In **Level Editor → PvE**, choose a world and **+ Collector**. Open **Boss** and choose **Players** in **Preview** before adjusting **Balance** for that party. Choose phase, loadout and a scenario. Try **Mixed** to see the three weapon types together, **Broken** to check ejection or **Exposed** to practice attacking the core. **Full** can stock extra arrows for inspection. Scenario overrides stay in the preview. **Playtest** starts the room from its first wave.
+In **Level Editor → PvE**, choose a world and **+ Collector**. Open **Boss** and choose **Players** in **Preview** before adjusting **Balance** for that party. Choose phase, loadout and a scenario. Try **Mixed** to see the three weapon types together, **Broken** to check ejection or **Exposed** to practice attacking the core. With four players selected, **Mixed** adds a second arrow if the container has room. **Full** can stock up to six arrows for inspection. Scenario overrides stay in the preview. **Playtest** starts the room from its first wave.
 
 - **Storage** controls solo slots, overload, hits per opening and the two recovery deadlines. Each additional player adds a slot and a charge requirement, up to six physical slots.
-- **Racks**, **Release** and **Speed** control the two shoulder targets, repair time, warning duration, spacing and speed of each weapon.
+- **Lantern**, **Release** and **Speed** control lock health, repair time, warning duration, spacing and speed of each weapon.
 - **Hover** and **Targeting** control travel and aiming. The default prefers the original shooter and falls back to an eligible teammate.
-- **Diagnostics → Next projectile** cycles deployed weapons. Check source, controller, recovery rights, occupied rack, age and release timing. Scrub the timeline across a shot to see control change.
+- **Diagnostics → Next projectile** cycles deployed weapons. Check source, controller, recovery rights, occupied slot, age and release timing. Scrub the timeline across a shot to see control change.
 
 ## Cathedral Colossus
 
 Play **PvE → World 1 → Cathedral Colossus**. The [room](Levels/pve/world1/world1-5.json) starts directly with the boss. It supports one to four players. For a new room, open **Tools → Level Editor → PvE**, choose a world and select **+ Colossus**.
 
-The gold head begins completely exposed. Each successful hit covers one of eight regions with a steel plate. The impact point determines the region. An arrow from the same position can find a different gap if you change its trajectory. Every region stays armored until all eight have been hit. The plates then shatter over 24 ticks. A phase change preserves that progress. All players and weapon types share the same plates. Split up, shoot from the balconies or ride a hand to find another angle.
+Two short chains connect the Sun Seal head to the anchors. The head begins completely exposed. Each successful hit covers one of eight regions with a steel plate. The impact point determines the region. An arrow from the same position can find a different gap if you change its trajectory. Every region stays armored until all eight have been hit. The plates then shatter over 24 ticks. A phase change preserves that progress. All players and weapon types share the same plates. Split up, shoot from the balconies or ride a hand to find another angle.
 
-The fists are indestructible moving platforms. Dash into one and it stops you like a wall. Stand on it, cling to the side, jump from it or recover a stuck weapon. A slam, sweep or clap can push you safely through open space. If the push pins you against a wall, the floor or the other fist, the crush kills even through a shield. A repositioning hand stops before it pins a player. Keep an eye on the orange warning lane as the fist pulls back. The bright strip marks the edge of the danger area.
+Dawn Fist uses the hand's current stroke and tick to choose its pose. Sweeps and claps start with a vertical strike and turn sideways at the second warning. The fists are indestructible moving platforms. Dash into one and it stops you like a wall. Stand on it, cling to the side, jump from it or recover a stuck weapon. A slam, sweep or clap can push you safely through open space. If the push pins you against a wall, the floor or the other fist, the crush kills even through a shield. A repositioning hand stops before it pins a player. Keep an eye on the orange warning lane as the fist pulls back. The bright strip marks the edge of the danger area.
 
 | Attack | What happens |
 | --- | --- |
@@ -97,11 +99,39 @@ Drag a value horizontally or use its arrows. Hold **Shift** for fine steps. One 
 
 **Run** starts the selected wave. **P** pauses and **.** steps one tick when those keys are free. **Loop** repeats the opening attack or a full swing cycle. Slow down to half or quarter speed, drag the timeline or step by 15 ticks. The editor stores up to 7,200 inputs with checkpoints every 60 ticks. Continuing from a past frame replaces the future. **Playtest** starts the entire level at wave one with normal damage, phase progression and respawns. **End test** or **Esc** returns to tuning.
 
+## Directing the fight
+
+Open any of the three production boss rooms in **Tools → Level Editor → PvE**. Choose **Director** alongside **Arena** and **Boss**. The inspector edits the level's optional `presentation` section. A room without it uses the built-in settings.
+
+1. Pick an event on the left. Try **Phase change** with the Bell, **Armor breaks** with the Colossus or **Core exposed** with the Collector. Choose the starting phase or wave above the arena.
+2. Use **P**, **Step**, **Loop** or the speed button to rehearse. Drag **Seek** to move through the cue, including future frames. The preview can generate missing frames with neutral inputs. Scrubbing restores recent effects silently.
+3. Select a track along the bottom. Drag either edge to resize the interval or drag its middle to move it. An interval covering the whole event needs shortening before it can move. Hold **Shift** for precision. A drag takes one undo step.
+4. Adjust **Start**, **Length**, **Gain**, curve, palette or pitch on the right. Times are percentages of the event window. A motion lasting 36 ticks with a 25% start and 50% length plays on ticks 9 through 26. **Solo** isolates the selected effect for that cue. Essential collision warnings remain visible.
+5. Use **Reset** for the selected track, **Reset this cue** for all seven tracks, or **Revert presentation** for the last save. **Playtest** uses the validated draft with normal combat and waves. **Save** persists the direction with the level.
+
+The rehearsal stages the moment in an isolated world. It can invoke an attack, change health or place armor directly. For a full sequence with natural targeting and timing, use **Boss → Run** or **Playtest**. Cue edits leave attack timing, vulnerability, movement and damage unchanged.
+
+| Track | Effect |
+| --- | --- |
+| Animation | Secondary motion, contact accents, brief visual holds and the flight of broken parts. |
+| Debris | Sparks or fragments with an event-specific trajectory and particle limit. |
+| Flash | Short glints at the contact point. |
+| Shake | Directional camera impulses. The strongest impulse wins. The HUD stays still. |
+| Light | Local colored light over the existing scene. |
+| Sound | A single accent with a start, length, gain and pitch in semitones. |
+| Music | The amount and timing of a temporary dip in the score. Higher gain makes more room for the cue. |
+
+The encounter controls set title duration, entrance style, atmosphere, warnings, motion and mix. **Ceremony** uses the normal 120-tick incoming wave. **Quick** and retries shorten the title to at most 32 ticks. Players retain the same controls throughout. The entrance moves the backdrop. A full camera push is reserved for confirmed victory. The top-right panel dims when a player crosses behind it. Watch the Bell's underside, the eight Colossus sectors and the Collector's charge and recovery markers near the bodies.
+
+In [gamefeel.json](Config/gamefeel.json), `ReducedMotion` removes camera motion and limits debris. `ReducedFlashes` suppresses bright transients. `BossParticleBudget` accepts 0–256. Separate music, boss, combat and interface volume multipliers accept 0–1.
+
+The three original scores each have a foundation, percussion and melody. All three layers start together. The mix follows phase and vulnerability. The Bell has a pipe and glass theme, the Colossus uses low brass and hammer rhythms, and the Collector has a plucked ostinato. Run `python3 Art/Audio/boss_score.py` to rebuild the nine looping stems and twelve cue sounds. The layered [boss atlas](Art/Enemies/BossDetails.aseprite) contains the crests, mechanisms, wing details, glints, plates and Ouroboros head and tail. Export at 160×96 with `aseprite -b Art/Enemies/BossDetails.aseprite --save-as Content/Assets/Arena/BossDetails.png`.
+
 ## Compatibility and verification
 
-v66 appends weapon links, storage and hazards. The [solo recording](Tests/Baseline/collector-v66.replay) contains a complete Collector victory. The [co-op recording](Tests/Baseline/collector-coop-v66.replay) covers storage, locks, release and overload. The [control tests](Tests/Tower.Headless.Tests/CollectorRunTests.cs) clear the shipped room using all three solo loadouts and a four-player mixed team.
+v67 uses a single lantern with one breakable lock and a shared firing point. The snapshot length stays the same. Historical v66 recordings retain the two shoulder racks and their original targeting. v66 appends weapon links, storage and hazards. The [solo recording](Tests/Baseline/collector-v66.replay) contains a complete Collector victory. The [co-op recording](Tests/Baseline/collector-coop-v66.replay) covers storage, locks, release and overload. The [control tests](Tests/Tower.Headless.Tests/CollectorRunTests.cs) clear the shipped room using all three solo loadouts and a four-player mixed team.
 
-v65 keeps the v64 layout and changes the hand strokes and head armor. v64 recordings still use the sliding plate queue. The v64 snapshot adds 32 part slots and their moving surfaces. Older recordings keep the original crusher hit rules. The [solo Colossus recording](Tests/Baseline/colossus-v64.replay) exercises a complete victory, including seeking through armor changes. The [Ouroboros experiment](Tests/Tower.Headless.Tests/SegmentRouteTests.cs) exercises eight connected segments, both seams, a fork, a self-crossing and a breakable gap. Its combat trial sends a charge from plate to plate every 15 ticks. Segments 2 and 5 stay live for an extra beat. Breaking segment 3 or 6 cancels its hazard and the next warning, leaving a gap that cuts the circuit. The head periodically opens and the tail stays vulnerable. This remains a headless experiment.
+v65 keeps the v64 layout and changes the hand strokes and head armor. v64 recordings still use the sliding plate queue. The v64 snapshot adds 32 part slots and their moving surfaces. Older recordings keep the original crusher hit rules. The [solo Colossus recording](Tests/Baseline/colossus-v64.replay) exercises a complete victory, including seeking through armor changes. The [Ouroboros experiment](Tests/Tower.Headless.Tests/SegmentRouteTests.cs) exercises eight connected segments, both seams, a fork, a self-crossing and a breakable gap. Its combat trial sends a charge from plate to plate every 15 ticks. Segments 2 and 5 stay live for an extra beat. Breaking segment 3 or 6 cancels its hazard and the next warning, leaving a gap that cuts the circuit. The head periodically opens and the tail stays vulnerable. Open **Director → Ouroboros** in the Level Editor to ride the trial. A broken link goes dark on the central seal. The mint band on the timeline marks the open head. The experiment runs in a separate room and cannot be saved as a production encounter.
 
 The [Bell behavior](Simulation/Bosses/BellEye/BellEyeBehavior.cs) and [swing](Simulation/Bosses/BellEye/BellEyePendulum.cs) use the existing v63 state layout. The swing, weak spot, strike and shockwave derive from the phase clock, marker and authored terrain. [Telegraphs](Source/Presentation/Bosses/) use the current world. One-shot sounds and impacts follow the confirmed feedback path. The input mask and both replay envelopes are unchanged. Both peers must agree on gameplay and level fingerprints.
 
@@ -123,3 +153,14 @@ dotnet "$dll" --verify-replay Tests/Baseline/coop-v62.replay "$out/coop.frames"
 ```
 
 The Colossus fixture checks confirmed armor, slams and sweeps in World 1–5. The Bell Eye fixture uses a saved three-HP encounter and a shorter swing. It requires confirmed shots during a swing, a strike, a shockwave and a firing core, then compares every shared frame. [BellFightTests](Tests/Tower.Headless.Tests/BellFightTests.cs) checks transitions, party thresholds, dodging, jumping and weapon hits. The [v62 reference tests](Tests/Tower.Headless.Tests/BellEyeBaselineTests.cs) compare Classic behavior to pre-migration traces.
+
+### Desktop presentation checks
+
+After a Debug build, run the following from the repository root on Linux with X11. Omit the SDL variable on other platforms.
+
+```sh
+out="$(mktemp -d)"
+env SDL_VIDEODRIVER=x11 dotnet Platforms/DesktopVK/bin/Debug/net10.0/Tower.dll --capture-bosses "$out"
+```
+
+The probe captures attacks, entrances, phase changes, exposed cores, armor breaks, finales and the serpent study. It exercises pointer edits, undo, redo and seeking in the Director at 1080p and 1440p. Add `--frames` after the output path for all 140 frames of each scene. It reports CPU submission times after 20 warm-up frames. These exclude PNG reads and audio updates. The [D0 checkpoint](Tests/Baseline/D0/) pins the original images and full replay traces. The old Vulkan probe read the target before presentation, so compare nearby frames when reviewing the original images.

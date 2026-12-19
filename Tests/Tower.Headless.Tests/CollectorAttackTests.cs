@@ -12,6 +12,7 @@ public sealed partial class CollectorTests
     public void StolenWeaponFollowsTheCommittedLockWithoutCloning(ProjectileKind kind)
     {
         var w = Room(rings: kind == ProjectileKind.Chakram ? 1 : 0, spears: kind == ProjectileKind.Spear ? 1 : 0);
+        w.FixtureActors[0].X = 244 * Scale;
         Fire(w, kind: kind);
         Advance(w);
         int key = w.Sockets[0].Weapon - 1;

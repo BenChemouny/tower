@@ -73,6 +73,7 @@ public sealed partial class CoopWorld
             return true;
         }
 
+        Cue(id, BossMoment.Hit, source: source);
         if (state.OpenCore)
         {
             state.RecoveryStart = ActionTick + 1;

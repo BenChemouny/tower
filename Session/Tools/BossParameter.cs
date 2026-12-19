@@ -152,7 +152,6 @@ internal sealed record BossParameter(string Name, Func<BossDraft, int> Read, Fun
         [
             new("Health", d => d.Party.Health, (d, v) => d.WithParty(d.Party with { Health = v }), 3, 999),
             new("Exposed", d => d.Party.Recovery, (d, v) => d.WithParty(d.Party with { Recovery = v })),
-            Party[1],
             new("Phase 2 %", d => d.Settings.PhaseTwoPercent,
                 (d, v) => d with { Settings = d.Settings with { PhaseTwoPercent = Math.Max(v, d.Rack.LastPhasePercent + 1) } }, 2, 99),
             new("Phase 3 %", d => d.Rack.LastPhasePercent, (d, v) => d.WithRack(d.Rack with { LastPhasePercent = Math.Min(v, d.Settings.PhaseTwoPercent - 1) }), 1, 98),
@@ -165,11 +164,8 @@ internal sealed record BossParameter(string Name, Func<BossDraft, int> Read, Fun
             new("Deadline", d => d.Rack.Deadline, (d, v) => d.WithRack(d.Rack with { Deadline = Math.Max(v, d.Rack.WarningTicks + d.Rack.SpearWindup + 1) }), 2, 600),
             new("Rescue", d => d.Rack.RecoveryTicks, (d, v) => d.WithRack(d.Rack with { RecoveryTicks = v }), 60, 1800),
         ]),
-        ("Racks",
+        ("Lantern",
         [
-            new("Offset", d => d.Rack.RackOffset, (d, v) => d.WithRack(d.Rack with { RackOffset = v }), 16, 42),
-            new("Width", d => d.Rack.RackWidth, (d, v) => d.WithRack(d.Rack with { RackWidth = v }), 10, 24),
-            new("Height", d => d.Rack.RackHeight, (d, v) => d.WithRack(d.Rack with { RackHeight = v }), 16, 40),
             new("Lock HP", d => d.Rack.LockHealth, (d, v) => d.WithRack(d.Rack with { LockHealth = v }), 1, 6),
             new("Repair", d => d.Rack.RepairTicks, (d, v) => d.WithRack(d.Rack with { RepairTicks = v }), 1, 1800),
         ]),

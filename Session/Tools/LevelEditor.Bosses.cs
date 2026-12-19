@@ -79,6 +79,7 @@ internal sealed partial class LevelEditor
         {
             Remember();
             BossSettings = null;
+            Presentation = null;
             for (int i = 0; i < pieces.Count; i++)
                 pieces[i] = pieces[i] with
                 {

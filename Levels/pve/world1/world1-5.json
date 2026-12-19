@@ -197,5 +197,56 @@
       "strikeWarning": 36,
       "crashTicks": 48
     }
+  },
+  "presentation": {
+    "entrance": "Ceremony",
+    "titleTicks": 88,
+    "ambient": 100,
+    "warning": 118,
+    "motion": 94,
+    "music": 75,
+    "sound": 100,
+    "edits": [
+      {
+        "event": "Plate",
+        "track": "Light",
+        "start": 0,
+        "length": 75,
+        "gain": 86,
+        "curve": "EaseOut",
+        "hue": 1,
+        "pitch": 0
+      },
+      {
+        "event": "Impact",
+        "track": "Debris",
+        "start": 0,
+        "length": 87,
+        "gain": 147,
+        "curve": "EaseIn",
+        "hue": 1,
+        "pitch": 0
+      },
+      {
+        "event": "Shatter",
+        "track": "Light",
+        "start": 0,
+        "length": 91,
+        "gain": 120,
+        "curve": "Pulse",
+        "hue": 3,
+        "pitch": 0
+      },
+      {
+        "event": "Defeat",
+        "track": "Animation",
+        "start": 0,
+        "length": 100,
+        "gain": 104,
+        "curve": "EaseIn",
+        "hue": 3,
+        "pitch": 0
+      }
+    ]
   }
 }

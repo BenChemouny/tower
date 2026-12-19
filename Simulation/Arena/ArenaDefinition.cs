@@ -84,7 +84,7 @@ public sealed class ArenaDefinition
     {
         ArenaPieceKind.Archer or ArenaPieceKind.ArmorArcher => (9, 18),
         ArenaPieceKind.FlyingEye => (12, 10),
-        ArenaPieceKind.Collector => (60, 36),
+        ArenaPieceKind.Collector => (CoopWorld.LanternWidth, CoopWorld.LanternHeight),
         ArenaPieceKind.Colossus => (40, 40),
         _ => (36, 30)
     };

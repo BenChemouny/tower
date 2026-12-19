@@ -8,7 +8,9 @@ public sealed partial class CoopWorld
     public static bool IsFlyer(ArenaPieceKind kind) => kind is ArenaPieceKind.FlyingEye or ArenaPieceKind.BellEye or ArenaPieceKind.Colossus or ArenaPieceKind.Collector;
     public int BodyHeight(int id, Actor actor) => IsBellCore(id) ? BellCoreSize : IsFlyer(actor.Kind) ? ArenaDefinition.EnemySpawnSize(actor.Kind).Height :
         actor.Duck != 0 ? CrouchHeight : ActorHeight;
-    public int BodyWidth(int id) => IsBellCore(id) ? BellCoreSize : IsFlyer(actors[id].Kind) ? ArenaDefinition.EnemySpawnSize(actors[id].Kind).Width : ActorWidth;
+    public int BodyWidth(int id) => IsBellCore(id) ? BellCoreSize :
+        actors[id].Kind == ArenaPieceKind.Collector && Tuning.LegacyCollectorRacks ? 60 :
+        IsFlyer(actors[id].Kind) ? ArenaDefinition.EnemySpawnSize(actors[id].Kind).Width : ActorWidth;
     private bool IsBellCore(int id) => id >= PlayerCapacity && bosses[id - PlayerCapacity].OpenCore;
     public int ArrowOriginHeight(int id, Actor actor) => BodyHeight(id, actor) / 2;
 

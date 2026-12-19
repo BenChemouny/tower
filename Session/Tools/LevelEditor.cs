@@ -10,7 +10,7 @@ namespace Tower.Session.Tools;
 internal sealed partial class LevelEditor(LevelFile file, bool isNew = false)
 {
     private readonly List<ArenaPiece> pieces = new(file.Arena.Pieces.ToArray());
-    private sealed record Revision(ArenaPiece[] Pieces, int Selection, int Wave, bool Waves, ArenaBackdrop Background, LightingScene Lighting, BossTuning Boss);
+    private sealed record Revision(ArenaPiece[] Pieces, int Selection, int Wave, bool Waves, ArenaBackdrop Background, LightingScene Lighting, BossTuning Boss, BossDirection Presentation);
     private bool unsavedFile = isNew;
     private Revision gesture;
     private bool gestureChanged;
@@ -21,6 +21,26 @@ internal sealed partial class LevelEditor(LevelFile file, bool isNew = false)
     public ArenaBackdrop Background { get; private set; } = file.Background;
     public LightingScene Lighting { get; private set; } = file.Lighting;
 
+    public BossDirection Presentation { get; private set; } = file.Presentation;
+
+    private static bool SameDirection(BossDirection a, BossDirection b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        a ??= BossDirection.Standard;
+        b ??= BossDirection.Standard;
+        return a with { Edits = b.Edits } == b && a.Edits.Length == b.Edits.Length &&
+            a.Edits.All(v => v == b.At(v.Event, v.Track));
+    }
+
+    public void SetPresentation(BossDirection settings)
+    {
+        if (!IsBossLevel) throw new InvalidOperationException("Choose a boss level to edit presentation.");
+        settings?.Validate();
+        if (SameDirection(settings, Presentation)) return;
+        Remember();
+        Presentation = SameDirection(settings, null) ? null : settings;
+    }
+
     public void SetLighting(LightingScene scene)
     {
         if (Lighting == scene) return;
@@ -29,7 +49,7 @@ internal sealed partial class LevelEditor(LevelFile file, bool isNew = false)
     }
 
     public int Wave { get; private set; }
-    public bool Dirty => unsavedFile || BossSettings != File.Arena.BossSettings || !SameLighting(Lighting, File.Lighting) || Background != File.Background ||
+    public bool Dirty => unsavedFile || !SameDirection(Presentation, File.Presentation) || BossSettings != File.Arena.BossSettings || !SameLighting(Lighting, File.Lighting) || Background != File.Background ||
         WavesEnabled != File.Arena.WavesEnabled || !CollectionsMarshal.AsSpan(pieces).SequenceEqual(File.Arena.Pieces);
 
     private static bool SameLighting(LightingScene a, LightingScene b) => a == b || a != null && b != null &&
@@ -428,6 +448,7 @@ internal sealed partial class LevelEditor(LevelFile file, bool isNew = false)
         Background = previous.Background;
         Lighting = previous.Lighting;
         BossSettings = previous.Boss;
+        Presentation = previous.Presentation;
         Wave = previous.Wave;
         BrowseWave(0);
     }
@@ -443,6 +464,7 @@ internal sealed partial class LevelEditor(LevelFile file, bool isNew = false)
     {
         Arena = Validate(),
         Lighting = Lighting,
+        Presentation = IsBossLevel ? Presentation?.Validate() : null,
         Problem = null,
         BackgroundOverride = Background == File.Background ? File.BackgroundOverride :
             Background == File.DefaultBackground ? null : Background
@@ -457,7 +479,7 @@ internal sealed partial class LevelEditor(LevelFile file, bool isNew = false)
         return path;
     }
 
-    private Revision Capture() => new(pieces.ToArray(), Selection, Wave, WavesEnabled, Background, Lighting, BossSettings);
+    private Revision Capture() => new(pieces.ToArray(), Selection, Wave, WavesEnabled, Background, Lighting, BossSettings, Presentation);
 
     // Scrubs and canvas handles can change every frame. Store one revision on release.
     public void BeginGesture()
@@ -469,7 +491,7 @@ internal sealed partial class LevelEditor(LevelFile file, bool isNew = false)
     public void EndGesture(bool cancel = false)
     {
         if (gesture != null && gestureChanged && (gesture.Wave != Wave || gesture.Waves != WavesEnabled ||
-            gesture.Boss != BossSettings || gesture.Background != Background || !SameLighting(gesture.Lighting, Lighting) ||
+            !SameDirection(gesture.Presentation, Presentation) || gesture.Boss != BossSettings || gesture.Background != Background || !SameLighting(gesture.Lighting, Lighting) ||
             !CollectionsMarshal.AsSpan(pieces).SequenceEqual(gesture.Pieces)))
         {
             if (cancel)
@@ -480,6 +502,7 @@ internal sealed partial class LevelEditor(LevelFile file, bool isNew = false)
                 Wave = gesture.Wave;
                 Lighting = gesture.Lighting;
                 BossSettings = gesture.Boss;
+                Presentation = gesture.Presentation;
                 Background = gesture.Background;
                 WavesEnabled = gesture.Waves;
             }

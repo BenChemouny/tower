@@ -119,7 +119,7 @@ internal sealed partial class CoopLobby
                 Session.Playing && !Session.World.WatchingRound && Session.World.PlayerCount == 2 && SmoothRemoteCorrections, transform,
                 Session.InPlayground || Session.InReplay || Session.Lab != null ? Display : ArenaDisplay.Sprites,
                 forecast, Session.Lab?.Demo.World, RenderLevel, InspectLighting ? Lighting : LightingView.Final,
-                !Session.InPlayground || PlaygroundEffects);
+                !Session.InPlayground || PlaygroundEffects, Session.InPractice || Match.ResultConfirmed, Session.InPractice && Session.PracticePaused);
         }
     }
 }

@@ -35,6 +35,7 @@ internal sealed partial class CoopLobby : IDisposable
         presentation = new ArenaPresentation(view, audio);
         Session = new SessionController(steam, recordingPath);
         Session.Feedback += Present;
+        Session.RestoreBossCue += presentation.RestoreBossCue;
         Session.OnlineAdvanced += presentation.ApplyMotion;
         Session.PresentationReset += presentation.Reset;
         steamMode = Match.SteamOnline;

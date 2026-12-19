@@ -4,6 +4,9 @@ using System.IO;
 using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+using Tower.Input;
+using Tower.UI;
 using Tower.Presentation;
 using Tower.Session.Configuration;
 using Tower.Session.Netcode;
@@ -17,16 +20,20 @@ namespace Tower.Diagnostics;
 internal sealed class BossCapture : Game
 {
     private readonly string folder;
+    private readonly bool allFrames;
     private readonly GraphicsDeviceManager manager;
     private ArenaView view;
-    private RenderTarget2D target;
+    private GameAudio audio;
+    private RenderTarget2D target, pending;
+    private string outputName;
     private BossPractice practice;
     private readonly ArenaFeedback feedback = new(GameFeelTuning.Current, GameplayConfiguration.Current);
     private int scene, frame;
     private readonly double[] samples = new double[120];
 
-    public BossCapture(string output)
+    public BossCapture(string output, bool frames)
     {
+        allFrames = frames;
         folder = output;
         Directory.CreateDirectory(folder);
         manager = new GraphicsDeviceManager(this)
@@ -39,51 +46,147 @@ internal sealed class BossCapture : Game
 
     protected override void LoadContent()
     {
+        audio = new GameAudio();
         view = new ArenaView(GraphicsDevice);
         target = new RenderTarget2D(GraphicsDevice, 420, 240);
     }
 
     protected override void Draw(GameTime gameTime)
     {
+        // DesktopVK queues draw commands until Present. Read last frame's
+        // target before issuing a new draw, including the final editor sheet.
+        if (pending != null)
+        {
+            using var stream = File.Create(Path.Combine(folder, outputName));
+            pending.SaveAsPng(stream, pending.Width, pending.Height);
+            if (pending != target) pending.Dispose();
+            pending = null;
+        }
+        if (scene >= 16)
+        {
+            if (scene == 16) InspectEditor(1920, 1080);
+            else if (scene == 17) InspectEditor(2560, 1440);
+            else Exit();
+            scene++;
+            return;
+        }
         if (frame == 0)
         {
-            int room = 4 + scene;
+            int room = 4 + (scene >= 13 ? scene - 13 : scene % 3);
             var level = LevelFiles.List().First(l => !l.PvP && l.Name == $"world1-{room}");
+            BossMoment? rehearsal = scene switch
+            {
+                < 3 or 12 => null,
+                < 6 => BossMoment.Entrance,
+                < 9 => BossMoment.Phase,
+                < 12 => BossMoment.Defeat,
+                13 => BossMoment.Fire,
+                14 => BossMoment.Shatter,
+                _ => BossMoment.Expose
+            };
             practice = new BossPractice(level, new BossDraft(level.Arena.BossSettings)
             {
-                Phase = 2, Players = 4, Storage = scene == 2 ? StoragePreview.Mixed : StoragePreview.Empty
-            }, scene == 0 ? 2 : 0);
+                Phase = scene >= 9 ? 3 : 2, Players = 4, Storage = scene == 2 ? StoragePreview.Mixed : StoragePreview.Empty
+            }, room == 4 ? 2 : 0, rehearsal: rehearsal, serpent: scene == 12);
             for (int i = 0; i < 4; i++)
                 view.PlayerLooks[i] = new PlayerAppearance(i, scene == 2 && i < 3 ? i : 0);
             feedback.Reset();
+            feedback.Bosses.Direction = level.Presentation ?? BossDirection.Standard;
             view.ResetMovementEffects();
         }
         var w = practice.World;
         practice.Update(0, true);
         var map = practice.Room;
+        string name = (scene switch
+        {
+            < 3 or 12 => "", < 6 => "intro-", < 9 => "phase-", < 12 => "finale-", _ => "accent-"
+        }) + map.Name;
+        audio.BeginAudioFrame();
         long start = Stopwatch.GetTimestamp();
         feedback.Advance();
         feedback.Apply(FeedbackFrame.Capture(w), w);
+        feedback.Bosses.Opening(w);
+        long audioStart = Stopwatch.GetTimestamp();
+        audio.Score(w, feedback.Bosses, false, true);
+        start += Stopwatch.GetTimestamp() - audioStart;
         GraphicsDevice.SetRenderTarget(target);
         GraphicsDevice.Clear(Color.Black);
         view.Render(w, 0, false, null, Matrix.Identity, ArenaDisplay.Sprites, null, feedback, null,
             map.Background, map.Lighting, map.Lighting == null ? LightingView.Original : LightingView.Final);
         GraphicsDevice.SetRenderTarget(null);
         if (frame >= 20) samples[frame - 20] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
-        if (frame is 0 or 19 or 39 or 57 or 74 or 112 or 139)
+        if (allFrames || frame is 0 or 8 or 19 or 39 or 57 or 74 or 112 or 139)
         {
-            using var stream = File.Create(Path.Combine(folder, $"{map.Name}-{frame + 1:000}.png"));
-            target.SaveAsPng(stream, 420, 240);
+            pending = target;
+            outputName = $"{name}-{frame + 1:000}.png";
         }
         if (++frame < 140) return;
         Array.Sort(samples);
-        Console.WriteLine($"{map.Name} median {samples[60]:F1} us, p95 {samples[113]:F1} us");
+        Console.WriteLine($"{name} median {samples[60]:F1} us, p95 {samples[113]:F1} us");
         frame = 0;
-        if (++scene == 3) Exit();
+        scene++;
+    }
+
+    // Drive the normal pointer handling at both supported editor scales.
+    // The draft stays in memory. No changes to the player's level files.
+    private void InspectEditor(int width, int height)
+    {
+        var level = LevelFiles.List().First(l => !l.PvP && l.Name == "world1-5");
+        var model = new LevelEditor(level);
+        var controls = new LocalControls(new ControlProfiles(Path.Combine(folder, "empty-controls.json")));
+        controls.BeginParty();
+        void Ignore() { }
+        using var editor = new BrushWorkbench(GraphicsDevice, controls, audio, Ignore, Ignore, Ignore, Ignore, Ignore, Ignore);
+        var screen = new RenderTarget2D(GraphicsDevice, width, height, false,
+            SurfaceFormat.Color, DepthFormat.Depth24Stencil8, 0, RenderTargetUsage.PreserveContents);
+        using var sprites = new SpriteBatch(GraphicsDevice);
+        editor.Open(model);
+        editor.Layout(width, height);
+        editor.PrepareArt(view);
+        void Paint()
+        {
+            GraphicsDevice.SetRenderTarget(target);
+            GraphicsDevice.Clear(Color.Black);
+            editor.DrawScene(view);
+            GraphicsDevice.SetRenderTarget(screen);
+            GraphicsDevice.Clear(new Color(12, 16, 24));
+            sprites.Begin(samplerState: SamplerState.PointClamp);
+            sprites.Draw(target, editor.Arena, Color.White);
+            sprites.End();
+            editor.Draw();
+            GraphicsDevice.SetRenderTarget(null);
+        }
+        void Move(int x, int y, bool down = false) =>
+            editor.Update(true, new MouseState(x * width / 1280, y * height / 720, 0,
+                down ? ButtonState.Pressed : ButtonState.Released, 0, 0, 0, 0));
+        void Click(int x, int y)
+        {
+            Move(x, y, true);
+            Move(x, y);
+            Paint();
+        }
+        Move(0, 0);
+        Paint();
+        Click(826, 21);
+        Click(88, 367); // Colossus phase change
+        Move(306, 660, true);
+        Move(402, 660, true);
+        Move(402, 660);
+        Paint();
+        if (!model.Dirty) throw new InvalidOperationException("The director track drag missed.");
+        Click(895, 22);
+        if (model.Dirty) throw new InvalidOperationException("One undo must restore the track.");
+        Click(932, 22);
+        if (!model.Dirty) throw new InvalidOperationException("Redo must restore the track.");
+        Click(449, 602);
+        pending = screen;
+        outputName = $"director-{height}.png";
+        Console.WriteLine($"Director {height}p    drag, undo, redo and seek passed");
     }
 
     protected override void UnloadContent()
     {
+        audio?.Dispose();
         target?.Dispose();
         view?.Dispose();
         base.UnloadContent();

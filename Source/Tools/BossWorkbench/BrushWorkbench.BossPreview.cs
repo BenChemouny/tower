@@ -29,6 +29,9 @@ internal sealed partial class BrushWorkbench
     private void ResetBossWorkspace()
     {
         preview = null;
+        directing = serpentStudy = soloTrack = false;
+        showEvent = BossMoment.Entrance;
+        showTrack = ShowTrack.Animation;
         bossOpen = regularArmed = bossLoop = false;
         previewDisplay = model.HasPrototype ? ArenaDisplay.Overlay : ArenaDisplay.Sprites;
         previewSpeed = 1;
@@ -48,6 +51,7 @@ internal sealed partial class BrushWorkbench
             catch (ArgumentException e) { Message(e.Message, true); return; }
             Changed();
         }
+        directing = serpentStudy = false;
         bossOpen = true;
         previewWave = model.Wave;
         RestartBossPreview(fullTest, run: fullTest);
@@ -58,6 +62,7 @@ internal sealed partial class BrushWorkbench
     private void CloseBoss()
     {
         CancelGesture();
+        directing = serpentStudy = false;
         bossOpen = regularArmed = false;
         if (model.IsBossLevel && preview != null) SetWave(previewWave);
         preview = null;
@@ -82,9 +87,10 @@ internal sealed partial class BrushWorkbench
         try
         {
             var level = model.Draft();
-            preview = new BossPractice(level, BossValues, previewWave, fullTest)
+            preview = new BossPractice(level, BossValues, previewWave, fullTest,
+                directing && !serpentStudy ? showEvent : null, serpentStudy)
             {
-                SpeedDivisor = fullTest ? 1 : previewSpeed, Paused = !running, Loop = !fullTest && bossLoop
+                SpeedDivisor = fullTest ? 1 : previewSpeed, Paused = !running, Loop = !fullTest && (directing ? showLoop : bossLoop)
             };
             if (!fullTest)
             {
@@ -127,15 +133,18 @@ internal sealed partial class BrushWorkbench
     private void SeekBossPreview(int delta)
     {
         if (preview == null) return;
-        preview.Seek(preview.Position + delta);
         bossPresentation?.Reset();
+        if (directing)
+            preview.SeekRehearsal(preview.Position + delta, bossPresentation == null ? null : bossPresentation.RestoreBossCue);
+        else
+            preview.Seek(preview.Position + delta, bossPresentation == null ? null : bossPresentation.RestoreBossCue);
         invalidate();
     }
 
     private void SeekBossAtPointer()
     {
         int offset = Math.Clamp(pointer.X - timelineBounds.Left, 0, timelineBounds.Width);
-        int frame = preview.Earliest + (int)Math.Round((preview.Latest - preview.Earliest) *
+        int frame = preview.Earliest + (int)Math.Round(((directing ? preview.LoopTicks : preview.Latest) - preview.Earliest) *
             (double)offset / timelineBounds.Width);
         if (frame != preview.Position) SeekBossPreview(frame - preview.Position);
     }
@@ -151,7 +160,7 @@ internal sealed partial class BrushWorkbench
             for (int slot = 0; slot < world.PlayerCount; slot++)
                 view.PlayerLooks[slot] = new PlayerAppearance(slot, world.UsesChakram(slot) ? 2 : world.UsesPeltast(slot) ? 1 : 0);
             bossPresentation.Render(world, 0, false, false, Matrix.Identity, previewDisplay,
-                previewDisplay == ArenaDisplay.Sprites ? null : preview.Forecast(), null, preview.Room);
+                previewDisplay == ArenaDisplay.Sprites ? null : preview.Forecast(), null, PreviewDirection(), paused: preview.Paused, resultConfirmed: true);
         }
         finally { oldLooks.CopyTo(view.PlayerLooks); }
     }

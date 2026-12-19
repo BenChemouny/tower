@@ -3,6 +3,7 @@ using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Tower.Session.Configuration;
+using Tower.Session.Playback;
 using Tower.Session.Tools;
 using Tower.Simulation;
 
@@ -12,7 +13,8 @@ internal sealed partial class ArenaView
 {
     private ArenaPiece[] previewSolids;
 
-    public void DrawLevelPreview(ArenaPiece[] pieces, ArenaBackdrop? backdrop, bool editing, ArenaPiece? selected, LightingScene scene, LightingView lightView = LightingView.Final, int pickupFrame = 0)
+    public void DrawLevelPreview(ArenaPiece[] pieces, ArenaBackdrop? backdrop, bool editing, ArenaPiece? selected,
+        LightingScene scene, LightingView lightView = LightingView.Final, int pickupFrame = 0, ColossusSettings hands = null)
     {
         var solids = pieces.Where(p => p.Kind == ArenaPieceKind.SolidBlock).ToArray();
         if (solidTerrainArena != null || previewSolids == null || !solids.AsSpan().SequenceEqual(previewSolids))
@@ -71,7 +73,8 @@ internal sealed partial class ArenaView
         }
         foreach (var piece in pieces)
             if (ArenaDefinition.IsSpawn(piece.Kind))
-                DrawSpawnPreview(piece, scene != null && lightView == LightingView.Final ? lightingRenderer : null);
+                DrawSpawnPreview(piece, scene != null && lightView == LightingView.Final ? lightingRenderer : null,
+                    hands, pickupFrame);
         if (selected is { } selection)
         {
             var r = EditorGeometry.SelectionBounds(selection);
@@ -156,7 +159,9 @@ internal sealed partial class ArenaView
         {
             int x = (int)kind * BrushCell + BrushCell / 2, y = BrushCell / 2;
             var r = new ArenaRect(x - 10, y - 5, 20, 10);
-            if (ArenaDefinition.IsSpawn(kind))
+            // The full chain assembly would spill into adjacent brush cells.
+            if (kind == ArenaPieceKind.Colossus) DrawSeal(x, y, Color.White);
+            else if (ArenaDefinition.IsSpawn(kind))
             {
                 int height = ArenaDefinition.IsEnemySpawn(kind) ? ArenaDefinition.EnemySpawnSize(kind).Height : 8;
                 DrawSpawnPreview(new ArenaPiece(kind, x, y + height / 2, 1, 1));
@@ -172,7 +177,8 @@ internal sealed partial class ArenaView
         device.SetRenderTarget(null);
     }
 
-    private void DrawSpawnPreview(ArenaPiece piece, ArenaLightingRenderer lights = null)
+    private void DrawSpawnPreview(ArenaPiece piece, ArenaLightingRenderer lights = null, ColossusSettings hands = null,
+        int frame = 0)
     {
         var feet = new Vector2(piece.Bounds.X, piece.Bounds.Y);
         var tint = lights?.EntityTint(feet, SampleHeight(piece.Kind)) ?? Color.White;
@@ -183,11 +189,22 @@ internal sealed partial class ArenaView
                 DrawFlyerFrame(feet, 0, facing, tint);
                 break;
             case ArenaPieceKind.Collector:
-                batch.Draw(collector, new Rectangle((int)feet.X - 21, (int)feet.Y - 39, 42, 42),
+                batch.Draw(oculus, new Vector2(feet.X - 24, feet.Y - 42),
                     new Rectangle(0, 0, 48, 48), tint);
                 break;
             case ArenaPieceKind.Colossus:
-                DrawSeal((int)feet.X, (int)feet.Y - CoopWorld.HeadRadius, tint);
+                batch.Draw(colossus, new Vector2(feet.X - 120, feet.Y - CoopWorld.HeadRadius - 46),
+                    new Rectangle(0, 0, 240, 132), tint * .83f);
+                int cx = (int)feet.X, cy = (int)feet.Y - CoopWorld.HeadRadius;
+                if (hands != null)
+                    for (int side = 0; side < 2; side++)
+                    {
+                        bool right = side == 1;
+                        var bounds = new Rectangle(right ? hands.RightX : hands.LeftX, hands.HomeY, hands.Width, hands.Height);
+                        DrawHandChain(cx, cy, bounds.Center.ToVector2(), right, 1);
+                        DrawFist(bounds, DawnFist.IdleFrame(frame, right), right, tint);
+                    }
+                DrawSeal(cx, cy, tint);
                 break;
             case ArenaPieceKind.BellEye:
                 DrawBellEyeFrame(feet, 0, tint, Color.White);

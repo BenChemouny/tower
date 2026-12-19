@@ -219,6 +219,16 @@ internal sealed partial class ArenaView
         var (frame, flash, defeated) = EnemyAnimation.BellEyePose(world, id, pose);
         Color color = flash ? new Color(255, 170, 145) : Color.White;
         var boss = world.Boss(id);
+        if (boss.Mode == BossMode.Bell && !defeated)
+        {
+            float pulse = bossFilm.Strength(world, id, BossMoment.Fire, Tower.Session.Configuration.ShowTrack.Animation);
+            float hit = bossFilm.Strength(world, id, BossMoment.Hit, Tower.Session.Configuration.ShowTrack.Animation);
+            color = Color.Lerp(color, new Color(255, 199, 108), Math.Min(1, pulse));
+            tint = Color.Lerp(tint, new Color(255, 187, 147), Math.Min(1, hit));
+            if (pulse > 0)
+                for (int side = -1; side <= 1; side += 2)
+                    Box((int)position.X + side * (24 - (int)(pulse * 6)), (int)position.Y - 5, 2, 2, Brass * pulse);
+        }
         if (boss.OpenCore)
             DrawOpenBell(world, boss, position, tint, flash, defeated, alpha);
         else
@@ -229,21 +239,19 @@ internal sealed partial class ArenaView
             {
                 int half = world.WeakWidth(id) / 2;
                 int x = (int)position.X + offset, y = (int)position.Y + 3;
-                Box(x - half, y, 3, 1, BulletColor * alpha);
-                Box(x + half - 3, y, 3, 1, BulletColor * alpha);
+                Box(x - half, y, 3, 1, Ice * alpha);
+                Box(x + half - 3, y, 3, 1, Ice * alpha);
+                Box(x - half, y - 2, 1, 2, Ice * alpha);
+                Box(x + half - 1, y - 2, 1, 2, Ice * alpha);
             }
         }
+        if (boss.Mode == BossMode.Bell) return;
         if (!defeated && boss.Mode != BossMode.Classic)
         {
             int x = (int)position.X - 18, y = (int)position.Y - 43;
             Box(x - 1, y - 1, 38, 4, Color.Black * (.7f * alpha));
             Box(x, y, 36 * pose.Health / boss.MaxHealth, 2, BulletColor * alpha);
-            if (boss.Mode == BossMode.Bell)
-            {
-                for (int phase = 2; phase <= 3; phase++)
-                    Box(x + 36 * world.BellGate(boss, phase) / boss.MaxHealth, y, 1, 2, Color.White * alpha);
-            }
-            else Box(x + 36 * world.Tuning.Boss.PhaseTwoPercent / 100, y, 1, 2, Color.White * alpha);
+            Box(x + 36 * world.Tuning.Boss.PhaseTwoPercent / 100, y, 1, 2, Color.White * alpha);
         }
         else if (!defeated)
             for (int i = 0; i < pose.Health; i++)

@@ -94,19 +94,71 @@ public sealed partial class CollectorTests
     }
 
     [Test]
-    public void RackFailureDuringStorageEjectsWithoutRearming()
+    public void MixedWeaponsShareOneLanternAndFireInSequenceAfterRestore()
+    {
+        var w = Room(3, spears: 2, rings: 4, phase: 2);
+        w.FixtureCollectorPreview(Id, StoragePreview.Mixed);
+        Assert.That(w.Parts.Length, Is.EqualTo(1));
+        Assert.That(w.Parts[0].Role, Is.EqualTo(PartRole.Container));
+        Assert.That(w.BodyWidth(Id), Is.EqualTo(w.Parts[0].Width));
+        var a = w.Actors[Id];
+        for (int i = 0; i < 3; i++)
+        {
+            var s = w.Sockets[i];
+            Assert.That(s.Occupied && s.Part == 0, Is.True);
+            var pos = w.WeaponPosition(s.Weapon - 1);
+            Assert.That((pos.X, pos.Y), Is.EqualTo((a.X, a.Y - LanternMuzzle * Scale)));
+            if (i > 0) Assert.That(s.Release - w.Sockets[i - 1].Release, Is.GreaterThanOrEqualTo(w.Tuning.Boss.Collector.ReleaseGap));
+        }
+        var before = w.InitialSnapshot();
+        int frames = w.Sockets[2].Release - w.ActionTick;
+        Advance(w, frames);
+        Assert.That(w.Stats.EnemyShots, Is.EqualTo(3));
+        var after = w.InitialSnapshot();
+        w.Load(before);
+        Advance(w, frames);
+        Assert.That(w.InitialSnapshot(), Is.EqualTo(after));
+    }
+
+    [Test]
+    public void DelayedTargetDoesNotCollapseTwoReturnsIntoOneShot()
+    {
+        var w = Room(phase: 2, settings: new() { Overload = 4 });
+        w.FixtureCollectorPreview(Id, StoragePreview.Full);
+        w.FixtureActors[0].ProtectedUntil = w.ActionTick + 50;
+        Advance(w, 52);
+        Assert.That(w.Sockets[0].Target, Is.EqualTo(1));
+        int first = w.Sockets[0].Release;
+        Advance(w, first - w.ActionTick);
+        Assert.That(w.Stats.EnemyShots, Is.EqualTo(1));
+        Assert.That(w.Sockets[1].Release - first, Is.GreaterThanOrEqualTo(w.Tuning.Boss.Collector.ReleaseGap));
+        Advance(w, w.Sockets[1].Release - first);
+        Assert.That(w.Stats.EnemyShots, Is.EqualTo(2));
+    }
+
+    [TestCase(-1)]
+    [TestCase(1)]
+    public void LanternLockFailureDuringStorageEjectsWithoutRearming(int side)
     {
         var w = Room(phase: 2, safe: false);
         Fire(w, kind: ProjectileKind.Spear);
         Advance(w);
-        w.FixtureArrows[1] = new Arrow { Owner = 0, Cleared = 1, Mode = 1, X = 174 * Scale, Y = 92 * Scale, Vx = 7 * Scale };
+        w.FixtureArrows[1] = new Arrow { Owner = 0, Cleared = 1, Mode = 1,
+            X = (210 + side * 20) * Scale, Y = 99 * Scale, Vx = -side * 7 * Scale };
         Advance(w);
-        Assert.That(w.Parts[1].Health, Is.Zero);
+        Assert.That(w.Parts[0].Health, Is.Zero);
         Assert.That(w.Sockets[0].Occupied, Is.False);
         w.FixtureArrows[0].Vy = 7 * Scale;
         w.FixtureArrows[0].X = w.Actors[0].X;
         Advance(w, 36);
         Assert.That(w.Stats.Hits, Is.Zero);
+        Advance(w, w.Tuning.Boss.Collector.RepairTicks - 36);
+        Assert.That(w.Parts[0].Health, Is.EqualTo(w.Tuning.Boss.Collector.LockHealth));
+        Fire(w, 2);
+        Advance(w);
+        // Breaking the lock drops its contents but keeps the first charge.
+        Assert.That(w.Boss(Id).Emitter.Step, Is.EqualTo(BossStep.Recover));
+        Assert.That(w.Weapon(2).Phase, Is.EqualTo(WeaponPhase.Ejected));
     }
 
     [Test]

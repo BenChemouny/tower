@@ -1,6 +1,7 @@
 using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Tower.Session.Playback;
 using Tower.Simulation;
 using static Tower.Simulation.CoopWorld;
 
@@ -8,7 +9,7 @@ namespace Tower.Presentation;
 
 internal sealed partial class ArenaView
 {
-    private readonly Texture2D colossus;
+    private readonly Texture2D colossus, dawnFist;
 
     private void DrawGuardian(CoopWorld w, ArenaDisplay display, bool background)
     {
@@ -30,17 +31,8 @@ internal sealed partial class ArenaView
                 {
                     var hand = w.Parts[i];
                     if (hand.Owner != boss.ActorSlot || !hand.IsHand) continue;
-                    var shoulder = new Vector2(x + (hand.Role == PartRole.LeftHand ? -80 : 79), y + 32);
                     var palm = w.PartRect(i).Center;
-                    var delta = new Vector2(palm.X, palm.Y) - shoulder;
-                    int links = (int)(delta.Length() / 13) + 1;
-                    for (int j = 1; j < links; j++)
-                    {
-                        Vector2 at = shoulder + delta * j / links;
-                        at.Y += 16 * j * (links - j) / (links * links);
-                        batch.Draw(colossus, new Vector2((int)at.X - 12, (int)at.Y - 12),
-                            new Rectangle(138, 138, 25, 25), Color.White * (.74f * alpha));
-                    }
+                    DrawHandChain(x, y, new Vector2(palm.X, palm.Y), hand.Role == PartRole.RightHand, alpha);
                 }
                 continue;
             }
@@ -52,14 +44,30 @@ internal sealed partial class ArenaView
                     if (display != ArenaDisplay.Hitboxes)
                         DrawSeal(cx, cy, Color.White * alpha);
                     DrawPlates(w, boss.ActorSlot, cx, cy, display, alpha);
-                    Box(cx - 21, cy - 26, 42, 4, new Color(16, 16, 31) * alpha);
-                    Box(cx - 20, cy - 25, 40 * actor.Health / boss.MaxHealth, 2, new Color(255, 151, 101) * alpha);
                 }
             for (int i = 0; i < w.Parts.Length; i++)
                 if (w.Parts[i].Owner == boss.ActorSlot && w.Parts[i].IsHand)
                     DrawGauntlet(w, i, display);
         }
     }
+
+    private void DrawHandChain(int x, int y, Vector2 palm, bool right, float alpha)
+    {
+        var shoulder = new Vector2(x + (right ? 79 : -80), y + 32);
+        var delta = palm - shoulder;
+        int links = (int)(delta.Length() / 13) + 1;
+        for (int j = 1; j < links; j++)
+        {
+            Vector2 at = shoulder + delta * j / links;
+            at.Y += 16 * j * (links - j) / (links * links);
+            batch.Draw(colossus, new Vector2((int)at.X - 12, (int)at.Y - 12),
+                new Rectangle(138, 138, 25, 25), Color.White * (.74f * alpha));
+        }
+    }
+
+    private void DrawFist(Rectangle bounds, int frame, bool right, Color tint) =>
+        batch.Draw(dawnFist, bounds, new Rectangle(frame * 32, 0, 32, 32), tint, 0, Vector2.Zero,
+            right ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
 
     private void DrawSeal(int x, int y, Color tint) =>
         batch.Draw(colossus, new Vector2(x - 20, y - 20), new Rectangle(0, 136, 40, 40), tint);
@@ -110,11 +118,13 @@ internal sealed partial class ArenaView
         var c = w.Tuning.Boss.Colossus;
         bool warning = p.Step is PartStep.Warning or PartStep.Pull or PartStep.Hold;
         bool moving = p.Step is PartStep.Slam or PartStep.Clap or PartStep.Sweep;
-        bool across = p.Attack is HandAttack.Clap or HandAttack.Sweep && r.Top > c.HomeY;
+        bool across = DawnFist.Horizontal(p, c.HomeY);
         if (warning || p.Step == PartStep.Track)
         {
             float pulse = warning ? CrusherWarningPulse(p.Duration - p.Age(w.ActionTick), p.Duration) : .1f;
-            Color color = (p.Attack == HandAttack.Offering ? Color.Aquamarine : Color.OrangeRed) * (.45f + .55f * pulse);
+            bool safe = p.Attack == HandAttack.Offering;
+            Color color = (safe ? Ice : p.Step is PartStep.Track or PartStep.Warning ? Brass : Ember)
+                * ((.6f + .4f * pulse) * Direction.Warning / 100);
             if (across)
             {
                 var area = w.SweepLane(i);
@@ -122,6 +132,8 @@ internal sealed partial class ArenaView
                 {
                     Box(area.X, area.Y, area.Width, area.Height, color * .19f);
                     Box(area.X, area.Bottom - 2, area.Width, 2, color);
+                    for (int u = 0; u < area.Width; u += 6)
+                        Box(area.X + u, area.Y, Math.Min(3, area.Width - u), 1, color);
                 }
             }
             else
@@ -132,13 +144,17 @@ internal sealed partial class ArenaView
                 {
                     Box(r.X, r.Bottom, r.Width, bottom - r.Bottom, color * .15f);
                     Box(r.X, bottom - 2, r.Width, 2, color);
+                    for (int v = r.Bottom; v < bottom; v += 6)
+                    {
+                        Box(r.X, v, 1, Math.Min(3, bottom - v), color);
+                        Box(r.Right - 1, v, 1, Math.Min(3, bottom - v), color);
+                    }
                 }
             }
         }
         if (display != ArenaDisplay.Hitboxes)
-            batch.Draw(colossus, new Rectangle(r.X, r.Y, r.Width, r.Height),
-                new Rectangle(32 * (p.Step == PartStep.Impact ? 2 : warning || moving ? 1 : 0), 180, 32, 32), Color.White, 0, Vector2.Zero,
-                p.Role == PartRole.LeftHand ? SpriteEffects.None : SpriteEffects.FlipHorizontally, 0);
+            DrawFist(new Rectangle(r.X, r.Y, r.Width, r.Height), DawnFist.Frame(p, w.ActionTick, across),
+                p.Role == PartRole.RightHand, Color.White);
         if (display == ArenaDisplay.Sprites) return;
         Outline(new Vector2(r.X, r.Y), 0, 0, r.Width, r.Height, moving ? Color.Orange : Color.Cyan);
         Box(r.X, r.Y, r.Width, 1, Color.Aquamarine);

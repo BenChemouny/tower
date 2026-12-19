@@ -23,10 +23,10 @@ public sealed partial class CollectorTests
         Assert.That(replay.World.InitialSnapshot(), Is.EqualTo(victory));
     }
 
-    [TestCase(1, 0, 0, 16, 5, 26)]
+    [TestCase(1, 0, 0, 16, 10, 26)]
     [TestCase(1, 1, 0, 10, 15, 24)]
     [TestCase(1, 0, 1, 16, 5, 26)]
-    [TestCase(4, 2, 4, 16, 10, 21)]
+    [TestCase(4, 2, 4, 16, 8, 18)]
     public void ShippedRoomCanBeClearedWithControls(int players, int spears, int rings, int tolerance, int cadence, int evade)
     {
         var room = LevelFiles.List().First(l => l.Name == "world1-6" && !l.PvP).Arena;

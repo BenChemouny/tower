@@ -196,6 +196,7 @@ public sealed partial class CoopWorld
     private void BellImpact(int id)
     {
         var actor = actors[id];
+        Cue(id, BossMoment.Impact, actor.X, actor.Y);
         Sounds |= WorldSound.CrusherImpact;
         impacts.Add(new WorldImpact(ImpactKind.CrusherImpact, actor.X, actor.Y, 0, 6 * Scale, widthPixels: 36));
     }

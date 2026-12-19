@@ -17,6 +17,7 @@ internal sealed record LevelFile(string World, string Name, ArenaDefinition Aren
 {
     public bool PvP => Arena?.PvP ?? InvalidPvP;
     public bool IsBossLevel => Arena?.IsBossLevel == true;
+    public BossDirection Presentation { get; init; }
     public LightingScene Lighting { get; init; }
     public ArenaBackdrop? BackgroundOverride { get; init; }
     public ArenaBackdrop Background => BackgroundOverride ?? DefaultBackground;
@@ -41,7 +42,8 @@ internal static partial class LevelFiles
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? WavesEnabled = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ArenaBackdrop? Background = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LightingScene Lighting = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Boss = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Boss = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BossDirection Presentation = null);
     private sealed record Piece(ArenaPieceKind Kind, int X, int Y, int Width, int Height, int Travel = 0,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Wave = 0,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Flipped = false,
@@ -61,7 +63,9 @@ internal static partial class LevelFiles
             typeof(JsonStringEnumConverter<BossMode>), typeof(JsonStringEnumConverter<HandAttack>), typeof(JsonStringEnumConverter<LeadHand>), typeof(JsonStringEnumConverter<GroundStyle>),
             typeof(JsonStringEnumConverter<BossOrder>), typeof(JsonStringEnumConverter<Easing>),
             typeof(JsonStringEnumConverter<Formation>), typeof(JsonStringEnumConverter<TargetPolicy>), typeof(JsonStringEnumConverter<InterruptRule>),
-            typeof(JsonStringEnumConverter<ThresholdRule>) })]
+            typeof(JsonStringEnumConverter<ThresholdRule>), typeof(JsonStringEnumConverter<ShowTrack>),
+            typeof(JsonStringEnumConverter<ShowCurve>), typeof(JsonStringEnumConverter<EntranceStyle>),
+            typeof(JsonStringEnumConverter<BossMoment>) })]
     [JsonSerializable(typeof(BossTuning))]
     [JsonSerializable(typeof(Layout))]
     [JsonSerializable(typeof(Piece[]))]
@@ -177,7 +181,8 @@ internal static partial class LevelFiles
     private static int LightPosition(int offset, int origin, int size) =>
         (origin + offset % size + size) % size;
 
-    private static string Encode(ArenaDefinition arena, LevelJson json, ArenaBackdrop? background = null, LightingScene lighting = null)
+    private static string Encode(ArenaDefinition arena, LevelJson json, ArenaBackdrop? background = null, LightingScene lighting = null,
+        BossDirection presentation = null)
     {
         var data = new List<Piece>(arena.Pieces.Length);
         var attachments = lighting?.Lights?.Where(l => l.OwnerPiece.HasValue).ToLookup(l => l.OwnerPiece.Value);
@@ -199,13 +204,14 @@ internal static partial class LevelFiles
             : null;
         return boss.HasValue || lighting != null || background.HasValue || arena.PvP || !arena.WavesEnabled
             ? JsonSerializer.Serialize(new Layout(arena.PvP, data.ToArray(), arena.WavesEnabled == !arena.PvP ? null : arena.WavesEnabled,
-                background, lighting, boss), json.Layout)
+                background, lighting, boss, presentation), json.Layout)
             : JsonSerializer.Serialize(data.ToArray(), json.PieceArray);
     }
 
-    public static ArenaDefinition Decode(string text, bool? pvp = null) => Decode(text, pvp, out _, out _);
+    public static ArenaDefinition Decode(string text, bool? pvp = null) => Decode(text, pvp, out _, out _, out _);
 
-    private static ArenaDefinition Decode(string text, bool? pvp, out ArenaBackdrop? background, out LightingScene lighting)
+    private static ArenaDefinition Decode(string text, bool? pvp, out ArenaBackdrop? background, out LightingScene lighting,
+        out BossDirection presentation)
     {
         var layout = text.AsSpan().TrimStart().StartsWith("{", StringComparison.Ordinal)
             ? JsonSerializer.Deserialize(text, LevelJson.Default.Layout)
@@ -255,6 +261,7 @@ internal static partial class LevelFiles
                     guardian.ValueKind == JsonValueKind.Object && guardian.TryGetProperty("stroke", out _)
                     ? ColossusSettings.Defaults() : new BossTuning()))
             : null;
+        presentation = boss != null ? layout.Presentation?.Validate() : null;
         var arena = new ArenaDefinition(authored, pvp ?? layout.PvP, layout.WavesEnabled, boss);
         lighting?.Validate(arena);
         return arena;
@@ -313,8 +320,8 @@ internal static partial class LevelFiles
                 string key = $"{(pvp ? "pvp" : "pve")}/{world}/{name}";
                 try
                 {
-                    var arena = Decode(File.ReadAllText(path), pvp, out var background, out var lighting);
-                    files[key] = new LevelFile(world, name, arena) { BackgroundOverride = background, Lighting = lighting };
+                    var arena = Decode(File.ReadAllText(path), pvp, out var background, out var lighting, out var presentation);
+                    files[key] = new LevelFile(world, name, arena) { BackgroundOverride = background, Lighting = lighting, Presentation = presentation };
                 }
                 catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or
                                                 JsonException or ArgumentException or InvalidDataException)
@@ -337,7 +344,8 @@ internal static partial class LevelFiles
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(temp, Encode(file.Arena, LevelJson.Default, file.BackgroundOverride, file.Lighting));
+            File.WriteAllText(temp, Encode(file.Arena, LevelJson.Default, file.BackgroundOverride, file.Lighting,
+                file.IsBossLevel ? file.Presentation?.Validate() : null));
             File.Move(temp, path, overwrite: true);
         }
         finally

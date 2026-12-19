@@ -31,6 +31,8 @@ internal sealed class BossPractice : IPlaygroundDrill
     public PlaygroundTools Tools { get; } = new();
     public bool Paused { get; set; } = true;
     public int Wave { get; }
+    public bool Serpent { get; }
+    public BossMoment? Rehearsal { get; }
     public bool FullTest { get; }
     public int Slot { get; private set; }
     public int LoopTicks => loopTicks;
@@ -38,13 +40,32 @@ internal sealed class BossPractice : IPlaygroundDrill
 
     // Build the preview from the same validated document as Save and Playtest.
     // Only the editor can supply the local controls and starting wave.
-    public BossPractice(LevelFile room, BossDraft draft, int wave, bool fullTest = false)
+    public BossPractice(LevelFile room, BossDraft draft, int wave, bool fullTest = false, BossMoment? rehearsal = null, bool serpent = false)
     {
         if (!room.IsBossLevel || room.Arena.BossSettings != draft.Settings)
             throw new ArgumentException("Preview settings must match the boss level.");
+        if (serpent && !fullTest)
+        {
+            Serpent = true;
+            var arena = new ArenaDefinition([new(ArenaPieceKind.Player1Spawn, 389, 214, 1, 1),
+                new(ArenaPieceKind.Player2Spawn, 130, 80, 1, 1)], wavesEnabled: false);
+            Room = new LevelFile(room.World, "ouroboros", arena) { BackgroundOverride = ArenaBackdrop.CrescentDrift };
+            World = new CoopWorld(GameplayConfiguration.Current with { PracticeSafe = true }, solo: true, arena: arena);
+            World.FixtureStartSegmentRoute(combat: true);
+            initial = World.InitialSnapshot();
+            checkpoints.Add(initial);
+            loopTicks = 460;
+            Slot = CoopWorld.BellEye;
+            return;
+        }
         Room = room;
         Wave = wave;
         FullTest = fullTest;
+        Rehearsal = fullTest ? null : rehearsal;
+        if (Rehearsal.HasValue)
+            draft = draft with { Shield = false, Safe = true, Beat = 1, Sample = BossPreviewMode.Level,
+                Phase = rehearsal == BossMoment.Phase ? Math.Min(2, draft.Phase) : rehearsal == BossMoment.Entrance ? 1 : draft.Phase,
+                Storage = StoragePreview.Empty };
         if (fullTest) draft = new BossDraft(room.Arena.BossSettings) { Safe = false, Weapon = draft.Weapon, Players = draft.Players };
         bool found = false, hand = false, bell = false, pendulum = false;
         int delay = 0;
@@ -67,7 +88,7 @@ internal sealed class BossPractice : IPlaygroundDrill
         {
             draft = draft.Storage switch
             {
-                StoragePreview.Mixed => draft with { Players = Math.Min(room.Arena.PlayerSpawnCapacity, 3), Phase = 2, Weapon = PracticeWeapon.Bow },
+                StoragePreview.Mixed => draft with { Players = Math.Min(room.Arena.PlayerSpawnCapacity, Math.Max(3, draft.Players)), Phase = 2, Weapon = PracticeWeapon.Bow },
                 StoragePreview.Full => draft with { Phase = 2, Weapon = PracticeWeapon.Bow },
                 StoragePreview.Spear => draft with { Weapon = PracticeWeapon.Peltast },
                 StoragePreview.Chakram => draft with { Weapon = PracticeWeapon.Chakram },
@@ -82,9 +103,14 @@ internal sealed class BossPractice : IPlaygroundDrill
         World = new CoopWorld(tuning, arena: Room.Arena, playerCount: draft.Players,
             peltastMask: draft.Storage == StoragePreview.Mixed ? 2 : draft.Weapon == PracticeWeapon.Peltast ? 1 : 0,
             chakramMask: draft.Storage == StoragePreview.Mixed ? 4 : draft.Weapon == PracticeWeapon.Chakram ? 1 : 0, playRun: fullTest);
-        if (!fullTest)
+        if (!fullTest && Rehearsal != BossMoment.Entrance)
+        {
             while (World.WaveIntroRemaining > 0) Advance(World, 0);
-        if (!fullTest && collector && draft.Storage != StoragePreview.Empty)
+            if (Rehearsal.HasValue)
+                for (int i = 0; i < delay && World.Boss(FirstBossSlot()).Stage == EncounterStage.Introduction; i++)
+                    Advance(World, 0);
+        }
+        if (!fullTest && rehearsal != BossMoment.Entrance && collector && draft.Storage != StoragePreview.Empty)
         {
             for (int i = 0; i < delay && World.Boss(FirstBossSlot()).Stage == EncounterStage.Introduction; i++) Advance(World, 0);
             World.FixtureCollectorPreview(FirstBossSlot(), draft.Storage);
@@ -92,6 +118,12 @@ internal sealed class BossPractice : IPlaygroundDrill
         initial = World.InitialSnapshot();
         checkpoints.Add(initial);
         Slot = FirstBossSlot();
+        if (Rehearsal is { } sample)
+        {
+            loopTicks = sample == BossMoment.Entrance ? delay + CoopWorld.WaveIntroTicks + 15 :
+                BossDirection.Duration(sample, settings, draft.Phase + 1) + 15;
+            return;
+        }
         var h = settings.Hand;
         var v = settings.Volley;
         int handTime = h.Raise + h.Track + h.Warning + h.Slam + h.Rest + h.Return;
@@ -161,7 +193,12 @@ internal sealed class BossPractice : IPlaygroundDrill
     public CoopInput Controls(CoopInput sampled) =>
         sampled & ~(CoopInput.SpawnArcher | CoopInput.SpawnFlyingEye | CoopInput.SpawnBellEye);
 
-    public void Advance(CoopWorld world, CoopInput input) => world.Step([input, 0, 0, 0]);
+    public void Advance(CoopWorld world, CoopInput input)
+    {
+        world.Step([input, 0, 0, 0]);
+        if (world == World && initial != null && Position == 0 && Rehearsal is { } moment && moment != BossMoment.Entrance)
+            world.FixtureRehearse(Slot, moment);
+    }
 
     private bool TakeFrame(ref CoopInput sampled, bool single)
     {
@@ -177,7 +214,7 @@ internal sealed class BossPractice : IPlaygroundDrill
 
     public void Step(PlaygroundTools tools, CoopInput sampled)
     {
-        if (Loop && (guardian ? StrokeFinished : Position >= loopTicks))
+        if (Loop && (guardian && !Rehearsal.HasValue ? StrokeFinished : Position >= loopTicks))
         {
             World.Load(initial);
             inputs.Clear();
@@ -205,16 +242,33 @@ internal sealed class BossPractice : IPlaygroundDrill
         Earliest += Interval;
     }
 
-    public void Seek(int frame)
+    // The timeline can be scrubbed ahead before pressing Run. Generate
+    // only the missing frames of an isolated rehearsal with neutral inputs.
+    public void SeekRehearsal(int frame, Action<BossCue> restore)
+    {
+        frame = Math.Clamp(frame, Earliest, loopTicks);
+        if (frame > Latest && (Rehearsal.HasValue || Serpent))
+        {
+            bool repeat = Loop;
+            Loop = false;
+            if (Position != Latest) Seek(Latest);
+            while (Position < frame) Step(Tools, 0);
+            Loop = repeat;
+        }
+        Seek(frame, restore);
+    }
+
+    public void Seek(int frame, Action<BossCue> restore = null)
     {
         int target = Math.Clamp(frame, Earliest, Latest);
-        int index = (target - Earliest) / Interval;
+        int index = Math.Max(0, target - Earliest - (restore != null ? 240 : 0)) / Interval;
         long start = Stopwatch.GetTimestamp();
         World.Load(checkpoints[index]);
         Position = Earliest + index * Interval;
         while (Position < target)
         {
             Advance(World, inputs[Position - Earliest]);
+            if (restore != null) foreach (var cue in World.BossCues) restore(cue);
             Position++;
         }
         LastSeekMicros = Stopwatch.GetElapsedTime(start).TotalMicroseconds;

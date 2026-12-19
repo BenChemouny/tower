@@ -7,7 +7,7 @@ namespace Tower.UI;
 internal sealed partial class BrushWorkbench
 {
     private int handGrip;
-    private bool EditingPaths => model.HasColossus && bossPage == 3 && preview?.FullTest != true;
+    private bool EditingPaths => !directing && model.HasColossus && bossPage == 3 && preview?.FullTest != true;
 
     // The first two handles set origins. The other two resize the shared solid and
     // set the common landing plane. Hit testing uses the same device-pixel fit as terrain.

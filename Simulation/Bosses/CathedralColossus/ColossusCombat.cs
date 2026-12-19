@@ -56,10 +56,12 @@ public sealed partial class CoopWorld
             {
                 head.Start = ActionTick;
                 head.Duration = Tuning.Boss.Colossus.Stroke?.ShatterTicks ?? 24;
+                Cue(id, BossMoment.Shatter);
                 Sounds |= WorldSound.BossPhase;
             }
         }
         counters.Hits++;
+        Cue(id, BossMoment.Plate, x, y, source, detail: sector);
         Sounds |= WorldSound.Hit;
         if (--actors[id].Health == 0)
             Kill(id, vx, vy, source);

@@ -38,6 +38,7 @@ public sealed record GameplayTuning
     internal int StartBossPhase { get; init; } = 1;
     internal bool BossInvincible { get; init; }
     internal BossAttack ForceAttack { get; init; }
+    internal bool LegacyCollectorRacks { get; init; }
     internal bool LegacyWeaponPools { get; init; }
     internal bool LegacyPlateQueue { get; init; }
     internal bool LegacyCrushers { get; init; }

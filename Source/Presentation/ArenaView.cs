@@ -49,7 +49,7 @@ internal sealed partial class ArenaView : IDisposable
 
     public void Render(CoopWorld world, int localSlot, bool dark, Vector2? remotePosition, Matrix transform,
         ArenaDisplay display, CoopWorld forecast, ArenaFeedback feedback, CoopWorld demo, ArenaBackdrop backdrop,
-        LightingScene scene = null, LightingView lighting = LightingView.Original, bool effects = true)
+        LightingScene scene = null, LightingView lighting = LightingView.Original, bool effects = true, bool resultConfirmed = false)
     {
         for (int i = 0; i < world.PlayerCount; i++)
             if (PlayerLooks[i].HasValue || world.UsesPeltast(i) || world.UsesChakram(i))
@@ -61,13 +61,19 @@ internal sealed partial class ArenaView : IDisposable
         }
         if (lighting != LightingView.Original)
             lightingRenderer.Prepare(scene, world.Arena.Solids, world);
+        bossFilm = feedback.Bosses;
+        var destination = new Rectangle(0, 0, CoopWorld.Width, CoopWorld.Height);
+        if (effects && display == ArenaDisplay.Sprites && lighting != LightingView.LightingOnly)
+            FrameBoss(world, resultConfirmed, ref transform, ref destination);
         batch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: transform);
-        batch.Draw(backgrounds[(int)backdrop], Vector2.Zero, Color.White);
+        batch.Draw(backgrounds[(int)backdrop], destination, Color.White);
         if (lighting == LightingView.LightingOnly)
             lightingRenderer.Draw(batch, lighting);
         else
             DrawMatch(world, localSlot, dark, remotePosition, display, forecast, feedback, demo, lighting, effects);
         batch.End();
+        if (lighting != LightingView.LightingOnly && display != ArenaDisplay.Hitboxes)
+            DrawBossHud(world);
     }
 
     private void DrawMatch(CoopWorld world, int localSlot, bool dark, Vector2? remotePosition,
@@ -117,6 +123,7 @@ internal sealed partial class ArenaView : IDisposable
 
         if (lighting == LightingView.Final)
             lightingRenderer.Draw(batch, lighting);
+        if (effects && display != ArenaDisplay.Hitboxes) DrawAtmosphere(world);
         if (display != ArenaDisplay.Hitboxes)
             DrawActors(world, localSlot, remotePosition, display, feedback, shadowsOnly: true);
         foreach (var prop in world.Arena.Pieces)
@@ -139,8 +146,12 @@ internal sealed partial class ArenaView : IDisposable
         if (demo != null)
             DrawMovementGhost(demo);
         var entityLights = lighting == LightingView.Final && display != ArenaDisplay.Hitboxes ? lightingRenderer : null;
+        if (effects && display != ArenaDisplay.Hitboxes) DrawBossImpacts(world);
         DrawGuardian(world, display, background: false);
         DrawCollector(world, display);
+        if (effects && display != ArenaDisplay.Hitboxes) DrawFinales(world);
+        if (display != ArenaDisplay.Hitboxes) DrawMechanisms(world);
+        DrawOuroboros(world, display);
         DrawHazards(world);
         if (display != ArenaDisplay.Hitboxes) DrawCorpses(world, entityLights);
         if (effects && display != ArenaDisplay.Hitboxes)

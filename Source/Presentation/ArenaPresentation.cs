@@ -21,6 +21,8 @@ internal sealed class ArenaPresentation(ArenaView view, GameAudio audio)
         audio.Play(frame, feedback.KillChain, feedback.CatchChain, enhanced);
     }
 
+    public void RestoreBossCue(BossCue cue) => feedback.Bosses.Remember([cue], silent: true);
+
     public void Advance() => feedback.Advance();
     public void ApplyMotion(CoopWorld world) => feedback.ApplyMotion(world.Impacts, jumps: false);
     public void ResetEffects()
@@ -44,7 +46,12 @@ internal sealed class ArenaPresentation(ArenaView view, GameAudio audio)
 
     public void Render(CoopWorld world, int localSlot, bool dark, bool showRemote, Matrix transform,
         ArenaDisplay display, CoopWorld forecast, CoopWorld demo, LevelFile level, LightingView lighting = LightingView.Final,
-        bool effects = true) =>
+        bool effects = true, bool resultConfirmed = false, bool paused = false)
+    {
+        feedback.Bosses.Direction = level?.Presentation ?? BossDirection.Standard;
+        feedback.Bosses.Opening(world);
+        if (effects) audio?.Score(world, feedback.Bosses, paused, resultConfirmed);
         view.Render(world, localSlot, dark, showRemote ? remote.Position : null, transform, display, forecast,
-            feedback, demo, level?.Background ?? ArenaBackdrop.CumulusBlue, level?.Lighting, level?.Lighting != null ? lighting : LightingView.Original, effects);
+            feedback, demo, level?.Background ?? ArenaBackdrop.CumulusBlue, level?.Lighting, level?.Lighting != null ? lighting : LightingView.Original, effects, resultConfirmed);
+    }
 }

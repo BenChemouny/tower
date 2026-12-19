@@ -8,7 +8,7 @@ using Tower.Simulation;
 
 namespace Tower.Presentation;
 
-internal sealed class GameAudio : IDisposable
+internal sealed partial class GameAudio : IDisposable
 {
     private static readonly (WorldSound Event, string Clip, float Volume)[] worldClips =
     {
@@ -43,6 +43,7 @@ internal sealed class GameAudio : IDisposable
     {
         foreach (var cue in worldClips)
             Load(cue.Clip);
+        LoadBossAudio();
         foreach (string name in new[] { "ui-focus", "ui-confirm", "ui-back", "ui-ready", "ui-final-wave" })
             Load(name);
     }
@@ -69,6 +70,17 @@ internal sealed class GameAudio : IDisposable
     public void Play(FeedbackFrame frame, int killChain = 0, int catchChain = 0, bool enhanced = true)
     {
         var sounds = frame.Sounds;
+        if (enhanced && frame.BossCues is { Length: > 0 })
+        {
+            sounds &= ~(WorldSound.BossLock | WorldSound.BossPulse | WorldSound.BossPhase);
+            if (Array.Exists(frame.BossCues, c => c.Moment == BossMoment.Capture) &&
+                !Array.Exists(frame.Impacts, i => i.Kind == ImpactKind.Catch && i.Target < CoopWorld.PlayerCapacity))
+                sounds &= ~WorldSound.Catch;
+            if (Array.Exists(frame.BossCues, c => c.Moment == BossMoment.Impact) &&
+                !Array.Exists(frame.Impacts, i => i.Kind == ImpactKind.CrusherImpact &&
+                    !Array.Exists(frame.BossCues, c => c.Moment == BossMoment.Impact && c.X == i.X && c.Y == i.Y)))
+                sounds &= ~WorldSound.CrusherImpact;
+        }
         var tuning = GameFeelTuning.Current;
         foreach (var cue in worldClips)
         {
@@ -129,7 +141,14 @@ internal sealed class GameAudio : IDisposable
             return;
         try
         {
-            sound.Play(volume, pitch, 0);
+            var mix = GameFeelTuning.Current;
+            float bus = clip.StartsWith("ui-", StringComparison.Ordinal) ? mix.InterfaceVolume :
+                clip.StartsWith("boss-", StringComparison.Ordinal) ? mix.BossVolume : mix.CombatVolume;
+            sound.Play(Math.Clamp(volume * bus, 0, 1), Math.Clamp(pitch, -1, 1), 0);
+        }
+        catch (InstancePlayLimitException)
+        {
+            // Drop a single low-priority voice during a burst.
         }
         catch (NoAudioHardwareException)
         {
@@ -139,6 +158,7 @@ internal sealed class GameAudio : IDisposable
 
     public void Dispose()
     {
+        StopScore();
         foreach (var clip in clips.Values)
             clip.Dispose();
     }

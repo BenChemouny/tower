@@ -57,6 +57,8 @@ internal sealed partial class ArenaView
             if (boss.Emitter.Step is not (BossStep.Track or BossStep.Warning)) continue;
             var muzzle = world.BellMuzzle(boss.ActorSlot);
             bool locked = boss.Emitter.Step == BossStep.Warning;
+            if (boss.Mode == BossMode.Bell)
+                WarningRing(muzzle, boss.Emitter.Duration - boss.Emitter.Age(tick), boss.Emitter.Duration, locked);
             if (boss.OpenCore)
             {
                 if (locked)
@@ -99,6 +101,20 @@ internal sealed partial class ArenaView
         }
     }
 
+    private void WarningRing(MotionPoint point, int left, int duration, bool locked)
+    {
+        int radius = 5 + Math.Clamp(left * 7 / Math.Max(1, duration), 0, 7);
+        var color = (locked ? left <= 4 ? Color.White : Ember : Brass) * Math.Clamp(Direction.Warning / 100f, .55f, 1.4f);
+        for (int i = 0; i < 8; i++)
+        {
+            float angle = i * MathF.PI / 4;
+            int px = FixedMath.Wrap(point.X / Scale + (int)MathF.Round(MathF.Cos(angle) * radius), Width);
+            int py = FixedMath.Wrap(point.Y / Scale + (int)MathF.Round(MathF.Sin(angle) * radius), Height);
+            Box(px - 1, py - 1, 3, 3, Color.Black * .46f);
+            Box(px, py, locked && i % 2 == 0 ? 2 : 1, 1, color);
+        }
+    }
+
     private void DrawAim(MotionPoint muzzle, int x, int y, bool locked)
     {
         int dx = FixedMath.Difference(muzzle.X, x, Width);
@@ -109,7 +125,9 @@ internal sealed partial class ArenaView
         {
             int px = FixedMath.Wrap(muzzle.X + dx * i / dots, Width * Scale);
             int py = FixedMath.Wrap(muzzle.Y + dy * i / dots, Height * Scale);
-            Box(px / Scale, py / Scale, 1, 1, color * (locked ? .95f : .55f));
+            if (locked) Box(px / Scale - 1, py / Scale - 1, 3, 3, Color.Black * .6f);
+            Box(px / Scale, py / Scale, locked && i % 2 == 1 ? 2 : 1, 1,
+                color * ((locked ? 1 : .67f) * Direction.Warning / 100));
         }
         int r = locked ? 5 : 7;
         for (int a = -1; a <= 1; a += 2)

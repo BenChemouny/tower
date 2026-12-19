@@ -52,7 +52,12 @@ public sealed partial class CoopWorld
             r.Energy = safe ? 0 : ChakramEnergy;
             Sounds |= safe ? WorldSound.Tink : WorldSound.ChakramRelease;
         }
-        if (!safe) counters.EnemyShots++;
+        if (!safe)
+        {
+            counters.EnemyShots++;
+            var at = WeaponPosition(key);
+            Cue(s.Owner, BossMoment.Release, at.X, at.Y, s.Target - 1, s.Part, Weapon(key).Kind);
+        }
     }
 
     // The last resort moves a stranded weapon to a live compatible user. It

@@ -167,7 +167,7 @@ public sealed partial class CollectorTests
     }
 
     [Test]
-    public void DefeatWhileLoadedRetiresBothRacksAndEjectsEveryWeapon()
+    public void DefeatWhileLoadedRetiresLanternAndEjectsEveryWeapon()
     {
         var w = Room(4, spears: 2, rings: 4, phase: 3);
         w.FixtureCollectorPreview(Id, StoragePreview.Mixed);

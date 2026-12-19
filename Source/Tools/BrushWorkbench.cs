@@ -18,7 +18,7 @@ internal sealed partial class BrushWorkbench : IDisposable
     private enum Section { Objects, Environment }
     private enum Tool { Select, Erase, Brush }
     private enum Subject { Background, Ambient, Sun, Point, Area, Local, Ground }
-    private enum Gesture { None, Paint, Move, Resize, Travel, LightMove, Radius, LightSize, Sun, Scrub, Timeline, Hand }
+    private enum Gesture { None, Paint, Move, Resize, Travel, LightMove, Radius, LightSize, Sun, Scrub, Timeline, Hand, Track }
     [Flags] private enum Layers { Terrain = 1, Entities = 2, Lighting = 4, All = 7 }
     private sealed record Control(Rectangle Bounds, string Help, Action Click, Action<int> Scrub = null);
 
@@ -166,8 +166,9 @@ internal sealed partial class BrushWorkbench : IDisposable
         var lighting = lit ? model.Lighting : null;
         if (waveSolo && lighting?.Lights is { } lights && lights.Any(l => l.OwnerPiece is int i && !model.IsVisible(model.Pieces[i])))
             lighting = lighting with { Lights = lights.Where(l => l.OwnerPiece is not int i || model.IsVisible(model.Pieces[i])).ToArray() };
-        HasAnimatedPreview = pieces.Exists(p => view.PickupArt(p.Kind) != null);
-        view.DrawLevelPreview(pieces.ToArray(), model.Background, !focus && grid, selected, lighting, lightView, PickupFrame);
+        HasAnimatedPreview = pieces.Exists(p => p.Kind == ArenaPieceKind.Colossus || view.PickupArt(p.Kind) != null);
+        view.DrawLevelPreview(pieces.ToArray(), model.Background, !focus && grid, selected, lighting, lightView,
+            PickupFrame, model.BossSettings?.Colossus);
     }
 
     private void Changed()

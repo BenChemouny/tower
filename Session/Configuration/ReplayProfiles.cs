@@ -244,8 +244,15 @@ internal static class ReplayProfiles
     // Keep the historical plain 64-character ID for the shipped profile. A
     // custom workbench profile travels in the same length-prefixed replay field.
     // Re-hash the validated settings before using them, never override live tuning.
-    private const string BossPrefix = "/boss66/", CyclePrefix = "/boss65/", PlatePrefix = "/boss64/", PreviousBossPrefix = "/boss63/";
+    private const string BossPrefix = "/boss67/", RackPrefix = "/boss66/", CyclePrefix = "/boss65/", PlatePrefix = "/boss64/", PreviousBossPrefix = "/boss63/";
     private static readonly GameplayFingerprint previousFields = currentFields with { StateVersion = 63, Tuning = v63 };
+    private static readonly GameplayFingerprint rackFields = currentFields with
+    {
+        StateVersion = 66, Tuning = GameplayConfiguration.Current with { LegacyCollectorRacks = true }
+    };
+    private static readonly string v66Fingerprint = GameplayFingerprint.Hash(rackFields);
+    private static readonly GameplayTuning shipped66 = rackFields.Tuning with { Boss = new BossTuning() };
+    private static readonly string shipped66Fingerprint = GameplayFingerprint.Hash(rackFields with { Tuning = shipped66 });
     private static readonly GameplayFingerprint cycleFields = currentFields with
     {
         StateVersion = 65, Tuning = GameplayConfiguration.Current with { LegacyWeaponPools = true }
@@ -289,11 +296,13 @@ internal static class ReplayProfiles
 
     private static bool IncludesBoss(string id) => id.Length > 64 &&
         (id.AsSpan(64).StartsWith(BossPrefix, StringComparison.Ordinal) ||
+         id.AsSpan(64).StartsWith(RackPrefix, StringComparison.Ordinal) ||
          id.AsSpan(64).StartsWith(CyclePrefix, StringComparison.Ordinal) ||
          id.AsSpan(64).StartsWith(PlatePrefix, StringComparison.Ordinal) ||
          id.AsSpan(64).StartsWith(PreviousBossPrefix, StringComparison.Ordinal));
 
     internal static bool HasMatchRules(string fingerprint) => fingerprint == Fingerprint ||
+        fingerprint == v66Fingerprint || fingerprint == shipped66Fingerprint ||
         fingerprint == v65Fingerprint || fingerprint == shipped65Fingerprint ||
         fingerprint == v64Fingerprint || fingerprint == shipped64Fingerprint ||
         fingerprint == v63Fingerprint || fingerprint == shipped63Fingerprint ||
@@ -309,6 +318,8 @@ internal static class ReplayProfiles
     {
         if (fingerprint == Fingerprint)
             return GameplayConfiguration.Current;
+        if (fingerprint == v66Fingerprint) return rackFields.Tuning;
+        if (fingerprint == shipped66Fingerprint) return shipped66;
         if (fingerprint == v65Fingerprint) return cycleFields.Tuning;
         if (fingerprint == shipped65Fingerprint) return shipped65;
         if (fingerprint == v64Fingerprint) return plateFields.Tuning;
@@ -331,7 +342,8 @@ internal static class ReplayProfiles
                 bool previous = fingerprint.AsSpan(64).StartsWith(PreviousBossPrefix, StringComparison.Ordinal);
                 var fields = previous ? previousFields :
                     fingerprint.AsSpan(64).StartsWith(PlatePrefix, StringComparison.Ordinal) ? plateFields :
-                    fingerprint.AsSpan(64).StartsWith(CyclePrefix, StringComparison.Ordinal) ? cycleFields : currentFields;
+                    fingerprint.AsSpan(64).StartsWith(CyclePrefix, StringComparison.Ordinal) ? cycleFields :
+                    fingerprint.AsSpan(64).StartsWith(RackPrefix, StringComparison.Ordinal) ? rackFields : currentFields;
                 var restored = fields.Tuning with { Boss = BossConfiguration.Validate(settings) };
                 if ((old && previous ? PrototypeHash(restored) : GameplayFingerprint.Hash(fields with { Tuning = restored })) == fingerprint[..64])
                     return restored;

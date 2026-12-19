@@ -89,7 +89,7 @@ Player shots favor angular alignment among eligible visible candidates, then sho
 
 ### The Collector
 
-Direct hits store the original projectile in a socket. Loose, exhausted, embedded and boss-controlled weapons cannot charge armor. A normal release transfers control to the Collector. The source and recovery rights survive. A Perfect Block transfers control to the defender. The reflected projectile must reach the armor or open core to count. A broken rack, overload, storage deadline or encounter teardown safely ejects the weapon. Ricochet 5 is a harmless arrow or spear return. Rings use exhaustion.
+Direct hits store the original projectile in a socket. Loose, exhausted, embedded and boss-controlled weapons cannot charge armor. A normal release transfers control to the Collector. The source and recovery rights survive. A Perfect Block transfers control to the defender. The reflected projectile must reach the armor or open core to count. A broken lantern lock, overload, storage deadline or encounter teardown safely ejects the weapon. Ricochet 5 is a harmless arrow or spear return. Rings use exhaustion.
 
 ## Projectile pairs
 
@@ -132,7 +132,7 @@ Shaft clashes require two flying, cleared, dangerous, unattached shots outside i
 | Falling Platform, countdown | Stick | Stick | Bounce | Rest | Break | Solid until countdown ends. Cannot restart it. |
 | Falling Platform, falling | Stick and ride | Stick and ride | Bounce | Ride top | Break | No ordinary body blocking. Descent can hit bodies underneath. |
 | Falling Platform, gone | Pass | Pass | Pass | Fall | Pass | Empty. No regeneration on player respawn or wave change. |
-| Collector armor | Capture | Capture | Capture | Pass | Pass | Pass. A full rack deflects. A vulnerable lock drops its contents. |
+| Collector armor | Capture | Capture | Capture | Pass | Pass | Pass. A full lantern deflects. Breaking the shared lock drops all stored weapons. |
 | Collector core, open | Damage | Damage | Damage | Pass | Pass | Pass. Two hits per opening by default. |
 | Colossus head | Plate the hit sector | Plate the hit sector | Plate the hit sector | Pass | Reflected shots plate the hit sector | Pass. Armored sectors block all weapons. |
 | Colossus fist | Stick and ride | Stick and ride | Bounce | Ride top | Break | Indestructible moving solid. Safe to dash into, ride or climb. |

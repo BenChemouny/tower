@@ -18,10 +18,12 @@ public sealed partial class CoopWorld
         if (phase > boss.Phase)
         {
             boss.Phase = phase;
+            Cue(id, BossMoment.Phase, detail: phase);
             boss.PhaseStart = ActionTick;
             Sounds |= WorldSound.BossPhase;
         }
         if (boss.Emitter.Step == BossStep.Recover || boss.Counter < c.Threshold(PlayerCount)) return;
+        Cue(id, BossMoment.Expose);
         EjectRack(id);
         boss.Counter = boss.OpeningHits = 0;
         boss.Emitter.Begin(BossStep.Recover, ActionTick, Tuning.Boss.Party(PlayerCount).Recovery);
@@ -56,6 +58,7 @@ public sealed partial class CoopWorld
         bool outer = parts[part].Role == PartRole.Rack;
         if (Tuning.BossInvincible || boss.OpeningHits >= c.HitLimit || outer && boss.Phase < 3)
             return ComponentResponse.Deflect;
+        Cue(id, BossMoment.Hit, hit.X, hit.Y, hit.Source, part, hit.Kind);
         boss.OpeningHits++;
         counters.Hits++;
         Sounds |= WorldSound.Hit;

@@ -84,7 +84,11 @@ public sealed partial class CoopWorld
             recovery = Math.Max(1, recovery * (6 - pressure) / 10);
         }
         BossSequence.AdvanceVolley(ref channel, ActionTick, tuning, recovery);
-        if (channel.Step == BossStep.Warning && channel.Start == ActionTick) Sounds |= WorldSound.BossLock;
+        if (channel.Step == BossStep.Warning && channel.Start == ActionTick)
+        {
+            Cue(id, BossMoment.Lock);
+            Sounds |= WorldSound.BossLock;
+        }
         var (x, y) = BellMuzzle(id);
         if (channel.Step == BossStep.Idle)
         {
@@ -111,7 +115,11 @@ public sealed partial class CoopWorld
                 var (dx, dy) = CoreRay(state.Attack, age / tuning.IntervalTicks, ray);
                 FireBullet(id, x, y, dx, dy, (long)dx * dx + (long)dy * dy, tuning.Speed, muzzleOffsetPixels: 0);
             }
-            if (counters.EnemyShots > shots) Sounds |= WorldSound.BossPulse;
+            if (counters.EnemyShots > shots)
+            {
+                Cue(id, BossMoment.Fire, x, y);
+                Sounds |= WorldSound.BossPulse;
+            }
             return;
         }
         if (channel.Step == BossStep.Track)
@@ -127,7 +135,11 @@ public sealed partial class CoopWorld
         if (state.SecondTarget != 0)
             FirePattern(id, x, y, Difference(x, state.SecondX, Width),
                 Difference(y, state.SecondY, Height), state.Attack, tuning);
-        if (counters.EnemyShots > before) Sounds |= WorldSound.BossPulse;
+        if (counters.EnemyShots > before)
+        {
+            Cue(id, BossMoment.Fire, x, y);
+            Sounds |= WorldSound.BossPulse;
+        }
     }
 
     // Interleave fan gaps on successive pulses. The core can keep firing

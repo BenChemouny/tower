@@ -490,5 +490,56 @@
       "contactStrength": 20,
       "contactRadius": 6
     }
+  },
+  "presentation": {
+    "entrance": "Ceremony",
+    "titleTicks": 90,
+    "ambient": 92,
+    "warning": 112,
+    "motion": 100,
+    "music": 75,
+    "sound": 100,
+    "edits": [
+      {
+        "event": "Fire",
+        "track": "Light",
+        "start": 0,
+        "length": 94,
+        "gain": 83,
+        "curve": "EaseOut",
+        "hue": 3,
+        "pitch": 0
+      },
+      {
+        "event": "Phase",
+        "track": "Debris",
+        "start": 0,
+        "length": 98,
+        "gain": 140,
+        "curve": "EaseIn",
+        "hue": 1,
+        "pitch": 0
+      },
+      {
+        "event": "Impact",
+        "track": "Light",
+        "start": 0,
+        "length": 80,
+        "gain": 100,
+        "curve": "Pulse",
+        "hue": 3,
+        "pitch": 0
+      },
+      {
+        "event": "Defeat",
+        "track": "Light",
+        "start": 2,
+        "length": 93,
+        "gain": 130,
+        "curve": "Pulse",
+        "hue": 1,
+        "pitch": 0
+      }
+    ]
   }
 }

@@ -28,6 +28,14 @@ internal sealed partial class TowerUi
         return Snap(-distance * v * v * (2.52 * v + 1.52));
     }
 
+    private static bool BossTitle(CoopWorld world)
+    {
+        foreach (ref readonly var b in world.Bosses)
+            if (b.Stage == EncounterStage.Introduction && b.Mode is BossMode.Colossus or BossMode.Collector or BossMode.Bell &&
+                world.Tick >= world.Actors[b.ActorSlot].SpawnStart) return true;
+        return false;
+    }
+
     private void RefreshCrown(CoopLobby flow)
     {
         var session = flow.Session;
@@ -63,6 +71,7 @@ internal sealed partial class TowerUi
         if (announcedRun == world.RunStartTick && announcedWave >= wave) return;
         announcedRun = world.RunStartTick;
         announcedWave = wave;
+        if (BossTitle(world)) return;
         if (wave == world.Arena.WaveCount) audio.Play("ui-final-wave", .29f);
         else if (wave > 1 || world.RunStartTick == 0) audio.Play("ui-confirm", .14f, wave == 1 ? -.08f : .08f);
     }
@@ -165,6 +174,7 @@ internal sealed partial class TowerUi
         }
         if (world.RunStartTick > 0) DrawGateLeaves(world.RunTicks, 10);
         DrawRunHud(flow, world, wave, total);
+        if (BossTitle(world)) return;
         int t = ((CoopWorld.WaveIntroTicks - world.WaveIntroRemaining) & ~1) - 4;
         if (t < 0 || t >= 84 || world.RunEnded) return;
         int y = promptY + (promptY == 280 ? 1 : -1) * Snap(260 * Math.Pow(Math.Max(0, t - 74) / 10.0, 2));

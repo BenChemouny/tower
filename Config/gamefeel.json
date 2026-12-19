@@ -1,4 +1,11 @@
 {
+  "MusicVolume": 0.65,
+  "BossVolume": 0.82,
+  "CombatVolume": 1,
+  "InterfaceVolume": 1,
+  "ReducedMotion": false,
+  "ReducedFlashes": false,
+  "BossParticleBudget": 128,
   "CatchHoldFrames": 3,
   "ClashHoldFrames": 3,
   "DefeatHoldFrames": 5,

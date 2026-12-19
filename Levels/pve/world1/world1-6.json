@@ -101,5 +101,56 @@
       "lift": 7,
       "curve": "SineInOut"
     }
+  },
+  "presentation": {
+    "entrance": "Ceremony",
+    "titleTicks": 86,
+    "ambient": 110,
+    "warning": 100,
+    "motion": 82,
+    "music": 71,
+    "sound": 100,
+    "edits": [
+      {
+        "event": "Capture",
+        "track": "Light",
+        "start": 0,
+        "length": 82,
+        "gain": 110,
+        "curve": "Pulse",
+        "hue": 2,
+        "pitch": 0
+      },
+      {
+        "event": "Release",
+        "track": "Debris",
+        "start": 0,
+        "length": 77,
+        "gain": 107,
+        "curve": "Linear",
+        "hue": 3,
+        "pitch": 0
+      },
+      {
+        "event": "Expose",
+        "track": "Light",
+        "start": 0,
+        "length": 100,
+        "gain": 115,
+        "curve": "EaseIn",
+        "hue": 2,
+        "pitch": 0
+      },
+      {
+        "event": "Defeat",
+        "track": "Debris",
+        "start": 0,
+        "length": 98,
+        "gain": 120,
+        "curve": "Linear",
+        "hue": 4,
+        "pitch": 0
+      }
+    ]
   }
 }

@@ -53,6 +53,7 @@ public sealed partial class CoopWorld
         {
             actor.FlyerTarget = 0;
             actor.FlyerAttackTick = ActionTick;
+            CaptureDefeat(target, source);
             EndBoss(id: target);
         }
         if (InRun && target >= PlayerCapacity && (uint)source < PlayerCount)

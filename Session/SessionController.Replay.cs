@@ -12,6 +12,8 @@ internal sealed partial class SessionController
     private PracticeReplay practiceReplay;
     private PracticeReplay.Playback playback;
 
+    public event Action<BossCue> RestoreBossCue;
+
     public bool Recording => practiceReplay != null;
     public string ReplayStatus { get; private set; } = "";
     public bool InReplay => playback != null;
@@ -79,7 +81,16 @@ internal sealed partial class SessionController
         PresentationReset?.Invoke();
         try
         {
-            playback.Seek(frame);
+            if (practice.Arena.IsBossLevel && RestoreBossCue != null)
+            {
+                // Regenerate recent cosmetic history silently, including when
+                // the target lands exactly on a replay checkpoint.
+                int target = Math.Clamp(frame, 0, playback.FrameCount);
+                playback.Seek(Math.Max(0, target - 240));
+                while (playback.Position < target && playback.Advance())
+                    foreach (var cue in practice.BossCues) RestoreBossCue(cue);
+            }
+            else playback.Seek(frame);
             ReplayError = null;
         }
         catch (InvalidDataException failure)

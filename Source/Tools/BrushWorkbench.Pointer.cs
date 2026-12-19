@@ -18,9 +18,10 @@ internal sealed partial class BrushWorkbench
     private Vector2 OnScreen(ArenaPoint p) => new((Arena.X + p.X * Arena.Width / 420f) / ui.Scale,
         (Arena.Y + p.Y * Arena.Height / 240f) / ui.Scale);
 
-    public void Update(bool active)
+    public void Update(bool active) => Update(active, Mouse.GetState());
+
+    internal void Update(bool active, MouseState m)
     {
-        var m = Mouse.GetState();
         if (!active || Arena.Width <= 0)
         {
             CancelGesture();
@@ -158,6 +159,9 @@ internal sealed partial class BrushWorkbench
             case Gesture.Timeline:
                 SeekBossAtPointer();
                 break;
+            case Gesture.Track:
+                scrub((pointer.X - pressed.X) / (Shift() ? 4 : 1));
+                break;
             case Gesture.Scrub:
                 int steps = (pointer.X - pressed.X) / (Shift() ? 8 : 2);
                 if (steps != lastScrub) { scrub(steps); lastScrub = steps; }
@@ -225,7 +229,7 @@ internal sealed partial class BrushWorkbench
         gesture = Gesture.None;
         scrub = null;
         Changed();
-        if (bossOpen && beforeBossScrub != BossValues) RestartBossPreview();
+        if (bossOpen && !directing && beforeBossScrub != BossValues) RestartBossPreview();
     }
 
     private IEnumerable<Handle> Handles()

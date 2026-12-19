@@ -49,7 +49,7 @@ The [tutorial rooms](Levels/studies/tutorials) also open in **Level Editor → S
 
 ### World 1 • Vesper Keep
 
-In [PvE](Levels/pve/world1/), climb from **Lantern Gate** through **Rose Nave** and **Bellworks** to face Bell Eye in **High Belfry**. **Cathedral Colossus** in World 1–5 starts with a standalone boss fight. Ride the hands to find new angles as the head grows armor. In **World 1–6**, [The Collector](BOSSES.md#the-collector) catches your weapons and fires them back. Fill the gold charge segments, dodge or block the return shot, then hit the blue core. Paired amber lanterns mark passages that connect across the left and right edges. In Bellworks, take the passage to avoid the crushers or shoot a crusher to trigger it.
+In [PvE](Levels/pve/world1/), climb from **Lantern Gate** through **Rose Nave** and **Bellworks** to face Bell Eye in **High Belfry**. **Cathedral Colossus** in World 1–5 starts with a standalone boss fight. Ride the hands to find new angles as the Sun Seal head grows armor. In **World 1–6**, [The Collector](BOSSES.md#the-collector) catches weapons in a red lantern and fires them back one at a time. Fill the gold charge segments, dodge or block the return shot, then hit the blue core. Paired amber lanterns mark passages that connect across the left and right edges. In Bellworks, take the passage to avoid the crushers or shoot a crusher to trigger it.
 
 In [Crown Court](Levels/pvp/world1/world1-1.json), two to four players compete for a single feather beneath the rose window. The upper and lower starting ledges have cover. Move toward the center for a clear shot or flank through the lantern passage.
 
@@ -140,7 +140,9 @@ Open **Tools → Level Editor**. In Archive Rail, use Left/Right to change world
 
 ### Boss levels
 
-In **Level Editor → PvE**, choose a world and select **+ Bell**, **+ Colossus** or **+ Collector** to start a playable room. For the Collector, use **Boss → Preview → Scenario** to load a rack, then inspect the captured weapons under **Diagnostics**. For the Colossus, drag the hand grips in **Boss → Hand paths**, then edit the attack order, timing, targeting and armor. Use **Make boss level** to convert an existing PvE draft. Place Bell Eye over a fixed central platform in **Arena**. Open **Boss** to tune the Awakening, Pendulum and Last Toll phases, adjust party balance or start a preview in any phase. **Save** stores the fight with this level. See [Boss levels](BOSSES.md) for controls and playback.
+Open **Director** in a boss room to rehearse entrances, impacts, phase changes and defeats. Drag the seven presentation tracks to adjust timing, isolate a layer with **Solo**, then playtest or save. **Director → Ouroboros** opens a temporary wraparound serpent study. See [Directing the fight](BOSSES.md#directing-the-fight) for the controls, music, accessibility settings and capture command.
+
+In **Level Editor → PvE**, choose a world and select **+ Bell**, **+ Colossus** or **+ Collector** to start a playable room. For the Collector, use **Boss → Preview → Scenario** to fill the lantern, then inspect the captured weapons under **Diagnostics**. For the Colossus, drag the hand grips in **Boss → Hand paths**, then edit the attack order, timing, targeting and armor. Use **Make boss level** to convert an existing PvE draft. Place Bell Eye over a fixed central platform in **Arena**. Open **Boss** to tune the Awakening, Pendulum and Last Toll phases, adjust party balance or start a preview in any phase. **Save** stores the fight with this level. See [Boss levels](BOSSES.md) for controls and playback.
 
 ### Place and inspect objects
 
@@ -298,16 +300,19 @@ Open the layered source to draw, animate, or recolor. Export at the original can
 | Combat effects | [Art/Effects](Art/Effects) | Flint, Crossfire, Orbit and Waveguard in [Arena](Content/Assets/Arena), 20 columns of 56×48 frames |
 | Damage and defeats | [Art/Effects](Art/Effects) | EmberCut and Starfall in [Arena](Content/Assets/Arena), 18 columns of 80×80 frames |
 | Archer and Armor Archer | [Enemy archers](Art/Enemies/) | [Arena atlases](Content/Assets/Arena/) such as `ArmorArcherBody.png` and `ArmorArcherBow.png` |
+| Colossus hands | [DawnFist.aseprite](Art/Enemies/DawnFist.aseprite) | [DawnFist.png](Content/Assets/Arena/DawnFist.png), 30 frames of 32×32 |
+| Collector | [Oculus.aseprite](Art/Enemies/Oculus.aseprite) | [Oculus.png](Content/Assets/Arena/Oculus.png), five 48×48 states. Stored weapons use the projectile sprites. |
 | Bell Eye | [BellEye.aseprite](Content/Assets/Arena/BellEye.aseprite) | [BellEye.png](Content/Assets/Arena/BellEye.png), 16 columns of 56×52 frames |
 | Terrain and Gate Lantern | [Terrain sheets and export instructions](Art/Terrain/README.md) · [Lantern source](Art/Environment/GateLantern.aseprite) | [Arena textures](Content/Assets/Arena/) |
 | Cumulus Blue, Crescent Drift, Lancet Chapel | [Layered backgrounds](Art/Backgrounds/) | One static [420×240 PNG per backdrop](Content/Assets/Arena/Backgrounds/) |
 | Character Selection | [36×36 portraits](Art/Players/Selection/) · [Banner Hall stage](Art/UI/BannerHall.aseprite) | [Selection assets](UIAssets/Pixel/Selection/) including a PNG and frame-timing JSON per portrait |
 
-From the repository root, run the exporter for the family you edited. Each script regenerates the body and bow sheets for every member of that family.
+From the repository root, run the exporter for the family you edited. The boss exporter checks tag order and frame counts before writing each atlas.
 
 ```sh
 aseprite -b --script Art/Players/export-atlases.lua
 aseprite -b --script Art/Enemies/export-archers.lua
+aseprite -b --script Art/Enemies/export-bosses.lua
 ```
 
 Keep all four Chalk Puff tags in order (standing jump, running jump right, short landing, heavy landing). Each has 20 frames, including transparent frames at the end. The bottom center anchors to the floor. Export with `aseprite -b Art/Players/ChalkPuff.aseprite --sheet-type rows --sheet-columns 20 --sheet Content/Assets/Arena/ChalkPuff.png`.

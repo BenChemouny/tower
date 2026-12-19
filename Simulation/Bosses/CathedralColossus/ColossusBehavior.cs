@@ -65,7 +65,10 @@ public sealed partial class CoopWorld
         p.ToX = x ?? tile.X;
         p.ToY = y ?? tile.Y;
         if (step == PartStep.Warning)
+        {
+            Cue(p.Owner, BossMoment.Windup, part: slot, detail: (int)p.Attack);
             Sounds |= WorldSound.CrusherWarning;
+        }
     }
 
     private void StartStroke(int slot, HandAttack attack)
@@ -147,6 +150,8 @@ public sealed partial class CoopWorld
             case PartStep.Slam:
             case PartStep.Clap:
             case PartStep.Sweep:
+                Cue(p.Owner, BossMoment.Impact, tile.X + p.Width * Scale / 2,
+                    tile.Y + p.Height * Scale, part: slot, detail: (int)p.Step);
                 Sounds |= WorldSound.CrusherImpact;
                 impacts.Add(new WorldImpact(ImpactKind.CrusherImpact, tile.X + p.Width * Scale / 2,
                     tile.Y + p.Height * Scale, plan.Dx, plan.Dy, widthPixels: p.Width));
@@ -196,6 +201,7 @@ public sealed partial class CoopWorld
         if (state.Phase == 1) ReleasePlatform(state.DropSlot);
         state.Phase = phase;
         state.PhaseStart = ActionTick;
+        Cue(state.ActorSlot, BossMoment.Phase, detail: phase);
         Sounds |= WorldSound.BossPhase;
     }
 }
