@@ -52,7 +52,7 @@ internal static class GekkoReplay
         using var result = new MemoryStream();
         using var writer = new BinaryWriter(result);
         writer.Write(RecordingMagic);
-        writer.Write(GameplayConfiguration.Fingerprint);
+        writer.Write(ReplayProfiles.RecordingId(GameplayConfiguration.Current.Boss));
         var settings = rules ?? MatchRules.Default;
         writer.Write((byte)settings.Respawns);
         writer.Write((byte)settings.Rounds);

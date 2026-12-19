@@ -33,7 +33,7 @@ internal sealed partial class TowerUi
     {
         "Solid Block", "One-Way Platform", "Falling Platform", "Breakable Block",
         "Horizontal Platform", "Vertical Platform", "Jump Pad", "Feather", "Player 1 Spawn", "Player 2 Spawn",
-        "Archer", "Flying Eye", "Bell Eye", "Player 3 Spawn", "Player 4 Spawn", "Glass", "Crusher", "Armor Archer", "Gate Lantern", "Barrier"
+        "Archer", "Flying Eye", "Bell Eye", "Player 3 Spawn", "Player 4 Spawn", "Glass", "Crusher", "Armor Archer", "Gate Lantern", "Barrier", "Colossus"
     };
 
     public Rectangle EditorBounds => workbench.Arena;
@@ -47,7 +47,7 @@ internal sealed partial class TowerUi
         CreateLoadoutScreen(game.GraphicsDevice, flow);
         levelPicker = Layer();
         levelPicker.Width = CanvasWidth;
-        workbench = new BrushWorkbench(game.GraphicsDevice, () => { discardArmed = false; InvalidateLevelPreview(); }, SaveEditor, () => PlaytestDraft(flow),
+        workbench = new BrushWorkbench(game.GraphicsDevice, flow.Controls, audio, () => { discardArmed = false; InvalidateLevelPreview(); }, SaveEditor, () => PlaytestDraft(flow),
             () => LeaveEditor(OpenEditor), () => LeaveEditor(() => flow.OpenSubmenu(MainSubmenu.Tools)), game.ToggleEditorFullscreen);
         levelPreview = new RenderTarget2D(game.GraphicsDevice, CoopWorld.Width, CoopWorld.Height);
 
@@ -85,9 +85,9 @@ internal sealed partial class TowerUi
             editor = null;
     }
 
-    private void NewEditorFile(bool newWorld)
+    private void NewEditorFile(bool newWorld, bool boss = false, BossMode type = BossMode.Bell)
     {
-        if (!DebugPicker)
+        if (!DebugPicker || boss && (pickerUse != PickerUse.Editor || pickerGroup != PickerGroup.PvE))
             return;
         try
         {
@@ -104,15 +104,15 @@ internal sealed partial class TowerUi
             int next = 1;
             while (levels.Any(f => f.PvP == pickerPvP && f.World == world && f.Name == $"{world}-{next}"))
                 next++;
-            var arena = new ArenaDefinition(new ArenaPiece[]
-            {
+            string name = pickerGroup == PickerGroup.Studies && !levels.Any(f => f.World == world) ? world : $"{world}-{next}";
+            var file = boss ? LevelEditor.NewBossLevel(world, name, type) : new LevelFile(world, name, new ArenaDefinition([
                 new(ArenaPieceKind.Player1Spawn, 55, 100, 1, 1),
                 new(ArenaPieceKind.Player2Spawn, 265, 100, 1, 1)
-            }, pickerPvP);
+            ], pickerPvP));
             CancelLevelPicker();
-            string name = pickerGroup == PickerGroup.Studies && !levels.Any(f => f.World == world) ? world : $"{world}-{next}";
-            EditLevel(new LevelFile(world, name, arena), isNew: true);
-            workbench.Message("New arena. Save to add it to the picker.");
+            EditLevel(file, isNew: true);
+            workbench.Message(boss ? "New boss level. Use Arena to edit the room, or run the preview here." :
+                "New arena. Save to add it to the picker.");
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
@@ -137,6 +137,11 @@ internal sealed partial class TowerUi
 
     private void PlaytestDraft(CoopLobby flow)
     {
+        if (editor.IsBossLevel)
+        {
+            workbench.TestBossLevel();
+            return;
+        }
         try
         {
             var draft = editor.Draft();

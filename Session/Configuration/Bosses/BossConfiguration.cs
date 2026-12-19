@@ -1,0 +1,93 @@
+using System;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Tower.Simulation;
+
+namespace Tower.Session.Configuration;
+
+[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata, WriteIndented = true,
+    UseStringEnumConverter = true, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
+[JsonSerializable(typeof(BossTuning))]
+internal sealed partial class BossJson : JsonSerializerContext { }
+
+internal static class BossConfiguration
+{
+    internal const string FileName = "Bosses/BellEye.json";
+
+    internal static BossTuning Read(string name = FileName) =>
+        Validate(ConfigFile.Read(name, BossJson.Default.BossTuning, new BossTuning()));
+
+    internal static void Save(BossTuning settings, string name = FileName)
+    {
+        var path = Path.GetFullPath(ConfigFile.PathFor(name));
+        var text = JsonSerializer.Serialize(Validate(settings), BossJson.Default.BossTuning);
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, text + Environment.NewLine);
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+
+    internal static BossTuning Validate(BossTuning value)
+    {
+        static void Require(bool condition, string section)
+        {
+            if (!condition) throw new InvalidDataException($"Invalid {section} in {FileName}.");
+        }
+        static bool Ticks(int n) => n is >= 1 and <= 1800;
+        Require(value != null && Enum.IsDefined(value.Order) && value.SplitPercent is >= 0 and <= 100 &&
+            value.PhaseTwoPercent is >= 1 and <= 99 &&
+            Ticks(value.TransitionTicks) && value.FinaleTicks is >= 0 and <= 1800, "phase settings");
+        var toll = value.Toll;
+        Require(toll != null && toll.LastTollPercent is >= 1 and <= 98 && toll.SwingTicks is >= 36 and <= 600 &&
+            toll.ArcDegrees is >= 10 and <= 70 && Ticks(toll.StrikeWarning) && toll.CrashTicks is >= 12 and <= 600,
+            "Bell Eye swing and crash");
+        for (int players = 1; players <= 4; players++)
+        {
+            var p = value.Party(players);
+            Require(p != null && p.Health is >= 2 and <= 999 && Ticks(p.Recovery) &&
+                p.Targets >= 1 && p.Targets <= Math.Min(2, players), $"party size {players}");
+        }
+        var v = value.Volley;
+        Require(v != null && Ticks(v.TrackTicks) && Ticks(v.WarningTicks) && Ticks(v.IntervalTicks) &&
+            v.Pulses is >= 1 and <= 16 && v.Rays is >= 1 and <= 15 && v.Speed is >= 1 and <= 1200 &&
+            v.Range is >= 1 and <= 420 && v.Spread is >= 1 and <= 384, "volley");
+        var t = value.Targeting;
+        Require(t != null && Enum.IsDefined(t.Policy) && t.LeadTicks is >= 0 and <= 60, "targeting");
+        var m = value.Hover;
+        Require(m != null && Ticks(m.Duration) && m.Amplitude is >= 0 and <= 200 &&
+            m.Lift is >= -100 and <= 100 && Enum.IsDefined(m.Curve), "hover");
+        var d = value.Defense;
+        Require(d != null && d.Width is >= 2 and <= 36 && d.Width % 2 == 0 && Ticks(d.Closing) &&
+            Ticks(d.Armored) && Ticks(d.Opening) && Ticks(d.StaggerTicks) && d.HitLimit is >= 1 and <= 99 &&
+            d.StaggerHits is >= 1 and <= 99 && Enum.IsDefined(d.Interrupt) && Enum.IsDefined(d.Threshold), "defense");
+        var h = value.Hand;
+        Require(h != null && Ticks(h.Raise) && Ticks(h.Track) && Ticks(h.Warning) && Ticks(h.Slam) &&
+            Ticks(h.Rest) && Ticks(h.Return) && h.TrackSpeed is >= 1 and <= 20 && Enum.IsDefined(h.RiseCurve) &&
+            Enum.IsDefined(h.SlamCurve) && Enum.IsDefined(h.ReturnCurve), "hand");
+        if (value.Colossus is { } c)
+        {
+            if (c.Stroke is { } stroke)
+            {
+                Require(Ticks(stroke.PullTicks) && stroke.PullPixels is >= 1 and <= 32 && Ticks(stroke.HoldTicks) &&
+                    Ticks(stroke.ImpactTicks) && Ticks(stroke.RecoilTicks) && Ticks(stroke.ShatterTicks), "hand anticipation");
+                for (int players = 1; players <= 4; players++)
+                    Require(value.Party(players).Health % 8 == 0, "complete Colossus armor cycles");
+            }
+            Require(c.Width is >= 24 and <= 96 && c.Height is >= 10 and <= 48 &&
+                c.LeftX >= 0 && c.RightX <= CoopWorld.Width - c.Width && c.LeftX <= c.RightX - c.Width &&
+                c.HomeY >= 0 && c.FloorY <= CoopWorld.Height && c.HomeY < c.FloorY - c.Height,
+                "Colossus hand bounds");
+            Require(Ticks(c.SweepTicks) && Ticks(c.ClapTicks) && Ticks(c.OffsetTicks) &&
+                c.ArmorMemory is >= 1 and <= 6, "Colossus timing or armor");
+            for (int i = 0; i < 5; i++) Require(Enum.IsDefined(c.At(i)) && Enum.IsDefined(c.LeadAt(i)), "Colossus sequence");
+        }
+        return value;
+    }
+}

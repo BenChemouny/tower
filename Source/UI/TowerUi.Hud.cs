@@ -33,7 +33,8 @@ internal sealed partial class TowerUi
         rightHudStatus.Text = "";
         tutorialNext.IsVisible = hud.Visible && LessonComplete;
         if (tutorialNext.IsVisible) tutorialNext.Text = NextLesson == null ? "Finish" : "Next lesson";
-        spawnToggle.IsVisible = hud.Visible && !InTutorial && !flow.Session.World.InRun && !flow.Session.InReplay && flow.Session.Lab == null;
+        spawnToggle.IsVisible = hud.Visible && !InTutorial && !flow.Session.World.InRun && !flow.Session.InReplay &&
+            flow.Session.Lab == null && flow.Session.Drill == null;
         if (!spawnToggle.IsVisible)
             showSpawn = false;
         spawn.Visible = showSpawn;

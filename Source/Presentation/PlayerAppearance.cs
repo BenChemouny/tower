@@ -26,6 +26,18 @@ internal sealed partial class ArenaView
     private sealed class PlayerMotion
     {
         public readonly DashTrail Trail = new();
+        public readonly HeelPuffs Footwork = new();
+        public readonly WallContacts Walls = new();
+        public readonly SlidePuffs Slides = new();
+
+        public void ResetEffects()
+        {
+            Trail.Reset();
+            Footwork.Reset();
+            Walls.Reset();
+            Slides.Reset();
+        }
+
         private CoopWorld animationWorld;
         private int lastAnimationTick = -1, lastRunStart;
         private int airDirection, airStarted, landStarted;
@@ -38,7 +50,7 @@ internal sealed partial class ArenaView
         public void Track(CoopWorld world, int id)
         {
             bool reset = animationWorld != world || world.Tick < lastAnimationTick || lastRunStart != world.RunStartTick;
-            if (reset) Trail.Reset();
+            if (reset) ResetEffects();
             lastRunStart = world.RunStartTick;
             if (!reset && world.Tick == lastAnimationTick)
                 return;

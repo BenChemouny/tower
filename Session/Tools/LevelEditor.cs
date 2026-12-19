@@ -7,10 +7,10 @@ using Tower.Simulation;
 
 namespace Tower.Session.Tools;
 
-internal sealed class LevelEditor(LevelFile file, bool isNew = false)
+internal sealed partial class LevelEditor(LevelFile file, bool isNew = false)
 {
     private readonly List<ArenaPiece> pieces = new(file.Arena.Pieces.ToArray());
-    private sealed record Revision(ArenaPiece[] Pieces, int Selection, int Wave, bool Waves, ArenaBackdrop Background, LightingScene Lighting);
+    private sealed record Revision(ArenaPiece[] Pieces, int Selection, int Wave, bool Waves, ArenaBackdrop Background, LightingScene Lighting, BossTuning Boss);
     private bool unsavedFile = isNew;
     private Revision gesture;
     private bool gestureChanged;
@@ -29,7 +29,7 @@ internal sealed class LevelEditor(LevelFile file, bool isNew = false)
     }
 
     public int Wave { get; private set; }
-    public bool Dirty => unsavedFile || !SameLighting(Lighting, File.Lighting) || Background != File.Background ||
+    public bool Dirty => unsavedFile || BossSettings != File.Arena.BossSettings || !SameLighting(Lighting, File.Lighting) || Background != File.Background ||
         WavesEnabled != File.Arena.WavesEnabled || !CollectionsMarshal.AsSpan(pieces).SequenceEqual(File.Arena.Pieces);
 
     private static bool SameLighting(LightingScene a, LightingScene b) => a == b || a != null && b != null &&
@@ -102,6 +102,7 @@ internal sealed class LevelEditor(LevelFile file, bool isNew = false)
             case ArenaPieceKind.ArmorArcher:
             case ArenaPieceKind.Archer:
             case ArenaPieceKind.FlyingEye:
+            case ArenaPieceKind.Colossus:
             case ArenaPieceKind.BellEye: x += 5; width = height = 1; break;
         }
 
@@ -115,7 +116,8 @@ internal sealed class LevelEditor(LevelFile file, bool isNew = false)
         y = Math.Clamp(y, 0, CoopWorld.Height - height - (vertical ? range : 0));
         return new ArenaPiece(kind, x, y, width, height, range, ArenaDefinition.IsWavePiece(kind) ? Wave : 0)
         {
-            GroundStyle = kind == ArenaPieceKind.SolidBlock ? groundStyle : default
+            GroundStyle = kind == ArenaPieceKind.SolidBlock ? groundStyle : default,
+            Boss = kind == ArenaPieceKind.Colossus ? BossMode.Colossus : kind == ArenaPieceKind.BellEye && IsBossLevel && !HasColossus ? BossMode.Bell : BossMode.Classic
         };
     }
 
@@ -153,6 +155,7 @@ internal sealed class LevelEditor(LevelFile file, bool isNew = false)
         if (index < 0)
             return;
         Remember();
+        if (IsBossLevel) DetachBossPiece(index);
         if (ArenaDefinition.IsDynamic(pieces[index].Kind))
         {
             int removed = pieces.Take(index).Count(p => ArenaDefinition.IsDynamic(p.Kind));
@@ -214,6 +217,29 @@ internal sealed class LevelEditor(LevelFile file, bool isNew = false)
             _ => CrusherTrigger.Both
         };
         ReplaceSelected(crusher with { Trigger = trigger });
+    }
+
+    public void CycleBoss()
+    {
+        if (Selected is not { Kind: ArenaPieceKind.BellEye } p) return;
+        if (p.Boss is BossMode.Classic or BossMode.Bell)
+        {
+            if (!IsBossLevel || p.Boss == BossMode.Bell && pieces.Count(b => b.Boss != BossMode.Classic) == 1) return;
+            ReplaceSelected(p with { Boss = p.Boss == BossMode.Classic ? BossMode.Bell : BossMode.Classic });
+            return;
+        }
+        var mode = p.Boss == BossMode.Trial ? BossMode.Hand : BossMode.Classic;
+        if (IsBossLevel && mode == BossMode.Classic &&
+            (p.BossLink != 0 || pieces.Count(b => b.Boss != BossMode.Classic) == 1))
+            mode = BossMode.Trial;
+        ReplaceSelected(p with { Boss = mode, BossLink = mode == BossMode.Classic ? 0 : p.BossLink });
+    }
+
+    public void SetBossLink(int link)
+    {
+        if (HasPrototype && Selected is { } p && (p.Boss is BossMode.Trial or BossMode.Hand ||
+            p.Kind is ArenaPieceKind.VerticalPlatform or ArenaPieceKind.FallingPlatform))
+            ReplaceSelected(p with { BossLink = Math.Clamp(link, 0, ArenaDefinition.MaxBossLink) });
     }
 
     public void SetSpawnDelay(int ticks)
@@ -300,7 +326,11 @@ internal sealed class LevelEditor(LevelFile file, bool isNew = false)
                     if (l.OwnerPiece == owner)
                         mappedLights.Add(l with { OwnerPiece = index, X = reflected ? CoopWorld.Width - 1 - l.X : l.X });
             }
-            if (!ArenaDefinition.IsTerrain(p.Kind))
+            // Mirroring must not duplicate a controlled tile or silently drop
+            // its link. Keep the original and the mount as authored.
+            if (p.BossLink != 0 && ArenaDefinition.IsDynamic(p.Kind))
+                platformSlots.Add(nextPlatform++);
+            if (!ArenaDefinition.IsTerrain(p.Kind) || p.BossLink != 0)
             {
                 CopyLights(mirrored.Count, false);
                 mirrored.Add(p);
@@ -395,13 +425,14 @@ internal sealed class LevelEditor(LevelFile file, bool isNew = false)
         WavesEnabled = previous.Waves;
         Background = previous.Background;
         Lighting = previous.Lighting;
+        BossSettings = previous.Boss;
         Wave = previous.Wave;
         BrowseWave(0);
     }
 
     public ArenaDefinition Validate()
     {
-        var arena = new ArenaDefinition(pieces, File.PvP, WavesEnabled);
+        var arena = new ArenaDefinition(pieces, File.PvP, WavesEnabled, BossSettings);
         Lighting?.Validate(arena);
         return arena;
     }
@@ -424,7 +455,7 @@ internal sealed class LevelEditor(LevelFile file, bool isNew = false)
         return path;
     }
 
-    private Revision Capture() => new(pieces.ToArray(), Selection, Wave, WavesEnabled, Background, Lighting);
+    private Revision Capture() => new(pieces.ToArray(), Selection, Wave, WavesEnabled, Background, Lighting, BossSettings);
 
     // Scrubs and canvas handles can change every frame. Store one revision on release.
     public void BeginGesture()
@@ -436,7 +467,7 @@ internal sealed class LevelEditor(LevelFile file, bool isNew = false)
     public void EndGesture(bool cancel = false)
     {
         if (gesture != null && gestureChanged && (gesture.Wave != Wave || gesture.Waves != WavesEnabled ||
-            gesture.Background != Background || !SameLighting(gesture.Lighting, Lighting) ||
+            gesture.Boss != BossSettings || gesture.Background != Background || !SameLighting(gesture.Lighting, Lighting) ||
             !CollectionsMarshal.AsSpan(pieces).SequenceEqual(gesture.Pieces)))
         {
             if (cancel)
@@ -446,6 +477,7 @@ internal sealed class LevelEditor(LevelFile file, bool isNew = false)
                 Selection = gesture.Selection;
                 Wave = gesture.Wave;
                 Lighting = gesture.Lighting;
+                BossSettings = gesture.Boss;
                 Background = gesture.Background;
                 WavesEnabled = gesture.Waves;
             }

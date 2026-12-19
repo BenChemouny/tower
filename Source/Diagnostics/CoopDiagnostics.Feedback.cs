@@ -68,7 +68,7 @@ internal static partial class CoopDiagnostics
             throw new InvalidOperationException("The predicted arrow missed the catch fixture.");
         timeline.Record(predicted);
         timeline.Present(1, 0, local, Play);
-        if (jumpSounds[local] != 1 || effects.Particles.Count != feel.JumpDustCount ||
+        if (jumpSounds[local] != 1 || effects.Puffs.Count != 1 ||
             catchSounds != 0 || effects.CatchChain != 0 || effects.Shake != Point.Zero || effects.TryGetHeldPose(0, out _))
             throw new InvalidOperationException("Local takeoff and predicted catch used the wrong presentation timing.");
 
@@ -76,13 +76,13 @@ internal static partial class CoopDiagnostics
         world.Step(CoopInput.Jump, CoopInput.Jump);
         timeline.Record(FeedbackFrame.Capture(world));
         timeline.Present(1, 0, local, Play);
-        if (jumpSounds[0] != 0 || effects.Particles.Count != feel.JumpDustCount)
+        if (jumpSounds[0] != 0 || effects.Puffs.Count != 1)
             throw new InvalidOperationException("Resimulation replayed a jump or exposed the remote jump early.");
         timeline.Present(1, 1, local, Play);
         timeline.Present(1, 1, local, Play);
         if (jumpSounds[local] != 1 || jumpSounds[0] != 1 || catchSounds != 0 ||
             effects.CatchChain != 0 || effects.TryGetHeldPose(0, out _) || effects.Shake != Point.Zero ||
-            effects.Particles.Count != 2 * feel.JumpDustCount || effects.Particles.Any(p => !p.Dust))
+            effects.Puffs.Count != 2 || effects.Particles.Count != 0 || effects.Combat.Count != 0)
             throw new InvalidOperationException("A rewritten catch left feedback or simultaneous jumps were lost or repeated.");
 
         timeline.Reset();
@@ -95,7 +95,8 @@ internal static partial class CoopDiagnostics
         timeline.Present(1, 1, local, Play);
         timeline.Present(1, 1, local, Play);
         if (jumpSounds[local] != 2 || catchSounds != 1 || effects.CatchChain != 1 ||
-            !effects.TryGetHeldPose(0, out _) || effects.Particles.Count(p => !p.Dust) != feel.CatchSparkCount)
+            !effects.TryGetHeldPose(0, out _) || effects.Combat.Count != 1 ||
+            effects.Combat[0] is not { Sheet: CombatSheet.Crossfire, Row: 1 })
             throw new InvalidOperationException("A confirmed catch failed to present exactly once.");
         Console.WriteLine("Local jump replay, simultaneous remote takeoff, canceled catch and confirmed catch effects passed.");
     }
@@ -213,16 +214,29 @@ internal static partial class CoopDiagnostics
 
         feedback.Apply(new FeedbackFrame(1, WorldSound.None, new[] { jump }));
         Require(feedback.GetScale(0).Y > 1 && feedback.GetScale(0).X < 1, "jump stretches only the sprite");
-        Require(feedback.Particles.Count == feel.JumpDustCount &&
-            feedback.Particles.All(p => p.Dust && p.Size == 2 && p.Color == ArenaView.ActorColor(0)), "jump dust matches the first player");
-        feedback.ApplyMotion(new[] { wallJump });
-        Require(feedback.Particles.Count == feel.JumpDustCount + feel.WallJumpDustCount &&
-            feedback.Particles.Skip(feel.JumpDustCount).All(p => p.Dust && p.Size == 2 && p.Color == ArenaView.ActorColor(1) && p.Velocity.X < 0),
-            "wall jump dust matches the second player and moves away from the wall");
+        Require(feedback.Puffs.Single().Kind == ArenaFeedback.PuffKind.Standing && feedback.Particles.Count == 0,
+            "a standing jump emits one chalk puff without generic dust");
+        var wallEffects = new ArenaFeedback(feel, world.Tuning);
+        wallEffects.ApplyMotion([wallJump, new WorldImpact(ImpactKind.WallJump, pose.X, pose.Y, scale, -scale, 2, pose)]);
+        Require(wallEffects.Puffs.Count == 2 && wallEffects.Particles.Count == 0 &&
+            wallEffects.Puffs[0] is { Kind: ArenaFeedback.PuffKind.WallJump, Flip: true } &&
+            wallEffects.Puffs[1] is { Kind: ArenaFeedback.PuffKind.WallJump, Flip: false } &&
+            wallEffects.Puffs[0].Anchor.X > wallEffects.Puffs[1].Anchor.X,
+            "wall jumps emit a single mirrored chalk bloom at each wall");
         feedback.Apply(new FeedbackFrame(2, WorldSound.None, new[] { land }));
         Require(feedback.GetScale(0).X > 1 && feedback.GetScale(0).Y < 1 &&
-            feedback.Particles.Count(p => p.Dust && p.Size == 2 && p.Color == new Color(132, 126, 135)) == feel.DustCount,
-            "landing squashes the sprite and emits textured dust");
+            feedback.Puffs.Count == 2 && feedback.Puffs[1].Kind == ArenaFeedback.PuffKind.Short,
+            "a low-speed landing squashes the sprite and emits the smaller puff");
+        var running = new WorldImpact(ImpactKind.Jump, 0, 80 * scale, -2 * scale, -scale, 2, pose);
+        var heavy = new WorldImpact(ImpactKind.Land, 0, 80 * scale - 1, 0, 3 * scale, 3, pose);
+        feedback.ApplyMotion([running, heavy]);
+        Require(feedback.Puffs[2] is { Kind: ArenaFeedback.PuffKind.Running, Flip: true } &&
+            feedback.Puffs[3] is { Kind: ArenaFeedback.PuffKind.Heavy, Anchor: { X: 0, Y: 80 } },
+            "running puffs trail behind the player and heavy landings align with the floor");
+        var quiet = new ArenaFeedback(feel with { ChalkPuff = new() { Opacity = 0 }, ChalkBloom = new() { WallJumpOpacity = 0 } }, world.Tuning);
+        quiet.ApplyMotion([jump, running, land, heavy, wallJump]);
+        Require(quiet.Puffs.Count == 0 && quiet.Particles.Count == 0 && quiet.GetScale(0).X > 1,
+            "zero opacity removes jump and landing dust while preserving squash");
         feedback.Apply(new FeedbackFrame(3, WorldSound.Hit, new[] { defeat }));
         Require(feedback.TryGetHeldPose(0, out var held) && held.X == pose.X &&
             feedback.TryGetHeldPose(1, out _) && feedback.IsFlashing(0),
@@ -237,7 +251,7 @@ internal static partial class CoopDiagnostics
         Require(!feedback.TryGetHeldPose(0, out _) && !feedback.TryGetHeldPose(1, out _), "hitstop expires on time");
         for (int i = 0; i < 15; i++)
             feedback.Advance();
-        Require(feedback.Particles.Count == 0 && feedback.Shake == Point.Zero && feedback.GetScale(0) == Vector2.One,
+        Require(feedback.Puffs.Count == 0 && feedback.Particles.Count == 0 && feedback.Shake == Point.Zero && feedback.GetScale(0) == Vector2.One,
             "particles, shake and squash expire");
         Require(world.InitialSnapshot().AsSpan().SequenceEqual(snapshot), "presentation leaves snapshot bytes untouched");
 

@@ -41,7 +41,7 @@ public sealed partial class CoopWorld
     }
 
     private bool EnemySlotAvailable(int id) =>
-        actors[id].Respawn == int.MaxValue && BellEyeDefeatAge(actors[id]) < 0;
+        !EncounterPending(id) && actors[id].Respawn == int.MaxValue && BellEyeDefeatAge(actors[id]) < 0;
 
     private void ApplySpawnInput(int player, CoopInput input)
     {
@@ -83,7 +83,7 @@ public sealed partial class CoopWorld
         {
             int alive = 0;
             for (int id = PlayerCapacity; id < actors.Length; id++)
-                if (actors[id].Respawn == 0 && actors[id].SpawnWave != 0)
+                if ((actors[id].Respawn == 0 || EncounterPending(id)) && actors[id].SpawnWave != 0)
                     alive++;
             return alive;
         }
@@ -118,10 +118,10 @@ public sealed partial class CoopWorld
         foreach (var spawn in Arena.Enemies)
             if (spawn.Wave == counters.Wave - 1)
                 PlaceEnemy(FindEnemySlot(spawn.Kind), spawn.Kind,
-                    new ArenaPoint(spawn.Bounds.X, spawn.Bounds.Y), counters.Wave, spawn.SpawnFacing, spawn.SpawnDelayTicks);
+                    new ArenaPoint(spawn.Bounds.X, spawn.Bounds.Y), counters.Wave, spawn.SpawnFacing, spawn.SpawnDelayTicks, spawn.Boss, spawn.BossLink);
     }
 
-    private void PlaceEnemy(int id, ArenaPieceKind kind, ArenaPoint location, int wave, int facing = 1, int delay = 0)
+    private void PlaceEnemy(int id, ArenaPieceKind kind, ArenaPoint location, int wave, int facing = 1, int delay = 0, BossMode boss = default, int link = 0)
     {
         int x = location.X * Scale, y = location.Y * Scale;
         // Reserve delayed slots with the rest of the wave. The existing snapshot stores both activation times.
@@ -140,6 +140,7 @@ public sealed partial class CoopWorld
             Ammo = ArenaDefinition.IsArcher(kind) ? Tuning.Player.StartingArrows : 0,
             Health = kind == ArenaPieceKind.BellEye ? Tuning.Enemies.BellEye.Health : 1
         };
+        InitializeBoss(id, boss, link);
         ClearArrowHitHistory(id);
         // An old shot belongs to the previous generation of this enemy slot.
         if (!Tuning.LegacyProjectileSafety)
@@ -159,7 +160,7 @@ public sealed partial class CoopWorld
         for (int id = PlayerCapacity; id < actors.Length; id++)
         {
             ref var actor = ref actors[id];
-            if (actor.Respawn != 0 || actor.SpawnUntil != Tick)
+            if (actor.Respawn != 0 || actor.SpawnUntil != Tick || actor.Kind == ArenaPieceKind.Colossus)
                 continue;
             int width = BodyWidth(id), height = BodyHeight(id, actor);
             if (SpawnOccupied(actor.X, actor.Y, width, height, except: id, tangibleOnly: true) ||
@@ -174,7 +175,7 @@ public sealed partial class CoopWorld
         {
             var other = actors[i];
             int dy = Difference(y, other.Y, Height);
-            if (i != except && other.Respawn == 0 && (!tangibleOnly || IsTangible(i)) && Math.Abs(Difference(x, other.X, Width)) < (width + BodyWidth(i)) * Scale / 2 &&
+            if (other.Kind != ArenaPieceKind.Colossus && i != except && other.Respawn == 0 && (!tangibleOnly || IsTangible(i)) && Math.Abs(Difference(x, other.X, Width)) < (width + BodyWidth(i)) * Scale / 2 &&
                 dy > -height * Scale && dy < BodyHeight(i, other) * Scale)
                 return true;
         }

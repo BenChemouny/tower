@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text.Json;
 using Tower.Simulation;
 
 namespace Tower.Session.Configuration;
@@ -8,7 +9,9 @@ namespace Tower.Session.Configuration;
 // starts with the current validated settings and restores the older rules.
 internal static class ReplayProfiles
 {
-    private static readonly GameplayTuning v61 = GameplayConfiguration.Current with { LegacyBulletContacts = true };
+    private static readonly GameplayTuning v63 = GameplayConfiguration.Current with { LegacyCrushers = true };
+    private static readonly GameplayTuning v62 = v63 with { LegacyBossActors = true };
+    private static readonly GameplayTuning v61 = v62 with { LegacyBulletContacts = true };
     private static readonly GameplayTuning v60 = v61 with { LegacyLaunchClearance = true };
     private static readonly GameplayTuning singleInventory = v60 with
     {
@@ -235,10 +238,58 @@ internal static class ReplayProfiles
     };
     private static readonly string v60Fingerprint = GameplayFingerprint.Hash(currentFields with { StateVersion = 60 });
     private static readonly string v61Fingerprint = GameplayFingerprint.Hash(currentFields with { StateVersion = 61 });
+    private static readonly string v62Fingerprint = GameplayFingerprint.Hash(currentFields with { StateVersion = 62 });
     public static string Fingerprint { get; } = GameplayFingerprint.Hash(currentFields);
 
+    // Keep the historical plain 64-character ID for the shipped profile. A
+    // custom workbench profile travels in the same length-prefixed replay field.
+    // Re-hash the validated settings before using them, never override live tuning.
+    private const string BossPrefix = "/boss65/", PlatePrefix = "/boss64/", PreviousBossPrefix = "/boss63/";
+    private static readonly GameplayFingerprint previousFields = currentFields with { StateVersion = 63, Tuning = v63 };
+    private static readonly GameplayFingerprint plateFields = currentFields with
+    {
+        StateVersion = 64, Tuning = GameplayConfiguration.Current with { LegacyPlateQueue = true }
+    };
+    private static readonly string v64Fingerprint = GameplayFingerprint.Hash(plateFields);
+    private static readonly GameplayTuning shipped64 = plateFields.Tuning with { Boss = new BossTuning() };
+    private static readonly string shipped64Fingerprint = GameplayFingerprint.Hash(plateFields with { Tuning = shipped64 });
+    private static readonly string v63Fingerprint = GameplayFingerprint.Hash(previousFields);
+    private static readonly GameplayTuning shipped63 = v63 with { Boss = new BossTuning() };
+    private static readonly string shipped63Fingerprint = GameplayFingerprint.Hash(previousFields with { Tuning = shipped63 });
+    private static readonly GameplayTuning shipped = GameplayConfiguration.Current with { Boss = new BossTuning() };
+    private static readonly string shippedFingerprint = GameplayFingerprint.Hash(currentFields with { Tuning = shipped });
+    // The original v63 prototype had no Toll section. Null fields are omitted
+    // from the canonical hash. Keep the original values for its plain ID too.
+    private static readonly GameplayTuning prototype = shipped63 with
+    {
+        Boss = new BossTuning
+        {
+            PhaseTwoPercent = 50, Hover = new() { Amplitude = 32, Lift = 8 },
+            Defense = new() { Interrupt = InterruptRule.Stagger, Threshold = ThresholdRule.Carry }
+        }
+    };
+    private static readonly string prototypeFingerprint = PrototypeHash(prototype);
+    private static string PrototypeHash(GameplayTuning tuning) => GameplayFingerprint.Hash(previousFields with
+        { Tuning = tuning with { Boss = tuning.Boss with { Toll = null } } });
+
+    internal static string RecordingId(BossTuning boss)
+    {
+        if (boss == shipped.Boss) return shippedFingerprint;
+        var tuning = GameplayConfiguration.Current with { Boss = BossConfiguration.Validate(boss) };
+        return GameplayFingerprint.Hash(currentFields with { Tuning = tuning }) + BossPrefix +
+            JsonSerializer.Serialize(boss, BossJson.Default.BossTuning);
+    }
+
+    private static bool IncludesBoss(string id) => id.Length > 64 &&
+        (id.AsSpan(64).StartsWith(BossPrefix, StringComparison.Ordinal) ||
+         id.AsSpan(64).StartsWith(PlatePrefix, StringComparison.Ordinal) ||
+         id.AsSpan(64).StartsWith(PreviousBossPrefix, StringComparison.Ordinal));
+
     internal static bool HasMatchRules(string fingerprint) => fingerprint == Fingerprint ||
-        fingerprint == v61Fingerprint || fingerprint == v60Fingerprint || fingerprint == singleInventoryFingerprint ||
+        fingerprint == v64Fingerprint || fingerprint == shipped64Fingerprint ||
+        fingerprint == v63Fingerprint || fingerprint == shipped63Fingerprint ||
+        fingerprint == shippedFingerprint || fingerprint == prototypeFingerprint || IncludesBoss(fingerprint) ||
+        fingerprint == v62Fingerprint || fingerprint == v61Fingerprint || fingerprint == v60Fingerprint || fingerprint == singleInventoryFingerprint ||
         fingerprint == originalRevivalFingerprint || fingerprint == configuredRevivalFingerprint ||
         fingerprint == noGiftsFingerprint || fingerprint == openOvertimeFingerprint;
 
@@ -249,6 +300,38 @@ internal static class ReplayProfiles
     {
         if (fingerprint == Fingerprint)
             return GameplayConfiguration.Current;
+        if (fingerprint == v64Fingerprint) return plateFields.Tuning;
+        if (fingerprint == shipped64Fingerprint) return shipped64;
+        if (fingerprint == v63Fingerprint) return v63;
+        if (fingerprint == shipped63Fingerprint) return shipped63;
+        if (fingerprint == shippedFingerprint) return shipped;
+        if (fingerprint == prototypeFingerprint) return prototype;
+        if (IncludesBoss(fingerprint))
+        {
+            try
+            {
+                var json = fingerprint[(64 + BossPrefix.Length)..];
+                using var document = JsonDocument.Parse(json);
+                if (document.RootElement.ValueKind != JsonValueKind.Object)
+                    throw new InvalidDataException("Invalid boss settings in replay.");
+                bool old = !document.RootElement.TryGetProperty(nameof(BossTuning.Toll), out _);
+                var settings = JsonSerializer.Deserialize(json, BossJson.Default.BossTuning);
+                if (old) settings = settings with { Toll = new() };
+                bool previous = fingerprint.AsSpan(64).StartsWith(PreviousBossPrefix, StringComparison.Ordinal);
+                var fields = previous ? previousFields :
+                    fingerprint.AsSpan(64).StartsWith(PlatePrefix, StringComparison.Ordinal) ? plateFields : currentFields;
+                var restored = fields.Tuning with { Boss = BossConfiguration.Validate(settings) };
+                if ((old && previous ? PrototypeHash(restored) : GameplayFingerprint.Hash(fields with { Tuning = restored })) == fingerprint[..64])
+                    return restored;
+                throw new InvalidDataException("Replay boss tuning does not match its gameplay fingerprint.");
+            }
+            catch (JsonException error)
+            {
+                throw new InvalidDataException("Invalid boss settings in replay.", error);
+            }
+        }
+        if (fingerprint == v62Fingerprint)
+            return v62;
         if (fingerprint == v61Fingerprint)
             return v61;
         if (fingerprint == v60Fingerprint)

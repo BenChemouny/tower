@@ -13,7 +13,7 @@ public sealed partial class CoopWorld
 
     public enum BellEyeRecoveryPhase { Exposed, Closing, Armored, Opening }
 
-    public (BellEyeRecoveryPhase Phase, int Age) BellEyeRecovery(Actor actor)
+    private (BellEyeRecoveryPhase Phase, int Age) LegacyBellEyeRecovery(Actor actor)
     {
         if (!Tuning.BellEyeArmorCycle || actor.Kind != ArenaPieceKind.BellEye ||
             actor.Respawn != 0 || actor.BellEyeRecoveryStart == 0)
@@ -21,19 +21,21 @@ public sealed partial class CoopWorld
 
         var tuning = Tuning.Enemies.BellEye;
         int age = ActionTick - (actor.BellEyeRecoveryStart - 1);
-        if (age < tuning.EyeClosingTicks)
+        return ShellPhase(age, tuning.EyeClosingTicks, tuning.EyeClosedTicks, tuning.EyeOpeningTicks);
+    }
+
+    private static (BellEyeRecoveryPhase Phase, int Age) ShellPhase(int age, int closing, int armored, int opening)
+    {
+        if (age < closing)
             return (BellEyeRecoveryPhase.Closing, age);
-        age -= tuning.EyeClosingTicks;
-        if (age < tuning.EyeClosedTicks)
+        age -= closing;
+        if (age < armored)
             return (BellEyeRecoveryPhase.Armored, age);
-        age -= tuning.EyeClosedTicks;
-        return age < tuning.EyeOpeningTicks
+        age -= armored;
+        return age < opening
             ? (BellEyeRecoveryPhase.Opening, age)
             : (BellEyeRecoveryPhase.Exposed, 0);
     }
-
-    public bool BellEyeWeakSpotExposed(Actor actor) =>
-        BellEyeRecovery(actor).Phase is BellEyeRecoveryPhase.Exposed or BellEyeRecoveryPhase.Closing;
 
     public int BellEyeDefeatAge(Actor actor)
     {
@@ -45,20 +47,22 @@ public sealed partial class CoopWorld
     private bool BellEyeWeakHit(int target, Arrow arrow, int previousX, int previousY, int? radius = null)
     {
         var actor = actors[target];
-        if (!BellEyeWeakSpotExposed(actor))
+        if (!BossVulnerable(target))
             return false;
+        if (bosses[target - PlayerCapacity].OpenCore) return true;
+        int eyeX = actor.X + BellWeakOffset(target);
         int leadingEdge = (radius ?? (Tuning.ExpandedArrowContact ? 1 : 0)) * Scale;
         int fromBottom = Difference(actor.Y, previousY, Height) - leadingEdge;
         int below = Difference(actor.Y, arrow.Y, Height) - leadingEdge;
         if (arrow.Vy >= 0 || fromBottom < -BellEyeWeakBevelPixels * Scale || below >= 0)
             return false;
 
-        int halfWidth = (BellEyeWeakWidth / 2 + (arrow.Vx == 0 ? 0 : BellEyeWeakBevelPixels)) * Scale;
+        int halfWidth = (WeakWidth(target) / 2 + (arrow.Vx == 0 ? 0 : BellEyeWeakBevelPixels)) * Scale;
         if (fromBottom < 0)
             return below >= -BellEyeWeakBevelPixels * Scale &&
-                Math.Abs(Difference(actor.X, arrow.X, Width)) <= halfWidth;
+                Math.Abs(Difference(eyeX, arrow.X, Width)) <= halfWidth;
 
-        int dx = Difference(actor.X, previousX, Width);
+        int dx = Difference(eyeX, previousX, Width);
         int stepX = Difference(previousX, arrow.X, Width);
         // Compare the swept crossing before rounding. Diagonal shots get a
         // small bevel on either edge of the underside, never on the side wall.
@@ -67,19 +71,23 @@ public sealed partial class CoopWorld
         return Math.Abs(atEntry) <= (long)halfWidth * distance;
     }
 
-    private void RecoverBellEye(ref Actor a)
+    private void RecoverBellEye(int id, ref Actor a, ref BossState boss)
     {
         var tuning = Tuning.Enemies.BellEye;
         a.StaggerUntil = ActionTick + tuning.StaggerTicks + 1;
         if (Tuning.BellEyeArmorCycle)
         {
-            if (BellEyeRecovery(a).Phase == BellEyeRecoveryPhase.Exposed)
-                a.BellEyeRecoveryStart = ActionTick + 1;
-            int reopened = a.BellEyeRecoveryStart - 1 + tuning.EyeClosingTicks +
+            bool legacy = boss.Stage == EncounterStage.Inactive;
+            ref int start = ref (legacy ? ref a.LedgeGraceTicks : ref boss.RecoveryStart);
+            ref int target = ref (legacy ? ref a.FlyerTarget : ref boss.Classic.Target);
+            ref int attackTick = ref (legacy ? ref a.FlyerAttackTick : ref boss.Classic.AttackTick);
+            if (BossRecovery(id).Phase == BellEyeRecoveryPhase.Exposed)
+                start = ActionTick + 1;
+            int reopened = start - 1 + tuning.EyeClosingTicks +
                 tuning.EyeClosedTicks + tuning.EyeOpeningTicks;
-            a.FlyerAttackTick = Math.Max(a.FlyerTarget == 0 ? a.FlyerAttackTick : 0,
+            attackTick = Math.Max(target == 0 ? attackTick : 0,
                 Math.Max(reopened, ActionTick + tuning.CooldownTicks));
-            a.FlyerTarget = 0;
+            target = 0;
         }
         else if (a.FlyerTarget == 0)
             a.FlyerAttackTick = Math.Max(a.FlyerAttackTick, ActionTick + Math.Max(BellEyeHurtTicks, tuning.CooldownTicks));

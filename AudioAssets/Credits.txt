@@ -2,8 +2,6 @@ Kenney audio, CC0 1.0 Universal
 https://creativecommons.org/publicdomain/zero/1.0/
 
 https://opengameart.org/content/50-rpg-sound-effects
-arrow-tink.wav from metalPot2.ogg
-shield-hit.wav from metalPot3.ogg
 terrain-hit.wav from bookPlace2.ogg
 arrow-pickup.wav from handleCoins2.ogg
 terrain-break.wav from chop.ogg
@@ -24,3 +22,4 @@ arrow-catch.wav uses the first 0.5 seconds of the supplied CatchArrows.wav.
 crusher-warning.wav, crusher-slam.wav, and crusher-stop.wav were synthesized for Tower.
 chakram-brass-tap.wav was synthesized for Tower.
 arcade-clash.wav, arcade-block.wav and arcade-perfect.wav were synthesized for Tower.
+bell-eye-lock.wav, bell-eye-pulse.wav, spear-release.wav and chakram-release.wav were synthesized for Tower.

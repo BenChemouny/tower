@@ -17,16 +17,17 @@ internal sealed partial class ArenaView
         Outline(simulated, -halfWidth - pad, -height - pad, (halfWidth + pad) * 2, height + pad * 2,
             predicted ? ForecastPickup : Color.LimeGreen);
         Outline(simulated, -halfWidth, -height, halfWidth * 2, height, predicted ? ForecastBody : Color.Cyan);
-        if (actor.Kind == ArenaPieceKind.BellEye && world.BellEyeWeakSpotExposed(actor))
+        if (actor.Kind == ArenaPieceKind.BellEye && world.BossVulnerable(id) && !world.Boss(id).OpenCore)
         {
             int bevel = CoopWorld.BellEyeWeakBevelPixels;
-            int halfEye = CoopWorld.BellEyeWeakWidth / 2;
-            Box((int)simulated.X - halfEye - bevel, (int)simulated.Y - bevel,
+            int halfEye = world.WeakWidth(id) / 2;
+            int eye = (int)simulated.X + world.BellWeakOffset(id) / CoopWorld.Scale;
+            Box(eye - halfEye - bevel, (int)simulated.Y - bevel,
                 (halfEye + bevel) * 2, bevel, (predicted ? ForecastDamage : Color.OrangeRed) * .45f);
-            Box((int)simulated.X - CoopWorld.BellEyeWeakWidth / 2, (int)simulated.Y - 1,
-                CoopWorld.BellEyeWeakWidth, 1, predicted ? ForecastDamage : Color.OrangeRed);
+            Box(eye - halfEye, (int)simulated.Y - 1,
+                world.WeakWidth(id), 1, predicted ? ForecastDamage : Color.OrangeRed);
         }
-        else if (actor.Kind != ArenaPieceKind.BellEye)
+        else if (actor.Kind != ArenaPieceKind.BellEye || world.Boss(id).OpenCore && world.BossVulnerable(id))
             Outline(simulated, -halfWidth + inset, -height + inset, (halfWidth - inset) * 2, height - inset * 2,
                 predicted ? ForecastDamage : Color.OrangeRed);
         if (predicted)

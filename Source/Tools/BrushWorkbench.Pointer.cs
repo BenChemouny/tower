@@ -34,6 +34,7 @@ internal sealed partial class BrushWorkbench
         bool down = left && previous.LeftButton == ButtonState.Released;
         bool right = m.RightButton == ButtonState.Pressed && previous.RightButton == ButtonState.Released;
         previous = m;
+        if (bossOpen && gesture == Gesture.None) UpdateBossPreview();
         if (focus) return;
         if (gesture != Gesture.None)
         {
@@ -42,7 +43,7 @@ internal sealed partial class BrushWorkbench
             if (!left) FinishGesture();
             return;
         }
-        if (right && inside)
+        if (!bossOpen && right && inside)
         {
             EraseAt();
             return;
@@ -55,11 +56,17 @@ internal sealed partial class BrushWorkbench
             if (control.Scrub != null)
             {
                 gesture = Gesture.Scrub;
+                if (bossOpen) beforeBossScrub = BossValues;
                 model.BeginGesture();
                 lastScrub = 0;
                 scrub = control.Scrub;
             }
             else control.Click?.Invoke();
+            return;
+        }
+        if (bossOpen)
+        {
+            if (EditingPaths) BeginHandDrag();
             return;
         }
         if (mapTools || waveTools) { mapTools = waveTools = false; return; }
@@ -145,6 +152,12 @@ internal sealed partial class BrushWorkbench
                     ? Math.Clamp(defaultDelay + (pointer.X - pressed.X) / 2, 0, ArenaDefinition.MaxSpawnDelayTicks) : 0;
                 if (end != cell || delay != paintDelay) { end = cell; paintDelay = delay; invalidate(); }
                 break;
+            case Gesture.Hand:
+                DragHand(delta);
+                break;
+            case Gesture.Timeline:
+                SeekBossAtPointer();
+                break;
             case Gesture.Scrub:
                 int steps = (pointer.X - pressed.X) / (Shift() ? 8 : 2);
                 if (steps != lastScrub) { scrub(steps); lastScrub = steps; }
@@ -186,7 +199,9 @@ internal sealed partial class BrushWorkbench
     public void CancelGesture()
     {
         if (gesture == Gesture.None) return;
-        if (gesture != Gesture.Paint) model.EndGesture(cancel: true);
+        if (gesture == Gesture.Timeline) SeekBossPreview(timelineStart - preview.Position);
+        else if (gesture != Gesture.Paint) model.EndGesture(cancel: true);
+        if (bossOpen && gesture is Gesture.Scrub or Gesture.Hand) previewOptions = beforeBossScrub;
         gesture = Gesture.None;
         scrub = null;
         invalidate();
@@ -195,6 +210,11 @@ internal sealed partial class BrushWorkbench
     private void FinishGesture()
     {
         if (gesture == Gesture.None) return;
+        if (gesture == Gesture.Timeline)
+        {
+            gesture = Gesture.None;
+            return;
+        }
         if (gesture == Gesture.Paint)
         {
             model.Place(brush, start, end, defaultTravel, ArenaDefinition.IsEnemySpawn(brush) ? paintDelay : 0, groundStyle);
@@ -205,6 +225,7 @@ internal sealed partial class BrushWorkbench
         gesture = Gesture.None;
         scrub = null;
         Changed();
+        if (bossOpen && beforeBossScrub != BossValues) RestartBossPreview();
     }
 
     private IEnumerable<Handle> Handles()

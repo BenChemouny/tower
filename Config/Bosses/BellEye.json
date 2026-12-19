@@ -1,0 +1,65 @@
+{
+  "Solo": { "Health": 10, "Recovery": 90, "Targets": 1 },
+  "Duo": { "Health": 15, "Recovery": 85, "Targets": 1 },
+  "Trio": { "Health": 19, "Recovery": 80, "Targets": 2 },
+  "Squad": { "Health": 23, "Recovery": 75, "Targets": 2 },
+  "Order": "Alternate",
+  "SplitPercent": 50,
+  "PhaseTwoPercent": 65,
+  "Toll": {
+    "LastTollPercent": 30,
+    "SwingTicks": 108,
+    "ArcDegrees": 55,
+    "StrikeWarning": 36,
+    "CrashTicks": 48
+  },
+  "TransitionTicks": 36,
+  "FinaleTicks": 45,
+  "Targeting": {
+    "Policy": "Rotate",
+    "RequireSight": true,
+    "IncludeProtected": false,
+    "AvoidRepeat": true,
+    "LeadTicks": 0
+  },
+  "Volley": {
+    "TrackTicks": 24,
+    "WarningTicks": 12,
+    "Pulses": 3,
+    "IntervalTicks": 15,
+    "Rays": 5,
+    "Spread": 76,
+    "Speed": 165,
+    "Range": 220
+  },
+  "Hover": {
+    "Duration": 90,
+    "Amplitude": 12,
+    "Lift": 4,
+    "Curve": "SineInOut"
+  },
+  "Defense": {
+    "Width": 16,
+    "Closing": 15,
+    "Armored": 30,
+    "Opening": 15,
+    "HitLimit": 2,
+    "StaggerHits": 2,
+    "StaggerTicks": 36,
+    "Interrupt": "Interruptible",
+    "Threshold": "Stop"
+  },
+  "Hand": {
+    "Raise": 24,
+    "Track": 36,
+    "Warning": 18,
+    "Slam": 12,
+    "Rest": 60,
+    "Return": 45,
+    "TrackSpeed": 4,
+    "RiseCurve": "CubicOut",
+    "SlamCurve": "CubicIn",
+    "ReturnCurve": "Smoothstep",
+    "Dangerous": true
+  }
+}

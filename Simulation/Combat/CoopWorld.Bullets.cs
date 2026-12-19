@@ -198,11 +198,20 @@ public sealed partial class CoopWorld
         for (int id = PlayerCapacity; id < actors.Length; id++)
         {
             if (!bullet.Reflected && id != bullet.Owner || !IsTangible(id) || !ActorContains(id, x, y)) continue;
+            if (!bullet.Reflected && bosses[id - PlayerCapacity].Mode == BossMode.Bell) continue;
             var actor = actors[id];
             bool armored = actor.Kind == ArenaPieceKind.ArmorArcher && HitsBackShield(id, tip, bullet.X, bullet.Y, 0);
             bool weak = actor.Kind == ArenaPieceKind.BellEye && (bullet.ContactMask & (1 << id)) == 0 &&
                 BellEyeWeakHit(id, tip, bullet.X, bullet.Y, 0);
-            if (armored)
+            if (actor.Kind == ArenaPieceKind.Colossus)
+            {
+                if (!HitHead(id, x, y, bullet.Vx, bullet.Vy, bullet.Owner))
+                {
+                    Sounds |= WorldSound.Shield;
+                    ReportImpact(ImpactKind.Shield, id, x, y, bullet.Vx, bullet.Vy);
+                }
+            }
+            else if (armored)
             {
                 Sounds |= WorldSound.Shield;
                 ReportImpact(ImpactKind.Shield, id, x, y, bullet.Vx, bullet.Vy);

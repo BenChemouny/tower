@@ -89,6 +89,19 @@ internal sealed partial class BrushWorkbench
                 if (placed && model.Selected is { } sel) model.AdjustTravel(v - sel.Travel); else defaultTravel = v;
                 Changed();
             }, 1, placed ? 420 : 160);
+        if (placed && kind == ArenaPieceKind.BellEye && (model.IsBossLevel || model.HasPrototype) &&
+            (p.Boss != BossMode.Bell || model.Pieces.Count(b => b.Boss != BossMode.Classic) > 1))
+            InspectorButton(ref y, "Encounter    " + (p.Boss == BossMode.Bell ? "Boss" : p.Boss.ToString()), () => { model.CycleBoss(); Changed(); });
+        if (placed && model.HasPrototype && (p.Boss is BossMode.Trial or BossMode.Hand || kind is ArenaPieceKind.VerticalPlatform or ArenaPieceKind.FallingPlatform))
+            Field(ref y, "Boss link", p.BossLink, "", v => { model.SetBossLink(v); Changed(); },
+                0, ArenaDefinition.MaxBossLink, display: p.BossLink == 0 ? "None" : p.BossLink.ToString(),
+                help: "Match a boss, vertical hand and falling bridge by number");
+        if (placed && model.CanToggleBossPart)
+        {
+            string role = kind == ArenaPieceKind.VerticalPlatform ? "hand" : "bridge";
+            InspectorButton(ref y, p.BossLink == 0 ? "Link as boss " + role : "Detach boss " + role,
+                () => MapAction(model.ToggleBossPart));
+        }
         if (placed && ArenaDefinition.CanFlip(kind))
         {
             string facing = ArenaDefinition.IsSpawn(kind) ? (p.SpawnFacing < 0 ? "Left" : "Right") : (p.Flipped ? "Far" : "Near");

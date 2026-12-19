@@ -61,16 +61,15 @@ internal sealed partial class ArenaView
         }
     }
 
-    internal void ResetDashTrails()
+    internal void ResetMovementEffects()
     {
-        foreach (var motion in playerMotion) motion.Trail.Reset();
+        foreach (var motion in playerMotion) motion.ResetEffects();
     }
 
-    private void DrawDashTrails(CoopWorld world, int localSlot, Vector2? remotePosition,
+    private void DrawMovementEffects(CoopWorld world, int localSlot, Vector2? remotePosition,
         ArenaFeedback feedback, ArenaLightingRenderer lights)
     {
         var settings = GameFeelTuning.Current.DashTrail;
-        if (settings.Style == "Off") return;
         for (int id = 0; id < world.PlayerCount; id++)
         {
             var actor = world.Actors[id];
@@ -78,7 +77,7 @@ internal sealed partial class ArenaView
             var trail = motion.Trail;
             if (actor.Respawn != 0 || (!PlayerLooks[id].HasValue && !world.UsesPeltast(id) && !world.UsesChakram(id)))
             {
-                trail.Reset();
+                motion.ResetEffects();
                 continue;
             }
             var look = new PlayerAppearance(PlayerLooks[id]?.Character ?? 0,
@@ -89,6 +88,19 @@ internal sealed partial class ArenaView
                 ? smoothed : new Vector2(actor.X / (float)CoopWorld.Scale, actor.Y / (float)CoopWorld.Scale);
             var (row, frame, flip) = motion.Pose(look, world, actor);
             int tick = world.ActionTick;
+            if (!held)
+            {
+                motion.Walls.Track(world, actor, look, position, feedback.ChalkBloom);
+                motion.Slides.Track(world, actor, look, position, GameFeelTuning.Current.ChalkRoll);
+            }
+            motion.Footwork.Track(world, actor, look, position, row == 1 && !held, GameFeelTuning.Current.HeelPuff);
+            var puffs = motion.Footwork.Active;
+            for (int i = 0; i < puffs.Count; i++)
+            {
+                var puff = puffs[i];
+                DrawPuff(heelPuff, 48, 16, puff.Feet, tick - puff.Born, (int)puff.Kind, puff.Flip, puff.Opacity);
+            }
+            if (settings.Style == "Off") continue;
             Color light = lights?.EntityTint(position, SampleHeight(actor.Kind, actor.Duck != 0)) ?? Color.White;
             trail.Track(new TrailPose(tick, position.ToPoint(), row, frame, flip, light), look,
                 actor.Dash > 0 ? actor.DashStarted : null);

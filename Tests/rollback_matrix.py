@@ -56,7 +56,8 @@ def compare(a, b, minimum):
     return common
 
 
-def run(dll, out, name, ticks, managed, ready_check=False, wave_fixture=False, peer_dll=None):
+def run(dll, out, name, ticks, managed, ready_check=False, wave_fixture=False, peer_dll=None, boss_fixture=False,
+        colossus_fixture=False):
     rtt, jitter, loss, outage = PROFILES[name]
     rng = random.Random(66031)
     output = out / name
@@ -80,6 +81,10 @@ def run(dll, out, name, ticks, managed, ready_check=False, wave_fixture=False, p
                         f"127.0.0.1:{remote_port}", str(ticks), str(output / f"peer{i}.replay")]
                 if wave_fixture:
                     args.append("--wave-fixture")
+                if boss_fixture:
+                    args.append("--boss-fixture")
+                if colossus_fixture:
+                    args.extend(["--level", str(Path(__file__).resolve().parents[1] / "Levels/pve/world1/world1-5.json")])
                 if managed:
                     args.append("--managed-adapter")
                 if ready_check:
@@ -125,14 +130,19 @@ def run(dll, out, name, ticks, managed, ready_check=False, wave_fixture=False, p
     for i, build in enumerate((dll, peer_dll or dll)):
         args = ["dotnet", str(build), "--verify-replay", str(output / f"peer{i}.replay"),
                 str(output / f"peer{i}.frames")]
-        if not wave_fixture:
+        if not wave_fixture and not boss_fixture and not colossus_fixture:
             args.append("--require-coverage")
         result = subprocess.run(args, capture_output=True, text=True, timeout=20)
         (output / f"replay{i}.log").write_text(result.stdout + result.stderr)
         if result.returncode:
             raise RuntimeError(f"{name} replay {i} failed: {result.stdout}{result.stderr}")
         coverage.append(read_result(result.stdout))
-        if not wave_fixture and peer_dll is None and not coverage[-1]["dashShotFrames"]:
+        if colossus_fixture and not all(coverage[-1][field] for field in ("BossSlamFrames", "ArmoredFrames", "SweepFrames", "Crushed")):
+            raise RuntimeError(f"{name} did not confirm the slam, armor, sweep and crush: {coverage[-1]}")
+        if boss_fixture and (not coverage[-1]["BossOverlapFrames"] or not coverage[-1]["BossSlamFrames"]
+                             or not coverage[-1]["BellWaves"] or not coverage[-1]["CoreFrames"]):
+            raise RuntimeError(f"{name} did not confirm the swinging volley, strike, wave and exposed core: {coverage[-1]}")
+        if not wave_fixture and not boss_fixture and not colossus_fixture and peer_dll is None and not coverage[-1]["dashShotFrames"]:
             raise RuntimeError(f"{name} peer {i} did not confirm a dash-cancel shot.")
         if wave_fixture and not coverage[-1]["WavesCleared"]:
             raise RuntimeError(f"{name} peer {i} did not clear both confirmed waves.")
@@ -187,7 +197,13 @@ def main():
                         help="negotiate a profile before starting rollback on each peer")
     parser.add_argument("--wave-fixture", action="store_true",
                         help="test two authored waves and slot reuse, plus a host retry at 1200 ticks or more")
+    parser.add_argument("--boss-fixture", action="store_true",
+                        help="exercise all three Bell Eye phases with a saved custom swing duration (use 900+ ticks)")
+    parser.add_argument("--colossus-fixture", action="store_true",
+                        help="exercise the Cathedral Colossus room with moving fists and armor")
     args = parser.parse_args()
+    if sum((args.boss_fixture, args.wave_fixture, args.colossus_fixture)) > 1:
+        parser.error("Choose one arena fixture.")
     if args.ticks < 300:
         parser.error("--ticks must be at least 300")
     args.out.mkdir(parents=True, exist_ok=True)
@@ -198,7 +214,7 @@ def main():
     results = []
     for name in args.profiles:
         result = run(dll, args.out.resolve(), name, args.ticks, args.managed_adapter,
-                     args.ready_check, args.wave_fixture, peer_dll)
+                     args.ready_check, args.wave_fixture, peer_dll, args.boss_fixture, args.colossus_fixture)
         print(json.dumps(result), flush=True)
         results.append(result)
         (args.out / "summary.json").write_text(json.dumps(results, indent=2) + "\n")

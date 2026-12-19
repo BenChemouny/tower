@@ -32,7 +32,8 @@ internal static partial class CoopDiagnostics
                     checked((byte)ReadOption(args, "--input-delay", GekkoSession.DefaultLocalDelay)),
                     checked((byte)ReadOption(args, "--rollback-window", GekkoSession.DefaultPrediction)),
                     Array.IndexOf(args, "--ready-check") >= 0, ReadLevel(args),
-                    ReadOption(args, "--players", 2), Array.IndexOf(args, "--wave-fixture") >= 0);
+                    ReadOption(args, "--players", 2), Array.IndexOf(args, "--wave-fixture") >= 0,
+                    Array.IndexOf(args, "--boss-fixture") >= 0);
             return 0;
         }
         catch (Exception e)
@@ -44,6 +45,21 @@ internal static partial class CoopDiagnostics
 
     private static ArenaDefinition ReadLevel(string[] args)
     {
+        if (Array.IndexOf(args, "--boss-fixture") >= 0)
+        {
+            var editor = new Session.Tools.LevelEditor(Session.Tools.LevelEditor.NewBossLevel("world1", "world1-1"));
+            var settings = editor.BossSettings;
+            editor.Select(new ArenaPoint(172, 180), p => p.Kind == ArenaPieceKind.Player1Spawn);
+            editor.MoveSelected(new ArenaPoint(38, 0));
+            editor.SetBossSettings(settings with
+            {
+                Duo = settings.Duo with { Health = 3 }, Hover = new() { Amplitude = 0, Lift = 0 },
+                Toll = settings.Toll with { SwingTicks = 90 },
+                Targeting = new() { Policy = TargetPolicy.Farthest, AvoidRepeat = false },
+                Volley = settings.Volley with { Rays = 3, Speed = 24 }
+            });
+            return LevelFiles.Decode(LevelFiles.Encode(editor.Validate()));
+        }
         int index = Array.IndexOf(args, "--level");
         return index < 0 ? null : LevelFiles.Decode(File.ReadAllText(args[index + 1]));
     }

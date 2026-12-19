@@ -77,6 +77,7 @@ public sealed partial class CoopWorld
                 if (actors[i].Respawn != int.MaxValue)
                     return;
             run.Phase = RunPhase.Defeat;
+            FailEncounters();
         }
         run.Finished = Tick;
     }

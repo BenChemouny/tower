@@ -53,6 +53,9 @@ internal sealed partial class ArenaView
         for (int i = 0; i < world.Arena.Dynamic.Length; i++)
             if (world.Tiles[i].Mode != 3)
                 MarkTerrain(world.TileRect(i), left, footY, reach, terrain);
+        for (int i = 0; i < world.Parts.Length; i++)
+            if (world.PartSurfaces[i].Mode < 3)
+                MarkTerrain(world.PartRect(i), left, footY, reach, terrain);
 
         for (int i = 0; i < terrain.Length; i++)
         {

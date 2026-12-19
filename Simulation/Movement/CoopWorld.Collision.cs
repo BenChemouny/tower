@@ -5,10 +5,11 @@ namespace Tower.Simulation;
 
 public sealed partial class CoopWorld
 {
-    public static bool IsFlyer(ArenaPieceKind kind) => kind is ArenaPieceKind.FlyingEye or ArenaPieceKind.BellEye;
-    public int BodyHeight(int id, Actor actor) => IsFlyer(actor.Kind) ? ArenaDefinition.EnemySpawnSize(actor.Kind).Height :
+    public static bool IsFlyer(ArenaPieceKind kind) => kind is ArenaPieceKind.FlyingEye or ArenaPieceKind.BellEye or ArenaPieceKind.Colossus;
+    public int BodyHeight(int id, Actor actor) => IsBellCore(id) ? BellCoreSize : IsFlyer(actor.Kind) ? ArenaDefinition.EnemySpawnSize(actor.Kind).Height :
         actor.Duck != 0 ? CrouchHeight : ActorHeight;
-    public int BodyWidth(int id) => IsFlyer(actors[id].Kind) ? ArenaDefinition.EnemySpawnSize(actors[id].Kind).Width : ActorWidth;
+    public int BodyWidth(int id) => IsBellCore(id) ? BellCoreSize : IsFlyer(actors[id].Kind) ? ArenaDefinition.EnemySpawnSize(actors[id].Kind).Width : ActorWidth;
+    private bool IsBellCore(int id) => id >= PlayerCapacity && bosses[id - PlayerCapacity].OpenCore;
     public int ArrowOriginHeight(int id, Actor actor) => BodyHeight(id, actor) / 2;
 
     private IMovementWorld MovementWorld => this;
@@ -24,8 +25,9 @@ public sealed partial class CoopWorld
         foreach (ArenaRect tile in Arena.Glass)
             if (BodyOverlaps(nextX, nextY, tile, height, halfWidth))
                 return true;
-        for (int i = 0; i < tiles.Length; i++)
-            if (i != ignoreTile && tiles[i].Mode <= 1 && TileOverlapsBody(i, nextX, nextY, height, halfWidth))
+        for (int i = 0; i < SurfaceCount; i++)
+            if (i != ignoreTile && tiles[i].Mode <= 1 && !(IsSegment(ignoreTile) && IsSegment(i)) &&
+                TileOverlapsBody(i, nextX, nextY, height, halfWidth))
                 return true;
         if (!drop && y > previousY)
             foreach (var platform in Arena.OneWays)
@@ -221,11 +223,15 @@ public sealed partial class CoopWorld
 
     private bool BodyAt(int id, int x, int y)
     {
+        // The moving bell resolves its swept contact in the enemy step. Players
+        // can dash through it and cannot be pinned inside its broken shell.
+        if (id >= PlayerCapacity && bosses[id - PlayerCapacity].BackgroundBody) return false;
         // Allies can pass each other so they cannot block a co-op route.
         int first = id < PlayerCapacity ? PlayerCapacity : 0;
         int end = id < PlayerCapacity ? actors.Length : PlayerCount;
         for (int i = first; i < end; i++)
         {
+            if (i >= PlayerCapacity && bosses[i - PlayerCapacity].BackgroundBody) continue;
             Actor body = actors[i];
             int width = (BodyWidth(id) + BodyWidth(i)) * Scale / 2;
             int dy = Difference(y, body.Y, Height);
@@ -242,6 +248,7 @@ public sealed partial class CoopWorld
         int end = id < PlayerCapacity ? actors.Length : PlayerCount;
         for (int enemy = first; enemy < end; enemy++)
         {
+            if (enemy >= PlayerCapacity && bosses[enemy - PlayerCapacity].BackgroundBody) continue;
             ref Actor target = ref actors[enemy];
             if (!IsTangible(enemy) || Math.Abs(Difference(x, target.X, Width)) >= (BodyWidth(id) + BodyWidth(enemy)) * Scale / 2)
                 continue;

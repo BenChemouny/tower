@@ -15,7 +15,8 @@ internal sealed partial class BrushWorkbench
             ArenaPieceKind.FallingPlatform, ArenaPieceKind.HorizontalPlatform, ArenaPieceKind.VerticalPlatform, ArenaPieceKind.Crusher]),
         ("Interactives", [ArenaPieceKind.JumpPad, ArenaPieceKind.Feather, ArenaPieceKind.Barrier]),
         ("Player starts", [ArenaPieceKind.Player1Spawn, ArenaPieceKind.Player2Spawn, ArenaPieceKind.Player3Spawn, ArenaPieceKind.Player4Spawn]),
-        ("Enemies", [ArenaPieceKind.Archer, ArenaPieceKind.ArmorArcher, ArenaPieceKind.FlyingEye, ArenaPieceKind.BellEye]),
+        ("Enemies", [ArenaPieceKind.Archer, ArenaPieceKind.ArmorArcher, ArenaPieceKind.FlyingEye]),
+        ("Bosses", [ArenaPieceKind.BellEye]),
         ("Props", [ArenaPieceKind.GateLantern])
     ];
 
@@ -46,8 +47,19 @@ internal sealed partial class BrushWorkbench
         Button(tx + 36, 10, 32, 28, "↷", "Redo  ·  Ctrl+Shift+Z", () => History(true), enabled: model.CanRedo, icon: "redo");
         Button(tx + 76, 10, 73, 28, "Open", "Open level picker", open);
         Button(Right + 13, 9, 69, 30, "Save", "Validate and save  ·  Ctrl+S", save);
-        Button(Right + 88, 9, 85, 30, "Playtest", "Validate and play this draft", play);
+        bool testing = bossOpen && preview?.FullTest == true;
+        Button(Right + 88, 9, 85, 30, testing ? "End test" : "Playtest",
+            testing ? "Return to the isolated boss preview" : "Validate and play this draft",
+            testing ? () => RestartBossPreview() : play, testing);
         Button(Right + 179, 9, 48, 30, "Exit", "Return to Tools", back);
+
+        DrawBossTabs();
+        if (bossOpen)
+        {
+            DrawBossWorkspace();
+            DrawFooter();
+            return;
+        }
 
         Button(12, 59, 84, 27, "Brushes", "Object brush library", () => ChangeSection(Section.Objects), section == Section.Objects);
         Button(100, 59, 88, 27, "Environment", "Backdrops and lights", () => ChangeSection(Section.Environment), section == Section.Environment);
@@ -57,9 +69,9 @@ internal sealed partial class BrushWorkbench
         if (section == Section.Objects) DrawShelves(); else DrawEnvironmentLibrary();
         if (section == Section.Objects && tool == Tool.Brush)
         {
-            Label("Active brush", 68, 561, 12, Muted);
-            Sprite(brush, new Rectangle(68, 583, 34, 32));
-            Label(Name(brush), 68, 618, 11, Text, true);
+            Label("Active", 141, 561, 12, Muted);
+            Sprite(brush, new Rectangle(141, 588, 34, 32));
+            ui.Border(new Rectangle(137, 584, 42, 43), Accent);
         }
         DrawMapTools();
         Label("ARENA", Left + 13, Header + 12, 10, Muted, true);
@@ -79,9 +91,14 @@ internal sealed partial class BrushWorkbench
         DrawInspector();
         DrawLayers();
         DrawWaves();
+        DrawFooter();
+    }
+
+    private void DrawFooter()
+    {
         string state = model.Dirty ? "Modified" : "Saved";
         Label(state, 13, height - 20, 12, model.Dirty ? Accent : Muted, true);
-        string hint = status.Length > 0 ? status : CanvasHint();
+        string hint = status.Length > 0 ? status : bossOpen ? BossHint() : CanvasHint();
         Label(hint, Left + 13, height - 21, 13, warning && status.Length > 0 ? Warning : Text);
         Label("Tab   Focus view", Right + 16, height - 20, 12, Muted);
         if (mapTools) DrawMapMenu();
@@ -95,12 +112,16 @@ internal sealed partial class BrushWorkbench
         int y = 169;
         foreach (var shelf in Shelves)
         {
-            Label(shelf.Name, 14, y, 13, Muted, true);
+            bool beside = shelf.Name == "Props";
+            if (beside) y -= 86;
+            int startX = beside ? 75 : 13;
+            Label(shelf.Name, startX + 1, y, 13, Muted, true);
             int row = y + 23;
             for (int i = 0; i < shelf.Kinds.Length; i++)
             {
                 var kind = shelf.Kinds[i];
-                var r = new Rectangle(13 + i % 4 * 45, row + i / 4 * 48, 40, 43);
+                if (model.HasColossus && kind == ArenaPieceKind.BellEye) kind = ArenaPieceKind.Colossus;
+                var r = new Rectangle(startX + i % 4 * 45, row + i / 4 * 48, 40, 43);
                 Tile(r, tool == Tool.Brush && brush == kind, Name(kind), () => SelectBrush(kind));
                 Sprite(kind, r);
                 if (kind is ArenaPieceKind.HorizontalPlatform or ArenaPieceKind.VerticalPlatform)
@@ -269,7 +290,7 @@ internal sealed partial class BrushWorkbench
     {
         var hot = controls.LastOrDefault(c => c.Bounds.Contains(pointer));
         string hint = hot?.Help ?? "";
-        if (hot == null && Arena.Contains(previous.X, previous.Y))
+        if (!bossOpen && hot == null && Arena.Contains(previous.X, previous.Y))
         {
             hint = FindHandle() switch
             {

@@ -1,0 +1,192 @@
+using System;
+using System.IO;
+using System.Text.Json;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
+using Tower.Presentation;
+using Tower.Session.Configuration;
+using Tower.Session.Netcode;
+using Tower.Session.Practice;
+using Tower.Session.Tools;
+using Tower.Simulation;
+
+namespace Tower.UI;
+
+internal sealed partial class BrushWorkbench
+{
+    private BossPractice preview;
+    private BossDraft previewOptions, beforeBossScrub;
+    private int timelineStart;
+    private Rectangle timelineBounds;
+    private ArenaDisplay previewDisplay;
+    private ArenaPresentation bossPresentation;
+    private bool bossOpen, bossLoop, regularArmed;
+    private int bossPage, previewWave, previewSpeed, previewDelay, previewForecast;
+    private int[] bossWaves = [];
+    private BossDraft BossValues => previewOptions with { Settings = model.BossSettings };
+
+    private void ResetBossWorkspace()
+    {
+        preview = null;
+        bossOpen = regularArmed = bossLoop = false;
+        previewDisplay = model.HasPrototype ? ArenaDisplay.Overlay : ArenaDisplay.Sprites;
+        previewSpeed = 1;
+        previewDelay = previewForecast = previewWave = bossPage = 0;
+        previewOptions = new BossDraft(GameplayConfiguration.Current.Boss);
+        if (model.IsBossLevel) ShowBoss();
+    }
+
+    private void ShowBoss(bool fullTest = false)
+    {
+        CancelGesture();
+        colorOpen = mapTools = waveTools = regularArmed = false;
+        if (!model.IsBossLevel)
+        {
+            try { model.SetBossLevel(true); }
+            catch (ArgumentException e) { Message(e.Message, true); return; }
+            Changed();
+        }
+        bossOpen = true;
+        previewWave = model.Wave;
+        RestartBossPreview(fullTest, run: fullTest);
+    }
+
+    public void TestBossLevel() => ShowBoss(fullTest: true);
+
+    private void CloseBoss()
+    {
+        CancelGesture();
+        bossOpen = regularArmed = false;
+        if (model.IsBossLevel && preview != null) SetWave(previewWave);
+        preview = null;
+        bossPresentation?.Reset();
+        section = Section.Objects;
+        tool = Tool.Select;
+        wavePage = model.Wave / 8;
+        status = "";
+        controls.Clear();
+        invalidate();
+    }
+
+    private void RestartBossPreview(bool fullTest = false, bool? run = null)
+    {
+        bool running = run ?? preview is { Paused: false, FullTest: false };
+        bossWaves = model.BossWaves();
+        if (Array.IndexOf(bossWaves, previewWave) < 0 && bossWaves.Length > 0) previewWave = bossWaves[0];
+        preview = null;
+        bossPresentation?.Reset();
+        devices.ConsumeHeld();
+        regularArmed = false;
+        try
+        {
+            var level = model.Draft();
+            preview = new BossPractice(level, BossValues, previewWave, fullTest)
+            {
+                SpeedDivisor = fullTest ? 1 : previewSpeed, Paused = !running, Loop = !fullTest && bossLoop
+            };
+            if (!fullTest)
+            {
+                preview.Tools.AdjustDelay(previewDelay);
+                preview.Tools.AdjustForecast(previewForecast);
+            }
+            status = "";
+        }
+        catch (ArgumentException e) { Message(e.Message, true); }
+        invalidate();
+    }
+
+    private void UpdateBossPreview(bool step = false)
+    {
+        if (preview == null || preview.World.RunEnded || preview.Paused && !step) return;
+        devices.FollowTrainingDevice();
+        bool shortcut = devices.KeysNow.IsKeyDown(Keys.LeftControl) || devices.KeysNow.IsKeyDown(Keys.RightControl);
+        int previousPosition = preview.Position;
+        if (!preview.Update(shortcut ? 0 : devices.Read(0, false), step)) return;
+        if (preview.Position <= previousPosition) bossPresentation?.Reset();
+        bossPresentation?.Advance();
+        bossPresentation?.Present(FeedbackFrame.Capture(preview.World), preview.World, enhanced: true);
+        invalidate();
+    }
+
+    private void ToggleBossPause()
+    {
+        if (preview == null || preview.World.RunEnded) return;
+        preview.Paused = !preview.Paused;
+        status = "";
+    }
+
+    private void StepBossPreview()
+    {
+        if (preview == null) return;
+        preview.Paused = true;
+        UpdateBossPreview(step: true);
+    }
+
+    private void SeekBossPreview(int delta)
+    {
+        if (preview == null) return;
+        preview.Seek(preview.Position + delta);
+        bossPresentation?.Reset();
+        invalidate();
+    }
+
+    private void SeekBossAtPointer()
+    {
+        int offset = Math.Clamp(pointer.X - timelineBounds.Left, 0, timelineBounds.Width);
+        int frame = preview.Earliest + (int)Math.Round((preview.Latest - preview.Earliest) *
+            (double)offset / timelineBounds.Width);
+        if (frame != preview.Position) SeekBossPreview(frame - preview.Position);
+    }
+
+    private void DrawBossScene(ArenaView view)
+    {
+        bossPresentation ??= new ArenaPresentation(view, audio);
+        var world = preview.World;
+        Span<PlayerAppearance?> oldLooks = stackalloc PlayerAppearance?[CoopWorld.PlayerCapacity];
+        view.PlayerLooks.CopyTo(oldLooks);
+        try
+        {
+            for (int slot = 0; slot < world.PlayerCount; slot++)
+                view.PlayerLooks[slot] = new PlayerAppearance(slot, world.UsesChakram(slot) ? 2 : world.UsesPeltast(slot) ? 1 : 0);
+            bossPresentation.Render(world, 0, false, false, Matrix.Identity, previewDisplay,
+                previewDisplay == ArenaDisplay.Sprites ? null : preview.Forecast(), null, preview.Room);
+        }
+        finally { oldLooks.CopyTo(view.PlayerLooks); }
+    }
+
+    private void ChangeBossField(BossDraft next)
+    {
+        if (next == BossValues) return;
+        model.SetBossSettings(next.Settings);
+        previewOptions = next;
+        Changed();
+        if (gesture is not (Gesture.Scrub or Gesture.Hand)) RestartBossPreview();
+    }
+
+    private void LoadBossDefaults()
+    {
+        try
+        {
+            ChangeBossField(BossValues with { Settings = model.HasColossus ? ColossusSettings.Defaults() : BossConfiguration.Read() });
+            Message("Loaded BellEye.json into this level. Save to keep the changes.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+        {
+            Message("Cannot read the boss defaults. Your current settings are unchanged.", true);
+        }
+    }
+
+    private void MakeRegular()
+    {
+        if (!regularArmed)
+        {
+            regularArmed = true;
+            Message("Click again to clear boss tuning and links. Bells become Classic. All pieces stay.", true);
+            return;
+        }
+        model.SetBossLevel(false);
+        CloseBoss();
+        Changed();
+        Message("Converted to a regular level. Undo to restore boss settings and links.");
+    }
+}

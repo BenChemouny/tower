@@ -9,10 +9,18 @@ namespace Tower.Presentation;
 internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gameplay)
 {
     internal readonly record struct Particle(Vector2 Origin, Vector2 Velocity, Color Color, int Born, int Life, int Size, bool Dust);
-    internal readonly record struct Parry(Vector2 Origin, Vector2 Direction, Color Color, int Born);
-    private readonly List<Parry> parries = new();
-    public IReadOnlyList<Parry> Parries => parries;
-    public int Age(Parry parry) => tick - parry.Born;
+    // The first four rows use ChalkPuff. Wall jumps use the separate ChalkBloom atlas.
+    internal enum PuffKind { Standing, Running, Short, Heavy, WallJump }
+    internal readonly record struct Puff(Point Anchor, PuffKind Kind, bool Flip, int Born);
+    internal const int PuffFrames = 20;
+    private readonly List<Puff> puffs = new();
+    public IReadOnlyList<Puff> Puffs => puffs;
+    public float PuffOpacity => tuning.ChalkPuff.Opacity;
+    public ChalkBloomTuning ChalkBloom => tuning.ChalkBloom;
+    public int Age(Puff puff) => tick - puff.Born;
+    private readonly List<CombatCue> combat = new();
+    public IReadOnlyList<CombatCue> Combat => combat;
+    public int Age(CombatCue cue) => tick - cue.Born;
 
     private struct ActorEffect
     {
@@ -70,8 +78,10 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
     public void Advance()
     {
         tick++;
-        for (int i = parries.Count - 1; i >= 0; i--)
-            if (Age(parries[i]) >= 8) parries.RemoveAt(i);
+        for (int i = puffs.Count - 1; i >= 0; i--)
+            if (Age(puffs[i]) >= PuffFrames) puffs.RemoveAt(i);
+        for (int i = combat.Count - 1; i >= 0; i--)
+            if (Age(combat[i]) >= combat[i].Duration) combat.RemoveAt(i);
         if (jumpPads.Count != 0 && tick % JumpPadAnimationTicks == 0)
         {
             foreach (var (pad, start) in jumpPads)
@@ -94,10 +104,16 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
             direction = direction == Vector2.Zero ? Vector2.UnitY : Vector2.Normalize(direction);
             switch (impact.Kind)
             {
+                case ImpactKind.ArrowTerrain:
+                case ImpactKind.SpearTerrain:
+                case ImpactKind.ChakramRicochet:
+                    ShowCombat(impact);
+                    break;
                 case ImpactKind.DodgeStart when impact.Target < CoopWorld.PlayerCapacity:
                     Burst(impact, -direction, ArenaView.ActorColor(impact.Target), 3, dust: true);
                     break;
                 case ImpactKind.BowRelease:
+                case ImpactKind.SpearRelease:
                     Burst(impact, direction, ArenaView.ActorColor(impact.Target), 2);
                     break;
                 case ImpactKind.CrusherImpact:
@@ -115,31 +131,22 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
                     break;
                 case ImpactKind.Catch:
                     Hold(impact.Target, impact.TargetPose, tuning.CatchHoldFrames, flash: false, live);
-                    Burst(impact, -direction, new Color(142, 242, 212), tuning.CatchSparkCount);
+                    ShowCombat(impact);
                     StartShake(direction, tuning.LightShakePixels, tuning.LightShakeFrames);
                     CatchChain = Math.Max(CatchChain, CountCombo(ref catches[impact.Target], frame.Tick));
-                    break;
-                case ImpactKind.ChakramRicochet:
-                    Burst(impact, direction, new Color(255, 223, 152), tuning.ClashSparksPerDirection);
-                    Burst(impact, -direction, Color.White, 2);
                     break;
                 case ImpactKind.Tink:
                     HoldArrow(impact.Target, impact.FirstArrow, live);
                     HoldArrow(impact.Source, impact.SecondArrow, live);
-                    Burst(impact, direction, new Color(255, 223, 152), tuning.ClashSparksPerDirection);
-                    Burst(impact, -direction, Color.White, tuning.ClashSparksPerDirection);
+                    ShowCombat(impact);
                     break;
                 case ImpactKind.PerfectBlock:
                     // Keep a volley readable with one burst per defender per tick.
                     if ((parried & (1 << impact.Target)) != 0) break;
                     parried |= 1 << impact.Target;
-                    var color = ArenaView.ActorColor(impact.Target);
                     actors[impact.Target].ShieldFlashUntil = tick + tuning.PerfectBlockFlashFrames;
                     Hold(impact.Target, impact.TargetPose, tuning.PerfectBlockHoldFrames, false, live);
-                    int white = tuning.PerfectBlockSparkCount / 3;
-                    Burst(impact, direction, color, tuning.PerfectBlockSparkCount - white);
-                    Burst(impact, -direction, Color.White, white);
-                    parries.Add(new(new Vector2(impact.X, impact.Y) / CoopWorld.Scale, direction, color, tick));
+                    ShowCombat(impact);
                     StartShake(direction, tuning.PerfectBlockShakePixels, tuning.LightShakeFrames);
                     break;
                 case ImpactKind.Shield:
@@ -148,22 +155,21 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
                         actors[impact.Target].ShieldFlashUntil = tick + tuning.FlashFrames;
                     else
                         actors[impact.Target].FlashUntil = tick + tuning.FlashFrames;
-                    if (impact.Kind == ImpactKind.Shield && impact.Target < CoopWorld.PlayerCapacity &&
-                        impact.TargetPose.Shield > 0)
-                        BreakBarrier(impact);
+                    if (impact.Kind == ImpactKind.PeltastBlock ||
+                        (uint)impact.Target < CoopWorld.PlayerCapacity && impact.TargetPose.Shield > 0)
+                        ShowCombat(impact);
                     else
                         Burst(impact, -direction, Color.LightSkyBlue, tuning.ShieldSparkCount);
                     StartShake(direction, tuning.LightShakePixels, tuning.LightShakeFrames);
                     break;
                 case ImpactKind.EnemyHurt:
+                    ShowCombat(impact);
                     if (impact.TargetPose.Kind == ArenaPieceKind.BellEye)
                     {
-                        Burst(impact, -direction, new Color(255, 165, 123), tuning.ShieldSparkCount);
                         StartShake(direction, tuning.LightShakePixels, tuning.LightShakeFrames);
                         break;
                     }
                     actors[impact.Target].FlashUntil = tick + tuning.FlashFrames;
-                    Burst(impact, -direction, new Color(247, 138, 124), tuning.ShieldSparkCount);
                     break;
                 case ImpactKind.Defeat:
                     if (impact.Source >= 0 && impact.Source != impact.Target)
@@ -172,7 +178,7 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
                         Hold(impact.Target, impact.TargetPose, tuning.DefeatHoldFrames, flash: true, live);
                     else if (impact.TargetPose.Kind != ArenaPieceKind.BellEye)
                         BeginEnemyDefeat(impact, direction);
-                    Burst(impact, direction, new Color(255, 178, 122), tuning.DefeatSparkCount);
+                    ShowCombat(impact);
                     StartShake(direction, tuning.DefeatShakePixels, tuning.DefeatShakeFrames);
                     if (impact.Source >= 0)
                         KillChain = Math.Max(KillChain, CountCombo(ref kills[impact.Source], frame.Tick));
@@ -191,6 +197,21 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
                 if (impact.JumpPad != 0)
                     jumpPads[impact.JumpPad - 1] = tick;
                 bool wallJump = impact.Kind == ImpactKind.WallJump;
+                if (wallJump && impact.Target < CoopWorld.PlayerCapacity)
+                {
+                    // Use the takeoff impact even when confirmation arrives after the player left the wall.
+                    int wall = -Math.Sign(impact.Vx);
+                    int x = (int)MathF.Round(impact.X / (float)CoopWorld.Scale + wall * gameplay.Player.ActorWidthPixels * .5f);
+                    if (ChalkBloom.WallJumpOpacity > 0)
+                        puffs.Add(new Puff(new Point(x, impact.Y / CoopWorld.Scale - 5), PuffKind.WallJump, wall > 0, tick));
+                    continue;
+                }
+                if (!wallJump && impact.Target < CoopWorld.PlayerCapacity && impact.TargetPose.WingUsed == 0)
+                {
+                    bool running = Math.Abs(impact.Vx) >= FixedMath.SpeedPerTick(tuning.ChalkPuff.RunningSpeedPixelsPerSecond);
+                    AddPuff(impact, running ? PuffKind.Running : PuffKind.Standing);
+                    continue;
+                }
                 var direction = wallJump ? new Vector2(Math.Sign(impact.Vx), 0) : -Vector2.UnitY;
                 Burst(impact, direction, ArenaView.ActorColor(impact.Target, impact.TargetPose.Kind),
                     wallJump ? tuning.WallJumpDustCount : tuning.JumpDustCount, dust: true);
@@ -198,9 +219,23 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
             else if (landings && impact.Kind == ImpactKind.Land)
             {
                 Stretch(impact.Target, new Vector2(tuning.LandScaleX, tuning.LandScaleY), tuning.StretchFrames);
-                Burst(impact, -Vector2.UnitY, new Color(132, 126, 135), tuning.DustCount, dust: true);
+                if (impact.Target < CoopWorld.PlayerCapacity)
+                {
+                    bool heavy = impact.Vy >= FixedMath.SpeedPerTick(tuning.ChalkPuff.HeavyLandingSpeedPixelsPerSecond);
+                    AddPuff(impact, heavy ? PuffKind.Heavy : PuffKind.Short);
+                }
+                else
+                    Burst(impact, -Vector2.UnitY, new Color(132, 126, 135), tuning.DustCount, dust: true);
             }
         }
+    }
+
+    private void AddPuff(WorldImpact impact, PuffKind kind)
+    {
+        if (PuffOpacity == 0) return;
+        // Collision can leave feet a fraction of a pixel above the supporting face.
+        var feet = new Point(impact.X / CoopWorld.Scale, (impact.Y + CoopWorld.Scale - 1) / CoopWorld.Scale);
+        puffs.Add(new Puff(feet, kind, kind == PuffKind.Running && impact.Vx < 0, tick));
     }
 
     private int CountCombo(ref Combo combo, int frame)
@@ -275,20 +310,10 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
         shakeDuration = duration;
     }
 
-    private void BreakBarrier(WorldImpact impact)
+    private void ShowCombat(WorldImpact impact)
     {
-        var center = new Vector2(impact.X, impact.Y) / CoopWorld.Scale;
-        var color = ArenaView.ActorColor(impact.Target);
-        // Start at the two rims so the player's hit flash leaves the fragments visible.
-        int count = tuning.ShieldSparkCount;
-        for (int i = 0; i < count && particles.Count < MaxParticles; i++)
-        {
-            int sideCount = (count + 1 - i % 2) / 2;
-            float angle = sideCount == 1 ? 0 : (i / 2) * 1.8f / (sideCount - 1) - .9f;
-            var ray = new Vector2((i % 2 == 0 ? 1 : -1) * MathF.Cos(angle), MathF.Sin(angle));
-            particles.Add(new Particle(center + ray * 10, ray * (1 + i % 3 * .25f), color,
-                tick, tuning.ParticleLifeFrames + i % 4, 1, false));
-        }
+        var cue = CombatCue.Make(impact, tuning, gameplay, tick);
+        if (cue.Opacity > 0) combat.Add(cue);
     }
 
     private void Burst(WorldImpact impact, Vector2 direction, Color color, int count, bool dust = false)
@@ -393,7 +418,8 @@ internal sealed class ArenaFeedback(GameFeelTuning tuning, GameplayTuning gamepl
         Array.Clear(releases);
         Array.Clear(heldArrows);
         particles.Clear();
-        parries.Clear();
+        puffs.Clear();
+        combat.Clear();
         jumpPads.Clear();
         tick = shakeStart = shakeDuration = 0;
         Array.Clear(kills);

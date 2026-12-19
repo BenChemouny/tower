@@ -40,25 +40,42 @@ internal static class EnemyAnimation
         if (death >= 0)
             return (BellEyeDeathStart + death, death == 0, true);
 
+        var boss = world.Boss(id);
+        bool trial = boss.Mode != BossMode.Classic;
+        var defense = world.Tuning.Boss.Defense;
         var tuning = world.Tuning.Enemies.BellEye;
         int hurtAge = world.ActionTick - (actor.StaggerUntil - tuning.StaggerTicks - 1);
         bool hitFlash = actor.StaggerUntil != 0 && hurtAge >= 0 && hurtAge < BellEyeFrameTicks;
-        var (phase, age) = world.BellEyeRecovery(actor);
+        if (trial) hitFlash = boss.RecoveryStart != 0 && world.ActionTick - boss.RecoveryStart + 1 < BellEyeFrameTicks;
+        var (phase, age) = world.BossRecovery(id);
         switch (phase)
         {
             case CoopWorld.BellEyeRecoveryPhase.Closing:
-                return (BellEyeClosingStart + age * BellEyeClosingFrames / tuning.EyeClosingTicks, hitFlash, false);
+                return (BellEyeClosingStart + age * BellEyeClosingFrames / (trial ? defense.Closing : tuning.EyeClosingTicks), hitFlash, false);
             case CoopWorld.BellEyeRecoveryPhase.Armored:
                 return (BellEyeClosedFrame, false, false);
             case CoopWorld.BellEyeRecoveryPhase.Opening:
-                return (BellEyeOpeningStart + age * BellEyeOpeningFrames / tuning.EyeOpeningTicks, false, false);
+                return (BellEyeOpeningStart + age * BellEyeOpeningFrames / (trial ? defense.Opening : tuning.EyeOpeningTicks), false, false);
         }
 
         if (!world.Tuning.BellEyeArmorCycle && actor.StaggerUntil != 0 &&
             hurtAge >= 0 && hurtAge < CoopWorld.BellEyeHurtTicks)
             return (BellEyeHurtStart + hurtAge / BellEyeFrameTicks, hitFlash, false);
 
-        int shoot = BellEyeShootFrame(world, actor);
+        if (boss.Stage != EncounterStage.Inactive && boss.Mode == BossMode.Classic)
+        {
+            actor.FlyerAttackTick = boss.Classic.AttackTick;
+            actor.FlyerTarget = boss.Classic.Target;
+        }
+        var channel = boss.Emitter;
+        int shoot = trial ? channel.Step switch
+        {
+            BossStep.Track => channel.Frame(world.ActionTick, 8),
+            BossStep.Warning => 8 + channel.Frame(world.ActionTick, 4),
+            BossStep.Fire => 12 + channel.Frame(world.ActionTick, 11),
+            BossStep.Recover => 23 + channel.Frame(world.ActionTick, 18),
+            _ => -1
+        } : BellEyeShootFrame(world, actor);
         int idle = (int)((world.ActionTick / BellEyeFrameTicks + 11L * id + 7L * actor.Generation) % BellEyeIdleFrames);
         return (shoot >= 0 ? BellEyeShootStart + shoot : idle, false, false);
     }

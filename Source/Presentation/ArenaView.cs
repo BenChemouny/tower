@@ -14,7 +14,7 @@ internal sealed partial class ArenaView : IDisposable
     private readonly SpriteBatch batch;
     private readonly ArenaLightingRenderer lightingRenderer;
     private readonly Texture2D gateLantern, bellEyeIris, bulletCore;
-    private readonly Texture2D pixel, feather, flyer, bellEye, bullet, dust;
+    private readonly Texture2D pixel, feather, flyer, bellEye, bullet, dust, chalkPuff, heelPuff, chalkBloom, chalkRoll;
     private readonly Texture2D solidTerrain, oneWay, glassPane, jumpPad, horizontalPlatform, verticalPlatform, falling, breakable, crusher;
     private readonly Texture2D[] backgrounds;
     private readonly Color[] groundArt;
@@ -74,6 +74,7 @@ internal sealed partial class ArenaView : IDisposable
         ArenaDisplay display, CoopWorld forecast, ArenaFeedback feedback, CoopWorld demo, LightingView lighting, bool effects)
     {
         if (lighting == LightingView.Final) lightingRenderer.Ground.DrawShadows(batch);
+        DrawGuardian(world, display, background: true);
         batch.Draw(solidTerrain, Vector2.Zero, Color.White);
         foreach (var platform in world.Arena.OneWays)
             DrawOneWay(platform);
@@ -138,17 +139,25 @@ internal sealed partial class ArenaView : IDisposable
         if (demo != null)
             DrawMovementGhost(demo);
         var entityLights = lighting == LightingView.Final && display != ArenaDisplay.Hitboxes ? lightingRenderer : null;
+        DrawGuardian(world, display, background: false);
         if (display != ArenaDisplay.Hitboxes) DrawCorpses(world, entityLights);
         if (effects && display != ArenaDisplay.Hitboxes)
-            DrawDashTrails(world, localSlot, remotePosition, feedback, entityLights);
+        {
+            DrawChalkPuffs(feedback);
+            DrawMovementEffects(world, localSlot, remotePosition, feedback, entityLights);
+            DrawSlidePuffs(world);
+        }
         else
-            ResetDashTrails();
+            ResetMovementEffects();
         DrawActors(world, localSlot, remotePosition, display, feedback, lights: entityLights);
+        if (effects && display != ArenaDisplay.Hitboxes)
+            DrawWallContacts(world, feedback.ChalkBloom);
         DrawArrows(world, display, feedback, lights: entityLights);
         DrawChakrams(world, display);
         DrawBullets(world, display, lights: entityLights);
         if (display != ArenaDisplay.Hitboxes)
         {
+            if (effects) DrawCombat(world, feedback);
             DrawParticles(feedback);
             if (world.CanGive) DrawGifts(world);
         }
@@ -222,32 +231,30 @@ internal sealed partial class ArenaView : IDisposable
         }
     }
 
+    private void DrawChalkPuffs(ArenaFeedback feedback)
+    {
+        foreach (var puff in feedback.Puffs)
+        {
+            if (puff.Kind == ArenaFeedback.PuffKind.WallJump)
+                DrawBloom(puff.Anchor, feedback.Age(puff), BloomRow.Jump, puff.Flip, feedback.ChalkBloom.WallJumpOpacity);
+            else
+                DrawPuff(chalkPuff, 64, 24, puff.Anchor, feedback.Age(puff), (int)puff.Kind, puff.Flip, feedback.PuffOpacity);
+        }
+    }
+
+    private void DrawPuff(Texture2D sheet, int width, int height, Point feet, int frame, int row, bool mirror, float opacity)
+    {
+        var source = new Rectangle(frame * width, row * height, width, height);
+        var flip = mirror ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+        int left = FixedMath.Wrap(feet.X - width / 2, CoopWorld.Width);
+        int top = FixedMath.Wrap(feet.Y - height, CoopWorld.Height);
+        for (int y = top; y > -height; y -= CoopWorld.Height)
+        for (int x = left; x > -width; x -= CoopWorld.Width)
+            batch.Draw(sheet, new Vector2(x, y), source, Color.White * opacity, 0, Vector2.Zero, 1, flip, 0);
+    }
+
     private void DrawParticles(ArenaFeedback feedback)
     {
-        foreach (var parry in feedback.Parries)
-        {
-            int age = feedback.Age(parry);
-            var color = Color.Lerp(Color.White, parry.Color, Math.Min(1, age / 3f)) * (1 - age / 8f);
-            void Dot(Vector2 offset)
-            {
-                var at = parry.Origin + offset;
-                Box(((int)MathF.Round(at.X) + CoopWorld.Width) % CoopWorld.Width,
-                    ((int)MathF.Round(at.Y) + CoopWorld.Height) % CoopWorld.Height, 1, 1, color);
-            }
-            if (age < 6)
-            {
-                int radius = 2 + age * 2;
-                for (int x = -radius; x <= radius; x++)
-                {
-                    int y = (int)MathF.Round(MathF.Sqrt(radius * radius - x * x));
-                    Dot(new(x, y));
-                    Dot(new(x, -y));
-                    Dot(new(y, x));
-                    Dot(new(-y, x));
-                }
-            }
-            for (int i = 0; i < 7; i++) Dot(parry.Direction * (age * 2 + i));
-        }
         foreach (var particle in feedback.Particles)
         {
             var (position, alpha) = feedback.Sample(particle);

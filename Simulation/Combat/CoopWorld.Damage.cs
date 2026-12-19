@@ -8,7 +8,7 @@ public sealed partial class CoopWorld
     private void Hurt(int target, int vx = 0, int vy = Scale, int source = -1, bool bellEyeWeakHit = false, int arrowSlot = -1)
     {
         ref Actor a = ref actors[target];
-        if (!IsTangible(target) || ProtectionLeft(target) > 0)
+        if (a.Kind == ArenaPieceKind.Colossus || !IsTangible(target) || ProtectionLeft(target) > 0 || Tuning.PracticeSafe && target < PlayerCount)
             return;
         a.WallJumpCancelTicks = 0;
         if (a.Kind == ArenaPieceKind.BellEye && !bellEyeWeakHit)
@@ -31,9 +31,8 @@ public sealed partial class CoopWorld
             }
             Sounds |= WorldSound.Shield;
         }
-        else if (a.Kind == ArenaPieceKind.BellEye && --a.Health > 0)
+        else if (a.Kind == ArenaPieceKind.BellEye && SurviveBossHit(target, source))
         {
-            RecoverBellEye(ref a);
             ReportImpact(ImpactKind.EnemyHurt, target, a.X, a.Y, vx, vy, source);
             Sounds |= WorldSound.Hit;
         }
@@ -50,10 +49,11 @@ public sealed partial class CoopWorld
         Sounds |= WorldSound.Hit;
         actor.Shield = actor.Health = 0;
         actor.WallJumpCancelTicks = 0;
-        if (actor.Kind == ArenaPieceKind.BellEye)
+        if (actor.Kind is ArenaPieceKind.BellEye or ArenaPieceKind.Colossus)
         {
             actor.FlyerTarget = 0;
             actor.FlyerAttackTick = ActionTick;
+            EndBoss(id: target);
         }
         if (InRun && target >= PlayerCapacity && (uint)source < PlayerCount)
             results[source].Eliminations++;

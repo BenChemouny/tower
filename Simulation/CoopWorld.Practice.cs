@@ -2,6 +2,8 @@ using System;
 
 namespace Tower.Simulation;
 
+internal enum BossPreviewMode { Level, Bell, Hand, Classic }
+
 internal enum PracticeWeapon { Bow, Peltast, Chakram }
 
 public sealed partial class CoopWorld

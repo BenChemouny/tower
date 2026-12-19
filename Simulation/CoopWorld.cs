@@ -55,7 +55,12 @@ public sealed partial class CoopWorld : IMovementWorld
 
     public CoopWorld(GameplayTuning tuning, bool solo = false, ArenaDefinition arena = null, int playerCount = 2, int peltastMask = 0, int chakramMask = 0, bool playRun = false)
     {
-        Tuning = tuning ?? throw new ArgumentNullException(nameof(tuning));
+        ArgumentNullException.ThrowIfNull(tuning);
+        Arena = arena ?? ArenaDefinition.Default;
+        // The validated level is shared by offline play, rollback and both replay readers.
+        Tuning = Arena.BossSettings is { } settings ? tuning with { Boss = settings } : tuning;
+        if (Arena.BossSettings?.Colossus != null && SnapshotVersion < 64)
+            throw new ArgumentException("This replay version cannot represent Colossus parts.", nameof(arena));
         chakramSpeed = FixedMath.SpeedPerTick(tuning.Chakram.FlightSpeedPixelsPerSecond);
         chakramSpin = tuning.Chakram.CompileSpin();
         bowAssist = ShotAssist.Compile(tuning.Arrows, tuning);
@@ -66,7 +71,6 @@ public sealed partial class CoopWorld : IMovementWorld
         if (PlayerCount is < 1 or > PlayerCapacity)
             throw new ArgumentOutOfRangeException(nameof(playerCount));
         Solo = PlayerCount == 1;
-        Arena = arena ?? ArenaDefinition.Default;
         if (PlayerCount > Arena.PlayerSpawnCapacity)
             throw new ArgumentException($"This level has room for only {Arena.PlayerSpawnCapacity} player starts.", nameof(arena));
         if (playRun && SnapshotVersion >= 54 && !Arena.PvP && Arena.WavesEnabled && Arena.WaveCount > 0)
@@ -76,11 +80,16 @@ public sealed partial class CoopWorld : IMovementWorld
             relay.Round = 1;
             run.Phase = RunPhase.Playing;
         }
+        counters.Wave = tuning.PreviewWave;
         InitializeArena(peltastMask, chakramMask);
     }
 
     private void InitializeArena(int peltastMask, int chakramMask)
     {
+        Array.Clear(bosses);
+        Array.Clear(parts);
+        Array.Clear(handPlans);
+        partCount = 0;
         for (int i = 0; i < actors.Length; i++)
             if (i < PlayerCount)
             {
@@ -169,6 +178,7 @@ public sealed partial class CoopWorld : IMovementWorld
             if (!InRun)
                 ApplySpawnInput(slot, effective[slot]);
         }
+        if (Arena.HasBossTerrain || partCount != 0) PlanBossTerrain();
         for (int slot = 0; slot < PlayerCount; slot++)
         {
             bool wasGuarding = actors[slot].Aiming != 0;
@@ -182,6 +192,7 @@ public sealed partial class CoopWorld : IMovementWorld
         StepChakrams();
         StepBullets();
         StepCorpses();
+        ResolveEncounters();
         if (UsesRevivals) StepRevivals(effective);
         if (InRelay) ResolveRound();
         else if (InRun) ResolveRun();

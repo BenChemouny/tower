@@ -99,7 +99,7 @@ internal static partial class CoopDiagnostics
         public void Dispose() { }
     }
 
-    private static void Peer(int slot, ushort port, string remote, int ticks, string output, bool managed, int delayMs, byte inputDelay, byte prediction, bool negotiate, ArenaDefinition arena, int players, bool waveFixture)
+    private static void Peer(int slot, ushort port, string remote, int ticks, string output, bool managed, int delayMs, byte inputDelay, byte prediction, bool negotiate, ArenaDefinition arena, int players, bool waveFixture, bool bossFixture)
     {
         if (waveFixture)
             arena = LevelFiles.Decode(LevelFiles.Encode(WaveFixture()));
@@ -185,7 +185,9 @@ internal static partial class CoopDiagnostics
             int before = session.World.Tick;
             // Let the first Flying Eye fire before the script tries to clear the waves.
             int elapsed = session.World.RunTicks;
-            CoopInput input = waveFixture ? session.World.WaveIntroRemaining > 0 || elapsed < 215 ? 0 : slot == 0
+            CoopInput input = arena?.BossSettings?.Colossus != null ? ColossusInput(before, slot) :
+                bossFixture ? BellInput(session.World, slot) :
+                waveFixture ? session.World.WaveIntroRemaining > 0 || elapsed < 215 ? 0 : slot == 0
                 ? CoopInput.Right | (elapsed % 18 < 6 ? CoopInput.Shoot : 0)
                 : (elapsed + slot) % 29 == 0 ? CoopInput.Jump : 0
                 : Script(slot, before);
@@ -227,6 +229,27 @@ internal static partial class CoopDiagnostics
             session.World.Stats.Wave, session.World.WavesCleared, s.Rollbacks, s.MaxRollback,
             s.Stalls, Math.Round(longestStall, 1));
         Console.WriteLine(JsonSerializer.Serialize(summary, DiagnosticsJson.Default.PeerSummary));
+    }
+
+    private static CoopInput ColossusInput(int tick, int slot)
+    {
+        if (tick is >= 127 and < 135)
+            return CoopInput.Up | (slot == 0 ? CoopInput.Right : CoopInput.Left) | (tick < 133 ? CoopInput.Shoot : 0);
+        return tick > 300 && (tick + slot * 19) % 90 < 7 ? CoopInput.Jump : 0;
+    }
+
+    private static CoopInput BellInput(CoopWorld world, int slot)
+    {
+        var boss = world.Boss(CoopWorld.BellEye);
+        if (slot > 0) return world.Tick % 92 < 6 ? CoopInput.Jump : 0;
+        // Shoot through the first opening, take one full swing and strike,
+        // then hit the moving eye when it pauses over the platform again.
+        int age = world.ActionTick - boss.PhaseStart;
+        if (boss.Stage == EncounterStage.Active && (boss.Phase == 1 && age is >= 45 and < 51 ||
+            boss.Phase == 2 && age > CoopWorld.SwingCycle(world.Tuning.Boss.Toll) &&
+            boss.Motion.Step == BossStep.Warning && boss.Motion.Age(world.ActionTick) < 6))
+            return CoopInput.Shoot | CoopInput.Up;
+        return 0;
     }
 
     private static CoopInput Script(int slot, int tick)

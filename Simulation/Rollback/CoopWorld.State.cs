@@ -19,7 +19,7 @@ public sealed partial class CoopWorld
     private readonly Actor[] actors = new Actor[ActorCount];
     private readonly Arrow[] arrows = new Arrow[ArrowCapacity];
     private readonly Bullet[] bullets = new Bullet[BulletCapacity];
-    private readonly Tile[] tiles = new Tile[DynamicTileCount];
+    private readonly Tile[] tiles = new Tile[DynamicTileCount + PartCapacity];
     private readonly int[] previousSpawnInputs = new int[PlayerCapacity];
     private readonly int[] introInputs = new int[PlayerCapacity];
     private readonly int[] collectedPickups = new int[PickupWords];
@@ -37,9 +37,13 @@ public sealed partial class CoopWorld
     private readonly int[] points = new int[PlayerCapacity];
     private readonly RevivalState[] revivals = new RevivalState[PlayerCapacity];
 
+    private readonly BossState[] bosses = new BossState[EnemyCapacity];
+    public ReadOnlySpan<BossState> Bosses => bosses;
+    internal BossState[] FixtureBosses => bosses;
+
     public ReadOnlySpan<Actor> Actors => actors;
     public ReadOnlySpan<Arrow> Arrows => arrows;
-    public ReadOnlySpan<Tile> Tiles => tiles;
+    public ReadOnlySpan<Tile> Tiles => tiles.AsSpan(0, DynamicTileCount);
     public ReadOnlySpan<Bullet> Bullets => bullets;
     public ReadOnlySpan<Corpse> Corpses => corpses;
     public ReadOnlySpan<Chakram> Chakrams => chakrams.AsSpan(0, ConfiguredRingSlots);

@@ -12,20 +12,25 @@ internal sealed class GameAudio : IDisposable
 {
     private static readonly (WorldSound Event, string Clip, float Volume)[] worldClips =
     {
-        (WorldSound.Bow, "bow-release", .36f),
-        (WorldSound.Catch, "arrow-catch", .65f),
-        (WorldSound.ChakramRicochet, "chakram-brass-tap", .28f),
+        (WorldSound.Bow, "bow-release", .31f),
+        (WorldSound.SpearRelease, "spear-release", .29f),
+        (WorldSound.ChakramRelease, "chakram-release", .29f),
+        (WorldSound.Catch, "arrow-catch", .94f),
+        (WorldSound.ChakramRicochet, "chakram-brass-tap", .17f),
         (WorldSound.Tink, "arcade-clash", .42f),
-        (WorldSound.Shield, "arcade-block", .38f),
+        (WorldSound.Shield, "arcade-block", .31f),
         (WorldSound.PerfectBlock, "arcade-perfect", .55f),
-        (WorldSound.Terrain, "terrain-hit", .22f),
-        (WorldSound.Pickup, "arrow-pickup", .24f),
-        (WorldSound.Break, "terrain-break", .28f),
-        (WorldSound.Hit, "actor-hit", .30f),
-        (WorldSound.Miracle, "miracle", .28f),
+        (WorldSound.Terrain, "terrain-hit", .18f),
+        (WorldSound.Pickup, "arrow-pickup", .72f),
+        (WorldSound.Break, "terrain-break", .25f),
+        (WorldSound.Hit, "actor-hit", .38f),
+        (WorldSound.Miracle, "miracle", .13f),
         (WorldSound.Dash, "dash", .30f),
         (WorldSound.Jump, "jump", .26f),
         (WorldSound.PowerUp, "power-up", .35f),
+        (WorldSound.BossLock, "bell-eye-lock", .24f),
+        (WorldSound.BossPhase, "ui-final-wave", .29f),
+        (WorldSound.BossPulse, "bell-eye-pulse", .19f),
         (WorldSound.CrusherWarning, "crusher-warning", 1f),
         (WorldSound.CrusherImpact, "crusher-slam", 1f),
         (WorldSound.CrusherTravelStop, "crusher-stop", 1f)
@@ -44,7 +49,7 @@ internal sealed class GameAudio : IDisposable
 
     private void Load(string clip)
     {
-        if (silent)
+        if (silent || clips.ContainsKey(clip))
             return;
         try
         {
@@ -73,8 +78,9 @@ internal sealed class GameAudio : IDisposable
             {
                 WorldSound.ChakramRicochet => ChakramPitch(frame.Impacts),
                 _ when !enhanced => 0,
-                WorldSound.Bow or WorldSound.Terrain or WorldSound.Pickup or WorldSound.Tink or
-                    WorldSound.Dash or WorldSound.Jump => VariedPitch(tuning.PitchVariationPercent),
+                WorldSound.Bow or WorldSound.SpearRelease or WorldSound.ChakramRelease or
+                    WorldSound.Terrain or WorldSound.Pickup or WorldSound.Tink or WorldSound.Dash or
+                    WorldSound.Jump => VariedPitch(tuning.PitchVariationPercent),
                 WorldSound.Catch => ComboPitch(catchChain, tuning),
                 WorldSound.Hit when (sounds & WorldSound.BellEyeWeakHit) != 0 => .24f,
                 WorldSound.Hit => ComboPitch(killChain, tuning),

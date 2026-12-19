@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Tower.Simulation;
 
-public enum ArenaPieceKind { SolidBlock, OneWayPlatform, FallingPlatform, BreakableBlock, HorizontalPlatform, VerticalPlatform, JumpPad, Feather, Player1Spawn, Player2Spawn, Archer, FlyingEye, BellEye, Player3Spawn, Player4Spawn, Glass, Crusher, ArmorArcher, GateLantern, Barrier }
+public enum ArenaPieceKind { SolidBlock, OneWayPlatform, FallingPlatform, BreakableBlock, HorizontalPlatform, VerticalPlatform, JumpPad, Feather, Player1Spawn, Player2Spawn, Archer, FlyingEye, BellEye, Player3Spawn, Player4Spawn, Glass, Crusher, ArmorArcher, GateLantern, Barrier, Colossus }
 // Presentation metadata on authored solids. Order matches the Aseprite atlas.
 public enum GroundStyle { Kilnwall, Moonstone, BriarKeep, RoseWindow, Blackforge }
 public enum CrusherTrigger { Both, Bodies, Arrows }
@@ -18,6 +18,8 @@ public readonly record struct ArenaPiece
     public CrusherTrigger Trigger { get; init; }
     public int SpawnDelayTicks { get; init; }
     public GroundStyle GroundStyle { get; init; }
+    public int BossLink { get; init; }
+    public BossMode Boss { get; init; }
     public int? MountSlot { get; init; }
     public ArenaRect StartBounds => Flipped && ArenaDefinition.IsMoving(Kind) ?
         new ArenaRect(Bounds.X + (Kind == ArenaPieceKind.HorizontalPlatform ? Travel : 0),
@@ -43,6 +45,15 @@ public sealed class ArenaDefinition
     private readonly int[] spawnFacings = new int[CoopWorld.PlayerCapacity];
     private readonly ArenaPiece[] enemies;
     public ReadOnlySpan<ArenaPiece> Enemies => enemies;
+    public const int MaxBossLink = 99;
+    private readonly int[] hands = new int[MaxBossLink + 1];
+    private readonly int[] drops = new int[MaxBossLink + 1];
+    internal int HandSlot(int link) => hands[link];
+    internal int DropSlot(int link) => drops[link];
+    public bool HasBossTerrain { get; }
+    public BossTuning BossSettings { get; }
+    public bool IsBossLevel => BossSettings != null;
+
     public const int MaxWaves = 16;
     public const int MaxSpawnDelayTicks = 3600;
     public int WaveCount { get; }
@@ -57,7 +68,7 @@ public sealed class ArenaDefinition
     };
     public static bool IsArcher(ArenaPieceKind kind) => kind is ArenaPieceKind.Archer or ArenaPieceKind.ArmorArcher;
     public static bool IsEnemySpawn(ArenaPieceKind kind) =>
-        IsArcher(kind) || kind is ArenaPieceKind.FlyingEye or ArenaPieceKind.BellEye;
+        IsArcher(kind) || kind is ArenaPieceKind.FlyingEye or ArenaPieceKind.BellEye or ArenaPieceKind.Colossus;
     public static bool IsSpawn(ArenaPieceKind kind) => PlayerSpawnSlot(kind) >= 0 || IsEnemySpawn(kind);
     internal static int DefaultSpawnFacing(int playerSlot) => playerSlot is 1 or 3 ? -1 : 1;
     public static bool CanFlip(ArenaPieceKind kind) => IsMoving(kind) || IsSpawn(kind);
@@ -73,6 +84,7 @@ public sealed class ArenaDefinition
     {
         ArenaPieceKind.Archer or ArenaPieceKind.ArmorArcher => (9, 18),
         ArenaPieceKind.FlyingEye => (12, 10),
+        ArenaPieceKind.Colossus => (40, 40),
         _ => (36, 30)
     };
 
@@ -89,10 +101,13 @@ public sealed class ArenaDefinition
     public ArenaPoint Spawn(int player) => spawns[player];
     public int SpawnFacing(int player) => spawnFacings[player] == 0 ? DefaultSpawnFacing(player) : spawnFacings[player];
 
-    public ArenaDefinition(IEnumerable<ArenaPiece> source, bool pvp = false, bool? wavesEnabled = null)
+    public ArenaDefinition(IEnumerable<ArenaPiece> source, bool pvp = false, bool? wavesEnabled = null, BossTuning bossSettings = null)
     {
         PvP = pvp;
         WavesEnabled = wavesEnabled ?? !pvp;
+        BossSettings = bossSettings;
+        if (IsBossLevel && (PvP || !WavesEnabled))
+            throw new ArgumentException("Boss levels require a PvE arena with waves enabled.");
         var all = new List<ArenaPiece>(source);
         if (all.Count > PieceCapacity)
             throw new ArgumentException("An arena can contain at most 1024 pieces.");
@@ -111,6 +126,15 @@ public sealed class ArenaDefinition
         foreach (var piece in all)
         {
             var r = piece.Bounds;
+            if (piece.Kind == ArenaPieceKind.Colossus)
+            {
+                if (piece.Boss != BossMode.Colossus || BossSettings?.Colossus == null ||
+                    enemySpawns.Exists(p => p.Wave == piece.Wave && p.Kind == ArenaPieceKind.Colossus))
+                    throw new ArgumentException("Use one Colossus per wave with its own hand settings.");
+            }
+            else if (!Enum.IsDefined(piece.Boss) || piece.Boss == BossMode.Colossus ||
+                piece.Boss != BossMode.Classic && piece.Kind != ArenaPieceKind.BellEye)
+                throw new ArgumentException("Boss profile does not match the spawn.");
             if (!Enum.IsDefined(piece.GroundStyle) || piece.Kind != ArenaPieceKind.SolidBlock && piece.GroundStyle != default)
                 throw new ArgumentException("Only solid ground supports a ground style.");
             if (piece.SpawnDelayTicks < 0 || piece.SpawnDelayTicks > MaxSpawnDelayTicks ||
@@ -159,6 +183,7 @@ public sealed class ArenaDefinition
                 case ArenaPieceKind.ArmorArcher:
                 case ArenaPieceKind.Archer:
                 case ArenaPieceKind.FlyingEye:
+                case ArenaPieceKind.Colossus:
                 case ArenaPieceKind.BellEye:
                     if (r.Width != 1 || r.Height != 1)
                         throw new ArgumentException("Enemy spawn markers must be single points.");
@@ -173,6 +198,58 @@ public sealed class ArenaDefinition
                 default: moving.Add(piece); break;
             }
         }
+        if (IsBossLevel && !enemySpawns.Exists(p => p.Boss != BossMode.Classic))
+            throw new ArgumentException("Place a boss in the level.");
+        if (enemySpawns.Exists(p => p.Boss == BossMode.Bell) && BossSettings is { } bell)
+        {
+            if (bell.Toll.LastTollPercent >= bell.PhaseTwoPercent)
+                throw new ArgumentException("Last Toll health must be below Pendulum health.");
+            for (int players = 1; players <= 4; players++)
+                if (bell.Party(players).Health < 3)
+                    throw new ArgumentException("Bell Eye needs at least three HP to play all three phases.");
+        }
+        if (BossSettings?.Colossus is { } handsConfig && enemySpawns.Exists(p => p.Kind == ArenaPieceKind.Colossus))
+        {
+            bool InHome(ArenaRect r) =>
+                handsConfig.HomeY < r.Bottom && handsConfig.HomeY + handsConfig.Height > r.Top &&
+                (handsConfig.LeftX < r.Right && handsConfig.LeftX + handsConfig.Width > r.Left ||
+                 handsConfig.RightX < r.Right && handsConfig.RightX + handsConfig.Width > r.Left);
+            if (solid.Exists(InHome) || glass.Exists(InHome) || moving.Exists(p => InHome(p.StartBounds)))
+                throw new ArgumentException("Keep the raised Colossus hands clear of solid terrain.");
+        }
+        // Stable authored link numbers resolve to one-based dynamic slots.
+        var owners = new bool[MaxBossLink + 1];
+        foreach (var p in all)
+        {
+            int link = p.BossLink;
+            if (link < 0 || link > MaxBossLink || link == 0 && p.Boss == BossMode.Hand)
+                throw new ArgumentException("Choose a valid link for the boss and its platform.");
+            if (link == 0) continue;
+            if (p.Boss == BossMode.Bell)
+                throw new ArgumentException("Bell Eye swings from its own chains. Remove the platform link.");
+            if (p.Boss != BossMode.Classic)
+            {
+                if (owners[link]) throw new ArgumentException($"Two bosses own link {link}.");
+                owners[link] = true;
+            }
+            else if (p.Kind is not (ArenaPieceKind.VerticalPlatform or ArenaPieceKind.FallingPlatform))
+                throw new ArgumentException("Only a trial boss, hand, vertical or falling platform can use a boss link.");
+        }
+        for (int i = 0; i < moving.Count; i++)
+        {
+            int link = moving[i].BossLink;
+            if (link == 0) continue;
+            if (!owners[link]) throw new ArgumentException($"Link {link} has no boss.");
+            var slots = moving[i].Kind == ArenaPieceKind.VerticalPlatform ? hands : drops;
+            if (slots[link] != 0) throw new ArgumentException($"Duplicate platform role for boss link {link}.");
+            slots[link] = i + 1;
+            HasBossTerrain = true;
+        }
+        foreach (var p in enemySpawns)
+            if (p.Boss == BossMode.Colossus && p.BossLink != 0 && hands[p.BossLink] != 0)
+                throw new ArgumentException("Colossus hands are intrinsic. Only a falling bridge may be linked.");
+            else if (p.BossLink != 0 && hands[p.BossLink] == 0 && (p.Boss == BossMode.Hand || drops[p.BossLink] == 0))
+                throw new ArgumentException($"Link {p.BossLink} needs a matching platform.");
         foreach (var p in all)
             if (p.MountSlot is int slot && (p.Kind != ArenaPieceKind.GateLantern || slot < 0 || slot >= moving.Count))
                 throw new ArgumentException("Invalid lantern platform mount.");
@@ -258,7 +335,7 @@ public sealed class ArenaDefinition
         return SpawnOverlaps(point, new ArenaRect(r.X - width / 2, r.Y - height, width, height), 9, 18);
     }
 
-    private static bool SpawnOverlaps(ArenaPoint p, ArenaRect r, int width, int height)
+    internal static bool SpawnOverlaps(ArenaPoint p, ArenaRect r, int width, int height)
     {
         for (int wrap = -CoopWorld.Width; wrap <= CoopWorld.Width; wrap += CoopWorld.Width)
             if (2 * (p.X + wrap - r.Left) + width > 0 && 2 * (p.X + wrap - r.Right) - width < 0 &&

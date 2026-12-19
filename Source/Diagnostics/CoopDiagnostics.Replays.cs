@@ -21,7 +21,8 @@ internal static partial class CoopDiagnostics
         [property: JsonPropertyName("dashShotFrames")] int DashShotFrames,
         int Wave, bool WavesCleared, int Hits, int Shots, int EnemyShots, int BrokenTiles,
         int FallenTiles, int Wraps, int Respawns, int Stomps, int Catches, int Tinks,
-        int Pickups, int Crushed, int Spawned);
+        int Pickups, int Crushed, int Spawned, int BossOverlapFrames, int BossSlamFrames, int BellWaves, int CoreFrames,
+        int ArmoredFrames, int SweepFrames);
 
     private static void Verify(string input, string output, bool requireCoverage)
     {
@@ -33,7 +34,8 @@ internal static partial class CoopDiagnostics
         }
         using var replay = GekkoSession.Replay(bytes);
         using var log = new StreamWriter(output);
-        int expectedFrame = 0;
+        int armoredFrames = 0, sweepFrames = 0;
+        int expectedFrame = 0, overlapFrames = 0, slamFrames = 0, waves = 0, coreFrames = 0;
         int platformArrowDrops = 0, slideFrames = 0, dashShotFrames = 0, previousShots = 0;
         var previousSupports = new int[CoopWorld.ArrowCapacity];
         var confirmedWorld = new CoopWorld(replay.World.Tuning, arena: replay.World.Arena, playerCount: replay.World.PlayerCount);
@@ -45,6 +47,20 @@ internal static partial class CoopDiagnostics
                 if (frame != expectedFrame++)
                     throw new InvalidOperationException($"Missing confirmed checksum before frame {frame}.");
                 confirmedWorld.Load(state);
+                foreach (ref readonly var boss in confirmedWorld.Bosses)
+                {
+                    if (boss.Motion.Step != BossStep.Idle && (boss.Hand.Step != BossStep.Idle || boss.Phase == 2) &&
+                        boss.Emitter.Step is BossStep.Warning or BossStep.Fire) overlapFrames++;
+                    if (boss.Hand.Step == BossStep.Slam || boss.Motion.Step == BossStep.Slam) slamFrames++;
+                    if (confirmedWorld.BellWaveDistance(boss) == 0) waves++;
+                    if (boss.OpenCore && boss.Emitter.Step == BossStep.Fire) coreFrames++;
+                }
+                foreach (ref readonly var part in confirmedWorld.Parts)
+                {
+                    if (part.Role == PartRole.Head && part.Armor != 0) armoredFrames++;
+                    if (part.Step == PartStep.Slam) slamFrames++;
+                    if (part.Step is PartStep.Sweep or PartStep.Clap) sweepFrames++;
+                }
                 if (confirmedWorld.Stats.Shots > previousShots)
                     for (int slot = 0; slot < previousPlayers.Length; slot++)
                     {
@@ -65,7 +81,7 @@ internal static partial class CoopDiagnostics
                 {
                     var arrow = confirmedWorld.Arrows[i];
                     int previousSupport = previousSupports[i];
-                    if (previousSupport != 0 && arrow.Mode == 1 && arrow.SupportTile == 0 &&
+                    if (previousSupport > 0 && previousSupport <= confirmedWorld.Tiles.Length && arrow.Mode == 1 && arrow.SupportTile == 0 &&
                         confirmedWorld.Tiles[previousSupport - 1].Mode == 3)
                         platformArrowDrops++;
                     previousSupports[i] = arrow.SupportTile;
@@ -81,7 +97,8 @@ internal static partial class CoopDiagnostics
         var s = confirmedWorld.Stats;
         var summary = new ReplaySummary(expectedFrame, platformArrowDrops, slideFrames, dashShotFrames,
             s.Wave, confirmedWorld.WavesCleared, s.Hits, s.Shots, s.EnemyShots, s.BrokenTiles, s.FallenTiles,
-            s.Wraps, s.Respawns, s.Stomps, s.Catches, s.Tinks, s.Pickups, s.Crushed, s.Spawned);
+            s.Wraps, s.Respawns, s.Stomps, s.Catches, s.Tinks, s.Pickups, s.Crushed, s.Spawned, overlapFrames, slamFrames, waves, coreFrames,
+            armoredFrames, sweepFrames);
         Console.WriteLine(JsonSerializer.Serialize(summary, DiagnosticsJson.Default.ReplaySummary));
         if (expectedFrame == 0 || expectedFrame != confirmedWorld.Tick)
             throw new InvalidOperationException("Replay has no usable confirmed checksum history.");

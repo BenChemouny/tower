@@ -16,6 +16,7 @@ internal enum ArenaBackdrop { CumulusBlue, CrescentDrift, LancetChapel }
 internal sealed record LevelFile(string World, string Name, ArenaDefinition Arena, string Problem = null, bool InvalidPvP = false)
 {
     public bool PvP => Arena?.PvP ?? InvalidPvP;
+    public bool IsBossLevel => Arena?.IsBossLevel == true;
     public LightingScene Lighting { get; init; }
     public ArenaBackdrop? BackgroundOverride { get; init; }
     public ArenaBackdrop Background => BackgroundOverride ?? DefaultBackground;
@@ -39,7 +40,8 @@ internal static partial class LevelFiles
     private sealed record Layout(bool PvP, Piece[] Pieces,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? WavesEnabled = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ArenaBackdrop? Background = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LightingScene Lighting = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LightingScene Lighting = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Boss = null);
     private sealed record Piece(ArenaPieceKind Kind, int X, int Y, int Width, int Height, int Travel = 0,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Wave = 0,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Flipped = false,
@@ -47,14 +49,20 @@ internal static partial class LevelFiles
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int SpawnDelayTicks = 0,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MountSlot = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LocalLight[] Lights = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] GroundStyle GroundStyle = default);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] GroundStyle GroundStyle = default,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] BossMode Boss = default,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int BossLink = 0);
     [JsonSourceGenerationOptions(
         GenerationMode = JsonSourceGenerationMode.Metadata,
         PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
         WriteIndented = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         Converters = new[] { typeof(LevelPieceKindConverter), typeof(JsonStringEnumConverter<CrusherTrigger>), typeof(LevelBackdropConverter),
-            typeof(JsonStringEnumConverter<GroundStyle>) })]
+            typeof(JsonStringEnumConverter<BossMode>), typeof(JsonStringEnumConverter<HandAttack>), typeof(JsonStringEnumConverter<LeadHand>), typeof(JsonStringEnumConverter<GroundStyle>),
+            typeof(JsonStringEnumConverter<BossOrder>), typeof(JsonStringEnumConverter<Easing>),
+            typeof(JsonStringEnumConverter<TargetPolicy>), typeof(JsonStringEnumConverter<InterruptRule>),
+            typeof(JsonStringEnumConverter<ThresholdRule>) })]
+    [JsonSerializable(typeof(BossTuning))]
     [JsonSerializable(typeof(Layout))]
     [JsonSerializable(typeof(Piece[]))]
     private sealed partial class LevelJson : JsonSerializerContext
@@ -141,6 +149,9 @@ internal static partial class LevelFiles
         }
     }
 
+    // New families must not change the canonical JSON of an existing Bell arena.
+    private static readonly LevelJson BossLevelJson = new(new JsonSerializerOptions(LevelJson.Default.Options)
+        { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull });
     private static readonly LevelJson FingerprintJson = CreateFingerprintJson();
 
     private static LevelJson CreateFingerprintJson()
@@ -181,10 +192,14 @@ internal static partial class LevelFiles
             var lights = attachments?[i].Select(l => l with { X = LightOffset(l.X, anchor.X, CoopWorld.Width),
                 Y = LightOffset(l.Y, anchor.Y, CoopWorld.Height) }).ToArray();
             data.Add(new Piece(piece.Kind, bounds.X, bounds.Y, bounds.Width, bounds.Height, piece.Travel, piece.Wave, piece.Flipped, piece.Trigger, piece.SpawnDelayTicks, piece.MountSlot,
-                lights is { Length: > 0 } ? lights : null, json == FingerprintJson ? default : piece.GroundStyle));
+                lights is { Length: > 0 } ? lights : null, json == FingerprintJson ? default : piece.GroundStyle, piece.Boss, piece.BossLink));
         }
-        return lighting != null || background.HasValue || arena.PvP || !arena.WavesEnabled
-            ? JsonSerializer.Serialize(new Layout(arena.PvP, data.ToArray(), arena.WavesEnabled == !arena.PvP ? null : arena.WavesEnabled, background, lighting), json.Layout)
+        JsonElement? boss = arena.IsBossLevel
+            ? JsonSerializer.SerializeToElement(BossConfiguration.Validate(arena.BossSettings), BossLevelJson.BossTuning)
+            : null;
+        return boss.HasValue || lighting != null || background.HasValue || arena.PvP || !arena.WavesEnabled
+            ? JsonSerializer.Serialize(new Layout(arena.PvP, data.ToArray(), arena.WavesEnabled == !arena.PvP ? null : arena.WavesEnabled,
+                background, lighting, boss), json.Layout)
             : JsonSerializer.Serialize(data.ToArray(), json.PieceArray);
     }
 
@@ -202,7 +217,7 @@ internal static partial class LevelFiles
         if (pieces == null || pieces.Any(p => p == null))
             throw new InvalidDataException("The level needs a list of pieces.");
         var authored = pieces.Select(p => new ArenaPiece(p.Kind, p.X, p.Y, p.Width, p.Height, p.Travel, p.Wave,
-            p.Flipped, p.Trigger, p.SpawnDelayTicks) { MountSlot = p.MountSlot, GroundStyle = p.GroundStyle }).ToList();
+            p.Flipped, p.Trigger, p.SpawnDelayTicks) { MountSlot = p.MountSlot, GroundStyle = p.GroundStyle, Boss = p.Boss, BossLink = p.BossLink }).ToList();
         lighting = layout.Lighting;
         if (lighting?.Lights is { } lights && lights.Any(l => l?.Fixture == "GateLantern"))
         {
@@ -233,7 +248,13 @@ internal static partial class LevelFiles
             }
             lighting = lighting with { Lights = combined.ToArray() };
         }
-        var arena = new ArenaDefinition(authored, pvp ?? layout.PvP, layout.WavesEnabled);
+        var boss = layout.Boss is { } value
+            ? BossConfiguration.Validate(ConfigFile.DeserializeWithDefaults(value.GetRawText(), LevelJson.Default.BossTuning,
+                value.ValueKind == JsonValueKind.Object && value.TryGetProperty("colossus", out var guardian) &&
+                    guardian.ValueKind == JsonValueKind.Object && guardian.TryGetProperty("stroke", out _)
+                    ? ColossusSettings.Defaults() : new BossTuning()))
+            : null;
+        var arena = new ArenaDefinition(authored, pvp ?? layout.PvP, layout.WavesEnabled, boss);
         lighting?.Validate(arena);
         return arena;
     }

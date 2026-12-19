@@ -128,6 +128,8 @@ Shaft clashes require two flying, cleared, dangerous, unattached shots outside i
 | Falling Platform, countdown | Stick | Stick | Bounce | Rest | Break | Solid until countdown ends. Cannot restart it. |
 | Falling Platform, falling | Stick and ride | Stick and ride | Bounce | Ride top | Break | No ordinary body blocking. Descent can hit bodies underneath. |
 | Falling Platform, gone | Pass | Pass | Pass | Fall | Pass | Empty. No regeneration on player respawn or wave change. |
+| Colossus head | Plate the hit sector | Plate the hit sector | Plate the hit sector | Pass | Reflected shots plate the hit sector | Pass. Armored sectors block all weapons. |
+| Colossus fist | Stick and ride | Stick and ride | Bounce | Ride top | Break | Indestructible moving solid. Safe to dash into, ride or climb. |
 | Crusher body, all six phases | Stick and ride | Stick and ride | Bounce | Ride top | Break | Solid. See slam and return rules below. |
 | Crusher lane, idle, Arrows or Both | Trigger on moving tip | Trigger on moving tip | Trigger on center entry | Pass | Pass | Only Both also checks bodies. The lane itself has no collision. |
 | Crusher lane, idle, Bodies | Pass | Pass | Pass | Pass | Pass | Any tangible player or enemy can arm it. |
@@ -156,7 +158,8 @@ A break hit is recorded on a non-skimming terrain contact before actor damage el
 | Warning → slamming | Default warning 32 ticks. Zero warning starts the slamming state directly. The slam travels down at 360 px/s. It stops on terrain or at its travel limit. |
 | Holding → returning | Holds 30 ticks. Returns toward home at 100 px/s. Return can lift riders and crush against a ceiling. A blocking obstacle can stall return. |
 | Resetting → idle | Waits 40 ticks at home before accepting new triggers. The next trigger clears the per-actor slam hit mask. |
-| Falling Platform or slamming Crusher × actor below | Tries to push the actor down. A successful downward push applies one ordinary hit per actor for that fall or slam. No bonus protection from guard, dash, back armor or catch-stop. Bell Eye receives a shell shove. |
+| Slamming Crusher or attacking Colossus fist × actor | Moves riders and pushes bodies. Only a blocked push with remaining overlap kills. v63 and earlier keep the previous crusher hit on a successful downward push. |
+| Falling Platform × actor below | Tries to push the actor down. A successful downward push applies one ordinary hit per actor for that fall. No bonus protection from guard, dash, back armor or catch-stop. Bell Eye receives a shell shove. |
 | Moving solid × trapped actor | If still overlapping and the required push fails against terrain or an opposing body, direct crush kills, bypassing shields and Bell Eye health. A normal successful non-slam push does no damage. |
 | Falling tile or Crusher × other terrain | Solids, Glass and present dynamic tiles stop travel. One-ways stop downward travel only. The struck surface takes no break damage. A falling tile removes itself on impact. A crusher holds and returns. |
 | Tile × tile at the same tick | Moving paths update first, then falling tiles and crushers in dynamic slot order. A removed tile no longer supports or stops another. Pads, feathers, lanterns, spawn points and corpses never obstruct tile travel. |
@@ -248,6 +251,8 @@ These rows use a damaging player-controlled shot, including an enemy arrow retur
 
 ## Bell Eye
 
+The following numbers describe the default Classic encounter. The opt-in [Trial and Hand profiles](BOSSES.md) use their own health, attack and damage settings. Their linked hand inherits moving solid carry and crush rules. A linked falling platform waits for the phase change.
+
 The boss starts at **5 HP**. Only an upward entry through the bottom opening qualifies. The center span is 16 px wide, with a 2 px bevel for angled entry. The swept test uses the leading edge of a 1 px tip, 4 px ring or point bullet. Touching the side, roof or underside outside that test is a shell hit, even when the eye looks open.
 
 | State at contact | Arrow or spear | Flying ring | Returned bullet |
@@ -295,7 +300,7 @@ Order matters when more than one row applies. The simulation uses deterministic 
 | Order | What resolves first |
 | --- | --- |
 | 1. Wave and actors | Wave checks and overlapping-spawn delays, possible intro early return, then players in slot order and enemies. Guard timing updates after each player's movement. A dash can destroy existing bullets during movement. |
-| 2. Terrain | Path platforms, then crushers and falling platforms. Forced movement, damage and crush precede projectile movement. |
+| 2. Terrain | Colossus hands in component order, path platforms, then crushers and falling platforms. Forced movement, damage and crush precede projectile movement. |
 | 3. Arrow and spear | Resolve due pending hits and update resting shots, then 12 shared movement substeps. Each checks terrain before shaft clashes. Active spears check rings and bullets, ordinary arrows check rings and bullets, then recovery, guard, dash catch and tip hits. A guard can intercept before another actor's body is evaluated. |
 | 4. Chakram | Per owner, check support or gravity, terrain, crusher lanes, bullets, breakable damage, bounce, owner recovery and other actors. A blocking surface ends that substep after actor contact. Otherwise check shafts then higher-slot rings. A shot can already have redirected a ring during step 3. |
 | 5. Bullets | Expire, check current-position guard, dash and opposing bullets, then skip movement on the birth tick. Each movement substep checks terrain, flying rings, eligible shafts and opposing bullets before actor contacts. Dash contact destroys even friendly bullets. Remaining player checks run by slot, then returned shots check enemies. |

@@ -37,6 +37,10 @@ internal static partial class CoopDiagnostics
             Require(skims.Arrows[0].Vy == 0 && skims.Arrows[0].Vx == 7 * s &&
                 skims.Arrows[1].Vx == 0 && skims.Arrows[1].Vy == -7 * s, "skim removes only the blocked component");
         Require(skims.InitialSnapshot().AsSpan().SequenceEqual(restoredSkims.InitialSnapshot()), "terrain skim survives restore");
+        Require(skims.Impacts.SequenceEqual(restoredSkims.Impacts) &&
+            skims.Impacts.Count(hit => hit.Kind == ImpactKind.ArrowTerrain) == (canSkim ? 1 : 3) &&
+            skims.Impacts.Any(hit => hit is { Kind: ImpactKind.ArrowTerrain, SurfaceX: 0, SurfaceY: 1 }),
+            "terrain feedback repeats after restore and skips grazing shots");
 
         var world = Arena();
         world.FixtureArrows[0] = Shot(160, 207, 0, 7, CoopWorld.GroundEnemy);
@@ -90,8 +94,9 @@ internal static partial class CoopDiagnostics
         var tink = new ArenaFeedback(new GameFeelTuning(), tuning);
         tink.Apply(FeedbackFrame.Capture(world));
         var heldArrow = tink.DrawnArrow(0, world.Arrows[0]);
-        Require(heldArrow.Vx > 0 && world.Arrows[0].Vx < 0 && tink.Particles.Count == 10,
-            "tink holds the incoming sprite while physics deflects the live arrow and emits sparks");
+        Require(heldArrow.Vx > 0 && world.Arrows[0].Vx < 0 && tink.Combat.Count == 1 &&
+            tink.Combat[0] is { Sheet: CombatSheet.Crossfire, Row: 0 },
+            "tink holds the incoming sprite while physics deflects the live arrow and shows one Crossfire clash");
         for (int frame = 0; frame < new GameFeelTuning().ClashHoldFrames; frame++)
             tink.Advance();
         Require(tink.DrawnArrow(0, world.Arrows[0]).Vx < 0, "tink pose hold expires");

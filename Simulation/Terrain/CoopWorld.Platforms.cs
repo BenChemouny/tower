@@ -5,8 +5,8 @@ namespace Tower.Simulation;
 
 public sealed partial class CoopWorld
 {
-    private int TileWidth(int index) => Arena.Dynamic[index].Bounds.Width;
-    private int TileHeight(int index) => Arena.Dynamic[index].Bounds.Height;
+    private int TileWidth(int index) => index < DynamicTileCount ? Arena.Dynamic[index].Bounds.Width : parts[index - DynamicTileCount].Width;
+    private int TileHeight(int index) => index < DynamicTileCount ? Arena.Dynamic[index].Bounds.Height : parts[index - DynamicTileCount].Height;
 
     public ArenaRect TileRect(int index) => new(tiles[index].X / Scale, tiles[index].Y / Scale,
         TileWidth(index), TileHeight(index));
@@ -16,7 +16,7 @@ public sealed partial class CoopWorld
         for (int i = 0; i < Arena.Dynamic.Length; i++)
         {
             ref Tile tile = ref tiles[i];
-            if (Arena.Dynamic[i].Kind == ArenaPieceKind.FallingPlatform && tile.Mode == 0 &&
+            if (Arena.Dynamic[i].Kind == ArenaPieceKind.FallingPlatform && Arena.Dynamic[i].BossLink == 0 && tile.Mode == 0 &&
                 actor.Y <= tile.Y && nextY > tile.Y &&
                 OverlapsTileWidth(actor.X, tile.X, BodyWidth(id) * Scale / 2, TileWidth(i) * Scale))
             {
@@ -34,10 +34,13 @@ public sealed partial class CoopWorld
 
     private void StepTiles()
     {
+        if (partCount != 0) MoveParts();
         for (int i = 0; i < Arena.Dynamic.Length; i++)
         {
             var definition = Arena.Dynamic[i];
-            if (ArenaDefinition.IsMoving(definition.Kind))
+            if (definition.Kind == ArenaPieceKind.VerticalPlatform && definition.BossLink != 0)
+                ApplyHandPlan(i);
+            else if (ArenaDefinition.IsMoving(definition.Kind))
                 MovePlatform(i, MovingPlatformDestination(definition), definition.Kind == ArenaPieceKind.HorizontalPlatform);
         }
 
@@ -78,16 +81,29 @@ public sealed partial class CoopWorld
     (int X, int Y)? IMovementWorld.GroundVelocity(int x, int y, int width)
     {
         int halfWidth = width * Scale / 2;
-        for (int i = 0; i < Arena.Dynamic.Length; i++)
+        for (int i = 0; i < SurfaceCount; i++)
         {
-            var definition = Arena.Dynamic[i];
             var tile = tiles[i];
+            if (tile.Mode > 2) continue;
+            if (i >= DynamicTileCount)
+            {
+                if (OnPlatformTop(x, y, halfWidth, tile, TileWidth(i) * Scale))
+                    return (handPlans[i].Dx, handPlans[i].Dy);
+                continue;
+            }
+            var definition = Arena.Dynamic[i];
             if (definition.Kind != ArenaPieceKind.Crusher && !ArenaDefinition.IsMoving(definition.Kind) ||
                 !OnPlatformTop(x, y, halfWidth, tile, TileWidth(i) * Scale))
                 continue;
 
             if (definition.Kind == ArenaPieceKind.Crusher)
+            {
+                if (!Tuning.LegacyCrushers && tile.Crusher == CrusherPhase.Slamming)
+                    return (0, CrusherSlamTravel(i, definition).Travel);
                 return (0, tile.Crusher == CrusherPhase.Returning ? -CrusherReturnTravel(i, definition) : 0);
+            }
+            if (definition.BossLink != 0)
+                return (handPlans[i].Dx, handPlans[i].Dy);
             int destination = MovingPlatformDestination(definition);
             return definition.Kind == ArenaPieceKind.HorizontalPlatform
                 ? (destination - tile.X, 0)
@@ -100,11 +116,12 @@ public sealed partial class CoopWorld
     {
         var actor = actors[id];
         int probe = direction * Tuning.Player.LedgeSideProbePixels * Scale;
-        for (int i = 0; i < Arena.Dynamic.Length; i++)
+        for (int i = 0; i < SurfaceCount; i++)
         {
             var tile = tiles[i];
-            var kind = Arena.Dynamic[i].Kind;
-            if ((ArenaDefinition.IsMoving(kind) || kind == ArenaPieceKind.Crusher) && tile.Y <= lipY &&
+            if (tile.Mode > 2) continue;
+            var kind = i >= DynamicTileCount ? ArenaPieceKind.Colossus : Arena.Dynamic[i].Kind;
+            if ((i >= DynamicTileCount || ArenaDefinition.IsMoving(kind) || kind == ArenaPieceKind.Crusher) && tile.Y <= lipY &&
                 lipY - tile.Y <= searchDistance && TouchesPlatformSide(i, tile, actor, BodyWidth(id), ActorHeight, probe))
                 return i;
         }
@@ -126,7 +143,7 @@ public sealed partial class CoopWorld
         return Math.Min(step, range * 4 - step) / 2;
     }
 
-    private (int Travel, bool HitTile) PlatformTravel(int index, int travel, bool down)
+    private (int Travel, bool HitTile) PlatformTravel(int index, int travel, bool down, bool planningHands = false)
     {
         var tile = tiles[index];
         int left = tile.X;
@@ -153,29 +170,44 @@ public sealed partial class CoopWorld
         if (down)
             foreach (var surface in Arena.OneWays)
                 CheckSurface(surface.X * Scale, surface.Y * Scale, surface.Width * Scale, surface.Height * Scale);
-        for (int i = 0; i < Arena.Dynamic.Length; i++)
-            if (i != index && tiles[i].Mode <= 2)
+        for (int i = 0; i < SurfaceCount; i++)
+        {
+            if (i == index || tiles[i].Mode > 2) continue;
+            if (planningHands)
+            {
+                var obstacle = HandObstacle(i);
+                CheckSurface(obstacle.X, obstacle.Y, obstacle.Width, obstacle.Height);
+            }
+            else
                 CheckSurface(tiles[i].X, tiles[i].Y, TileWidth(i) * Scale, TileHeight(i) * Scale);
+        }
         return (travel, hitTile);
     }
 
-    private void MovePlatform(int index, int destination, bool horizontal, bool falling = false)
+    private void MovePlatform(int index, int destination, bool horizontal, bool falling = false, bool striking = false)
     {
         ref var tile = ref tiles[index];
-        var kind = Arena.Dynamic[index].Kind;
+        bool segment = IsSegment(index);
+        var kind = index >= DynamicTileCount ? ArenaPieceKind.Colossus : Arena.Dynamic[index].Kind;
         ref int coordinate = ref (horizontal ? ref tile.X : ref tile.Y);
         while (coordinate != destination)
         {
             Tile previous = tile;
             int delta = Math.Clamp(destination - coordinate, -Scale, Scale);
             coordinate += delta;
+            if (index >= DynamicTileCount && !segment && PassiveHandBlocked(index, delta, horizontal))
+            {
+                coordinate -= delta;
+                handPlans[index] = handPlans[index] with { Blocked = true };
+                break;
+            }
             if (UsesRevivals) CarryReturnBodies(index, previous);
             if (!horizontal && delta < 0) LiftExhaustedChakrams(index, previous.Y);
 
             for (int id = 0; id < actors.Length; id++)
             {
                 ref var actor = ref actors[id];
-                if (!IsTangible(id))
+                if (!IsTangible(id) || actor.Kind == ArenaPieceKind.Colossus)
                     continue;
                 int height = BodyHeight(id, actor), width = BodyWidth(id);
                 int halfWidth = width * Scale / 2;
@@ -185,7 +217,7 @@ public sealed partial class CoopWorld
                 bool riding = !falling && actor.Vy >= 0 &&
                     OnPlatformTop(actor.X, actor.Y, halfWidth, previous, tileWidth);
                 int clingDirection = actor.Ledge != 0 ? actor.Ledge : actor.WallSlideDir;
-                bool carriesSideContacts = ArenaDefinition.IsMoving(kind) ||
+                bool carriesSideContacts = index >= DynamicTileCount || ArenaDefinition.IsMoving(kind) ||
                     kind == ArenaPieceKind.Crusher && (!falling || actor.Ledge != 0);
                 bool clinging = carriesSideContacts && clingDirection != 0 &&
                     TouchesPlatformSide(index, previous, actor, width, height, clingDirection * Scale);
@@ -193,6 +225,8 @@ public sealed partial class CoopWorld
                 // The hop is simulated relative to its ledge. Apply the tile's actual
                 // displacement each tick, including pauses and direction reversals.
                 bool ledgeHop = actor.LedgeJumpSupport == index + 1;
+                if (segment && (segmentRiders & (1 << id)) != 0) continue;
+                if (segment && (riding || clinging || ledgeHop)) segmentRiders |= 1 << id;
                 if ((riding || clinging || ledgeHop) && !TryPushActor(id, delta, horizontal, index, height, width) && ledgeHop)
                     actor.LedgeJumpSupport = 0;
 
@@ -207,7 +241,10 @@ public sealed partial class CoopWorld
                     push = delta > 0 ? tileWidth + halfWidth - relativeX : -halfWidth - relativeX;
                 }
                 else
-                    push = delta > 0 ? tile.Y + tileHeight + height * Scale - actor.Y : tile.Y - actor.Y;
+                {
+                    int relativeY = segment ? Difference(tile.Y, actor.Y, Height) : actor.Y - tile.Y;
+                    push = delta > 0 ? tileHeight + height * Scale - relativeY : -relativeY;
+                }
 
                 if (!TryPushActor(id, push, horizontal, index, height, width))
                 {
@@ -215,7 +252,7 @@ public sealed partial class CoopWorld
                     counters.Crushed++;
                     Kill(id, horizontal ? delta : 0, horizontal ? 0 : delta);
                 }
-                else if (falling && (tile.HitMask & (1 << id)) == 0)
+                else if ((falling || striking && !riding && actor.Y > previous.Y) && (tile.HitMask & (1 << id)) == 0)
                 {
                     tile.HitMask |= 1 << id;
                     Hurt(id);
@@ -259,7 +296,8 @@ public sealed partial class CoopWorld
     private bool TileOverlapsBody(int index, int x, int y, int height, int halfWidth)
     {
         var tile = tiles[index];
-        return y > tile.Y && y - height * Scale < tile.Y + TileHeight(index) * Scale &&
+        int relativeY = IsSegment(index) ? Difference(tile.Y, y, Height) : y - tile.Y;
+        return relativeY > 0 && relativeY < (TileHeight(index) + height) * Scale &&
             OverlapsTileWidth(x, tile.X, halfWidth, TileWidth(index) * Scale);
     }
 
@@ -267,6 +305,7 @@ public sealed partial class CoopWorld
     {
         var tile = tiles[index];
         int localX = Wrap(x - tile.X, Width * Scale);
-        return localX < TileWidth(index) * Scale && y >= tile.Y && y < tile.Y + TileHeight(index) * Scale;
+        int localY = IsSegment(index) ? Wrap(y - tile.Y, Height * Scale) : y - tile.Y;
+        return localX < TileWidth(index) * Scale && localY >= 0 && localY < TileHeight(index) * Scale;
     }
 }

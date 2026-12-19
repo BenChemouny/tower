@@ -1,0 +1,95 @@
+using System;
+using Microsoft.Xna.Framework;
+using Tower.Simulation;
+using static Tower.Simulation.CoopWorld;
+
+namespace Tower.Presentation;
+
+internal sealed partial class ArenaView
+{
+    // Continuous cues read the corrected snapshot. Only one-shot audio and
+    // impacts use the confirmation queue.
+    private void DrawBossTelegraphs(CoopWorld world, ArenaDisplay display)
+    {
+        foreach (ref readonly var boss in world.Bosses)
+        {
+            if (boss.Mode is BossMode.Classic or BossMode.Colossus || boss.Stage is not
+                (EncounterStage.Active or EncounterStage.Transition or EncounterStage.Finishing)) continue;
+            int tick = world.ActionTick;
+            if (boss.Mode == BossMode.Bell) DrawBellSuspension(world, boss, display);
+            if (boss.HandSlot != 0)
+            {
+                int slot = boss.HandSlot - 1;
+                var bounds = world.TileRect(slot);
+                bool warning = boss.Hand.Step == BossStep.Warning;
+                bool slam = boss.Hand.Step == BossStep.Slam;
+                var lane = world.HandLane(slot);
+                if (warning || slam)
+                {
+                    int remaining = boss.Hand.Duration - boss.Hand.Age(tick);
+                    DrawCrusherWarning(lane, remaining, CrusherWarningPulse(remaining, boss.Hand.Duration));
+                }
+                if (display != ArenaDisplay.Sprites && lane.Height > 0)
+                    Outline(new Vector2(lane.X, lane.Y), 0, 0, lane.Width, lane.Height, Color.Orange * .65f);
+                var rim = warning ? Color.Gold : slam ? Color.OrangeRed : Color.Turquoise;
+                Box(bounds.X, bounds.Y, bounds.Width, 1, rim);
+                if (bounds.Width >= 10 && bounds.Height >= 7)
+                {
+                    int x = bounds.Center.X, y = bounds.Center.Y - 1;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        Box(x - 2 + i, y + i, 1, 1, rim);
+                        Box(x + 2 - i, y + i, 1, 1, rim);
+                    }
+                }
+            }
+            if (boss.Stage != EncounterStage.Active || boss.Mode == BossMode.Hand) continue;
+            if (display != ArenaDisplay.Sprites && !boss.OpenCore)
+            {
+                for (int i = 0; i <= 24; i++)
+                {
+                    var at = (boss.FreeSwing
+                        ? world.BellSwingPoint(boss.ActorSlot, i * FixedEasing.One / 24)
+                        : world.HoverPoint(boss.ActorSlot, i * world.Tuning.Boss.Hover.Duration / 24, false)).Wrapped;
+                    Box(at.X / Scale, at.Y / Scale, 1, 1, Color.Cyan * .7f);
+                }
+            }
+            if (boss.Emitter.Step is not (BossStep.Track or BossStep.Warning)) continue;
+            var muzzle = world.BellMuzzle(boss.ActorSlot);
+            bool locked = boss.Emitter.Step == BossStep.Warning;
+            if (boss.OpenCore)
+            {
+                if (locked)
+                    for (int ray = 0; ray < world.Tuning.Boss.Volley.Rays; ray++)
+                    {
+                        var (vx, vy) = world.CoreRay(boss.Attack, 0, ray);
+                        for (int i = 3; i <= 5; i++)
+                            Box((muzzle.X + i * vx) / Scale, (muzzle.Y + i * vy) / Scale, 1, 1, Color.Gold);
+                    }
+                continue;
+            }
+            DrawAim(muzzle, boss.LockX, boss.LockY, locked);
+            if (boss.SecondTarget != 0) DrawAim(muzzle, boss.SecondX, boss.SecondY, locked);
+        }
+    }
+
+    private void DrawAim(MotionPoint muzzle, int x, int y, bool locked)
+    {
+        int dx = FixedMath.Difference(muzzle.X, x, Width);
+        int dy = FixedMath.Difference(muzzle.Y, y, Height);
+        int dots = Math.Max(1, Math.Max(Math.Abs(dx), Math.Abs(dy)) / (6 * Scale));
+        Color color = locked ? new Color(255, 107, 83) : new Color(255, 205, 112);
+        for (int i = 1; i < dots; i++)
+        {
+            int px = FixedMath.Wrap(muzzle.X + dx * i / dots, Width * Scale);
+            int py = FixedMath.Wrap(muzzle.Y + dy * i / dots, Height * Scale);
+            Box(px / Scale, py / Scale, 1, 1, color * (locked ? .95f : .55f));
+        }
+        int r = locked ? 5 : 7;
+        for (int a = -1; a <= 1; a += 2)
+        {
+            Box(FixedMath.Wrap(x / Scale + a * r, Width), y / Scale - 2, 1, 5, color);
+            Box(x / Scale - 2, FixedMath.Wrap(y / Scale + a * r, Height), 5, 1, color);
+        }
+    }
+}

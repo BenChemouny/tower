@@ -22,12 +22,13 @@ internal sealed class CoopFeedback
     // frames and the newly advanced frame before playing stable ticks.
     private const int Capacity = 32;
     private readonly FeedbackFrame[] pending = new FeedbackFrame[Capacity];
-    // Primary and alternate fire can each launch an arrow on the same tick.
-    // Use launch order within that actor's tick; rollback can reassign arrow slots.
+    // Each local player can release twice on one tick. Track launch order per
+    // actor because rollback can reassign projectile slots.
     private struct PlayedActions
     {
         public WorldSound Singles;
-        public int BowReleases;
+        public int FirstReleases;
+        public int SecondReleases;
         public int PerfectBlockActors;
     }
     private readonly PlayedActions[] localActionsPlayed = new PlayedActions[Capacity];
@@ -78,20 +79,24 @@ internal sealed class CoopFeedback
                     (played.PerfectBlockActors & defender) != 0) continue;
                 played.PerfectBlockActors |= defender;
             }
+            else if (sound is WorldSound.Bow or WorldSound.SpearRelease or WorldSound.ChakramRelease)
+            {
+                int shooter = 1 << impact.Target;
+                if ((localActorMask & shooter) != 0)
+                {
+                    ref int releases = ref ((localReleases & shooter) == 0
+                        ? ref played.FirstReleases : ref played.SecondReleases);
+                    localReleases |= shooter;
+                    if ((releases & shooter) != 0) continue;
+                    releases |= shooter;
+                }
+                else if (!confirmed) continue;
+            }
             else if (impact.Target == localSlot)
             {
-                if (sound == WorldSound.Bow)
-                {
-                    if (++localReleases <= played.BowReleases)
-                        continue;
-                    played.BowReleases = localReleases;
-                }
-                else
-                {
-                    if ((played.Singles & sound) != 0)
-                        continue;
-                    played.Singles |= sound;
-                }
+                if ((played.Singles & sound) != 0)
+                    continue;
+                played.Singles |= sound;
             }
             else if (!confirmed)
                 continue;
@@ -117,6 +122,8 @@ internal sealed class CoopFeedback
         ImpactKind.PerfectBlock => WorldSound.PerfectBlock,
         ImpactKind.DodgeStart => WorldSound.Dash,
         ImpactKind.BowRelease or ImpactKind.ArcherRelease => WorldSound.Bow,
+        ImpactKind.SpearRelease => WorldSound.SpearRelease,
+        ImpactKind.ChakramRelease => WorldSound.ChakramRelease,
         _ => WorldSound.None
     };
 

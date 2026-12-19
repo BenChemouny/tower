@@ -25,7 +25,8 @@ internal sealed class PracticeReplay : IDisposable
         try
         {
             writer.Write(Magic);
-            writer.Write(GameplayConfiguration.Fingerprint);
+            // A level override already travels in the encoded arena.
+            writer.Write(ReplayProfiles.RecordingId(world.Arena.IsBossLevel ? GameplayConfiguration.Current.Boss : world.Tuning.Boss));
             writer.Write(LevelFiles.Encode(world.Arena));
             writer.Write(world.InitialSnapshot());
         }

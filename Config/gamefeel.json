@@ -6,7 +6,6 @@
   "PerfectBlockFlashFrames": 4,
   "PerfectBlockHoldFrames": 3,
   "PerfectBlockShakePixels": 2,
-  "PerfectBlockSparkCount": 16,
   "LightShakeFrames": 6,
   "LightShakePixels": 1,
   "DefeatShakeFrames": 10,
@@ -28,23 +27,80 @@
   },
   "ContactShadowReachPixels": 24,
   "ContactShadowIntensity": 0.75,
+  "ChalkPuff": {
+    "Opacity": 0.80,
+    "RunningSpeedPixelsPerSecond": 45,
+    "HeavyLandingSpeedPixelsPerSecond": 155
+  },
+  "HeelPuff": {
+    "RunOpacity": 0.80,
+    "BrakeOpacity": 0.80,
+    "TurnaroundOpacity": 0.80,
+    "MinimumSpeedPixelsPerSecond": 70
+  },
+  "ChalkBloom": {
+    "SlideOpacity": 0.80,
+    "WallJumpOpacity": 0.80,
+    "LedgeGrabOpacity": 0.80,
+    "SlideIntervalTicks": 11,
+    "ExtraSlideFlecks": 2
+  },
+  "ChalkRoll": {
+    "PushOffOpacity": 0.80,
+    "SkimOpacity": 0.80,
+    "SettleOpacity": 0.80,
+    "SkimIntervalTicks": 5
+  },
+  "Flint": {
+    "ArrowOpacity": 1.0,
+    "SpearOpacity": 1.0
+  },
+  "Crossfire": {
+    "ClashOpacity": 1.0,
+    "CatchOpacity": 1.0,
+    "DeflectOpacity": 1.0
+  },
+  "Orbit": {
+    "RicochetOpacity": 1.0,
+    "LowSpinOpacity": 1.0,
+    "ExhaustOpacity": 1.0,
+    "TrailOpacity": 1.0,
+    "ArcOpacity": 1.0,
+    "RestOpacity": 1.0,
+    "TrailLengthPixels": 14,
+    "LowSpinTrailPixels": 10
+  },
+  "Waveguard": {
+    "BlockOpacity": 1.0,
+    "PerfectBlockOpacity": 1.0,
+    "BarrierBreakOpacity": 1.0
+  },
+  "EmberCut": {
+    "DamageOpacity": 1.0,
+    "DamageTicks": 15,
+    "EnemyDefeatOpacity": 1.0,
+    "EnemyDefeatTicks": 27
+  },
+  "Starfall": {
+    "PlayerDeathOpacity": 1.0,
+    "PlayerDeathTicks": 27,
+    "BossDefeatOpacity": 1.0,
+    "BossDefeatTicks": 36
+  },
   "DustCount": 5,
   "JumpDustCount": 3,
   "WallJumpDustCount": 3,
-  "CatchSparkCount": 5,
-  "ClashSparksPerDirection": 5,
   "ShieldSparkCount": 7,
-  "DefeatSparkCount": 10,
   "ParticleLifeFrames": 10,
   "ComboWindowFrames": 45,
   "ComboPitchSteps": 3,
   "ComboPitchSemitones": 2,
   "PitchVariationPercent": 7,
-  "CatchLayerVolume": 0.1,
-  "DefeatLayerVolume": 0.1,
+  "CatchLayerVolume": 0.16,
+  "DefeatLayerVolume": 0.08,
   "CrusherShakeFrames": 7,
   "CrusherShakePixels": 2,
   "CrusherDustPerSide": 4,
-  "CrusherWarningVolume": 0.22,
-  "CrusherSlamVolume": 0.36
+  "CrusherWarningVolume": 0.42,
+  "CrusherSlamVolume": 0.28
 }

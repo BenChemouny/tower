@@ -118,6 +118,7 @@ internal sealed partial class ArenaView
         var frame = kind switch
         {
             ArenaPieceKind.GateLantern => new Rectangle(17, 12, 11, 20),
+            ArenaPieceKind.Colossus => new Rectangle(2, 2, 40, 40),
             ArenaPieceKind.BellEye => new Rectangle(0, 0, 44, 42),
             ArenaPieceKind.FlyingEye => new Rectangle(7, 12, 28, 17),
             ArenaPieceKind.Archer or ArenaPieceKind.ArmorArcher => new Rectangle(12, 13, 21, 20),
@@ -179,6 +180,9 @@ internal sealed partial class ArenaView
         {
             case ArenaPieceKind.FlyingEye:
                 DrawFlyerFrame(feet, 0, facing, tint);
+                break;
+            case ArenaPieceKind.Colossus:
+                DrawSeal((int)feet.X, (int)feet.Y - CoopWorld.HeadRadius, tint);
                 break;
             case ArenaPieceKind.BellEye:
                 DrawBellEyeFrame(feet, 0, tint, Color.White);

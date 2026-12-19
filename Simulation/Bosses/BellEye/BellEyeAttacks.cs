@@ -14,24 +14,24 @@ public sealed partial class CoopWorld
     public const int BellEyeDefeatTicks = 51;
     private const int BellEyeSightRetryTicks = 6, BellEyeMuzzleLiftPixels = 4;
 
-    private bool StepBellEyeAttack(int id)
+    private bool StepClassicVolley(int id, ref BellEyeLock aim)
     {
         ref var actor = ref actors[id];
-        if (ActionTick < actor.FlyerAttackTick)
+        if (ActionTick < aim.AttackTick)
             return false;
 
         var tuning = Tuning.Enemies.BellEye;
-        if (actor.FlyerTarget != 0 && ActionTick - actor.FlyerAttackTick >= BellEyeShootTicks)
+        if (aim.Target != 0 && ActionTick - aim.AttackTick >= BellEyeShootTicks)
         {
-            actor.FlyerTarget = 0;
-            actor.FlyerAttackTick += BellEyeLastPulse + tuning.CooldownTicks;
-            if (ActionTick < actor.FlyerAttackTick)
+            aim.Target = 0;
+            aim.AttackTick += BellEyeLastPulse + tuning.CooldownTicks;
+            if (ActionTick < aim.AttackTick)
                 return false;
         }
 
         int eyeY = Wrap(actor.Y - BellEyeMuzzleLiftPixels * Scale, Height * Scale);
         var aimMode = Tuning.BellEyeAim;
-        if (actor.FlyerTarget == 0)
+        if (aim.Target == 0)
         {
             if (ActionTick < actor.StaggerUntil)
                 return false;
@@ -39,28 +39,28 @@ public sealed partial class CoopWorld
             int target = FindVisiblePlayer(actor.X, eyeY, tuning.ShootingRangePixels, out int dx, out int dy);
             if (target < 0)
             {
-                actor.FlyerAttackTick = ActionTick + BellEyeSightRetryTicks;
+                aim.AttackTick = ActionTick + BellEyeSightRetryTicks;
                 return false;
             }
-            actor.FlyerTarget = target + 1;
-            actor.FlyerAttackTick = ActionTick;
+            aim.Target = target + 1;
+            aim.AttackTick = ActionTick;
             actor.AimX = dx;
             actor.AimY = dy;
             if (aimMode == BellEyeAimMode.ContinuousRoute)
             {
-                actor.BellEyeTargetDx = dx;
-                actor.BellEyeTargetDy = dy;
-                actor.BellEyePreviousMuzzleX = actor.X;
-                actor.BellEyePreviousMuzzleY = eyeY;
+                aim.TargetDx = dx;
+                aim.TargetDy = dy;
+                aim.PreviousMuzzleX = actor.X;
+                aim.PreviousMuzzleY = eyeY;
             }
         }
 
-        int pulseAge = ActionTick - actor.FlyerAttackTick - BellEyeFirstPulse;
+        int pulseAge = ActionTick - aim.AttackTick - BellEyeFirstPulse;
         bool firePulse = pulseAge >= 0 && pulseAge <= BellEyeLastPulse - BellEyeFirstPulse &&
             pulseAge % BellEyePulseInterval == 0;
-        int lockedTarget = actor.FlyerTarget - 1;
+        int lockedTarget = aim.Target - 1;
         if (aimMode == BellEyeAimMode.ContinuousRoute)
-            TrackBellEyeAim(ref actor, eyeY, lockedTarget, tuning.ShootingRangePixels);
+            TrackBellEyeAim(ref actor, ref aim, eyeY, lockedTarget, tuning.ShootingRangePixels);
         else if ((aimMode == BellEyeAimMode.ShortestRoute || firePulse && aimMode == BellEyeAimMode.TrackOnPulse) &&
             IsTangible(lockedTarget))
         {
@@ -88,27 +88,27 @@ public sealed partial class CoopWorld
         return true;
     }
 
-    private void TrackBellEyeAim(ref Actor actor, int eyeY, int target, int rangePixels)
+    private void TrackBellEyeAim(ref Actor actor, ref BellEyeLock aim, int eyeY, int target, int rangePixels)
     {
         // Keep the last in-range point fixed in the arena if the muzzle moves.
-        int muzzleDx = Difference(actor.BellEyePreviousMuzzleX, actor.X, Width);
-        int muzzleDy = Difference(actor.BellEyePreviousMuzzleY, eyeY, Height);
-        actor.BellEyePreviousMuzzleX = actor.X;
-        actor.BellEyePreviousMuzzleY = eyeY;
+        int muzzleDx = Difference(aim.PreviousMuzzleX, actor.X, Width);
+        int muzzleDy = Difference(aim.PreviousMuzzleY, eyeY, Height);
+        aim.PreviousMuzzleX = actor.X;
+        aim.PreviousMuzzleY = eyeY;
         actor.AimX -= muzzleDx;
         actor.AimY -= muzzleDy;
-        actor.BellEyeTargetDx -= muzzleDx;
-        actor.BellEyeTargetDy -= muzzleDy;
+        aim.TargetDx -= muzzleDx;
+        aim.TargetDy -= muzzleDy;
         if (!IsTangible(target))
             return;
 
         // Follow the image of the player selected at lock-on, even across a seam.
         var player = actors[target];
         int targetY = player.Y - ArrowOriginHeight(target, player) * Scale;
-        int dx = actor.BellEyeTargetDx + Difference(actor.X + actor.BellEyeTargetDx, player.X, Width);
-        int dy = actor.BellEyeTargetDy + Difference(eyeY + actor.BellEyeTargetDy, targetY, Height);
-        actor.BellEyeTargetDx = dx;
-        actor.BellEyeTargetDy = dy;
+        int dx = aim.TargetDx + Difference(actor.X + aim.TargetDx, player.X, Width);
+        int dy = aim.TargetDy + Difference(eyeY + aim.TargetDy, targetY, Height);
+        aim.TargetDx = dx;
+        aim.TargetDy = dy;
         long distanceSquared = (long)dx * dx + (long)dy * dy;
         long range = rangePixels * Scale;
         if (distanceSquared > 0 && distanceSquared <= range * range)

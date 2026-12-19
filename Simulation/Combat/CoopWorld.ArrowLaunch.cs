@@ -143,11 +143,13 @@ public sealed partial class CoopWorld
             shot.Cleared = ActorContains(owner, shot.X, shot.Y) ? 0 : 1;
         ApplySeeking(ref shot, seeking, launching: true);
         counters.Shots++;
-        Sounds |= WorldSound.Bow;
+        bool spear = shot.Kind == ProjectileKind.Spear;
+        Sounds |= spear ? WorldSound.SpearRelease : WorldSound.Bow;
         if (owner >= PlayerCapacity)
             counters.EnemyShots++;
         else
-            ReportImpact(ImpactKind.BowRelease, owner, shot.X, shot.Y, shot.Vx, shot.Vy);
+            ReportImpact(spear ? ImpactKind.SpearRelease : ImpactKind.BowRelease,
+                owner, shot.X, shot.Y, shot.Vx, shot.Vy);
         return true;
     }
 

@@ -210,8 +210,9 @@ internal sealed partial class TowerUi
                 button.IsEnabled = flow.Session.CanChangeWeapon;
                 ButtonTint(button, i == (int)world.EquippedWeapon ? PixelUiTheme.Primary : ToolFace);
             }
-            scenariosTab.Visible = selectedPlaygroundTab == PlaygroundTab.Scenarios;
-            ButtonTint(scenariosTabButton, scenariosTab.Visible ? PixelUiTheme.Primary : ToolFace);
+            bool scenarios = selectedPlaygroundTab == PlaygroundTab.Scenarios;
+            scenariosTab.Visible = scenarios;
+            ButtonTint(scenariosTabButton, scenarios ? PixelUiTheme.Primary : ToolFace);
             RefreshScenario(flow, world, drill);
             inspectTab.Visible = selectedPlaygroundTab == PlaygroundTab.Inspect;
             timingTab.Visible = selectedPlaygroundTab == PlaygroundTab.Timing;

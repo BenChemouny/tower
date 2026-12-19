@@ -147,7 +147,17 @@ internal static partial class CoopDiagnostics
         }
         if (!world.IsTangible(reused) || !world.InitialSnapshot().AsSpan().SequenceEqual(restored.InitialSnapshot()))
             throw new InvalidOperationException("Wave fade or slow motion diverged after restore.");
-        world.FixtureActors[reused].Respawn = int.MaxValue;
+        // A temporarily absent body can now hold an encounter open. Defeat
+        // the final boss through its real damage and completion path.
+        ref var eye = ref world.FixtureActors[reused];
+        eye.Health = 1;
+        world.FixtureArrows[0] = new CoopWorld.Arrow
+        {
+            Mode = 1, Owner = 0, Cleared = 1, X = eye.X, Y = eye.Y + CoopWorld.Scale, Vy = -4 * CoopWorld.Scale
+        };
+        world.Step(inputs, seeking: false);
+        if (world.Boss(reused).Stage != EncounterStage.Completed)
+            throw new InvalidOperationException("Defeated boss did not complete its encounter.");
         world.Step(inputs);
         if (!world.WavesCleared || !world.HasJumpPad(0) || !world.HasJumpPad(1))
             throw new InvalidOperationException("Clearing the final wave did not complete the encounter.");

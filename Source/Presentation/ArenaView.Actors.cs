@@ -10,9 +10,11 @@ internal sealed partial class ArenaView
     private void DrawActors(CoopWorld world, int localSlot, Vector2? remotePosition, ArenaDisplay display,
         ArenaFeedback feedback = null, bool predicted = false, ArenaLightingRenderer lights = null, bool shadowsOnly = false)
     {
+        if (!predicted && !shadowsOnly) DrawBossTelegraphs(world, display);
         for (int i = 0; i < world.Actors.Length; i++)
         {
             var actor = world.Actors[i];
+            if (actor.Kind == ArenaPieceKind.Colossus) continue;
             if (actor.Respawn != 0 && world.UsesCorpse(i)) continue;
             if (i >= CoopWorld.PlayerCapacity && world.Tick < actor.SpawnStart)
                 continue;
@@ -213,13 +215,39 @@ internal sealed partial class ArenaView
     {
         var (frame, flash, defeated) = EnemyAnimation.BellEyePose(world, id, pose);
         Color color = flash ? new Color(255, 170, 145) : Color.White;
-        DrawBellEyeFrame(position, frame, (flash ? color : tint) * alpha, color * alpha);
-        if (!defeated)
+        var boss = world.Boss(id);
+        if (boss.OpenCore)
+            DrawOpenBell(world, boss, position, tint, flash, defeated, alpha);
+        else
+        {
+            int offset = world.BellWeakOffset(id) / CoopWorld.Scale;
+            DrawBellEyeFrame(position, frame, (flash ? color : tint) * alpha, color * alpha, offset);
+            if (boss.Mode == BossMode.Bell && world.BossVulnerable(id))
+            {
+                int half = world.WeakWidth(id) / 2;
+                int x = (int)position.X + offset, y = (int)position.Y + 3;
+                Box(x - half, y, 3, 1, BulletColor * alpha);
+                Box(x + half - 3, y, 3, 1, BulletColor * alpha);
+            }
+        }
+        if (!defeated && boss.Mode != BossMode.Classic)
+        {
+            int x = (int)position.X - 18, y = (int)position.Y - 43;
+            Box(x - 1, y - 1, 38, 4, Color.Black * (.7f * alpha));
+            Box(x, y, 36 * pose.Health / boss.MaxHealth, 2, BulletColor * alpha);
+            if (boss.Mode == BossMode.Bell)
+            {
+                for (int phase = 2; phase <= 3; phase++)
+                    Box(x + 36 * world.BellGate(boss, phase) / boss.MaxHealth, y, 1, 2, Color.White * alpha);
+            }
+            else Box(x + 36 * world.Tuning.Boss.PhaseTwoPercent / 100, y, 1, 2, Color.White * alpha);
+        }
+        else if (!defeated)
             for (int i = 0; i < pose.Health; i++)
                 Box((int)position.X - (pose.Health * 5 - 2) / 2 + i * 5, (int)position.Y - 44, 3, 2, BulletColor * alpha);
     }
 
-    private void DrawBellEyeFrame(Vector2 position, int frame, Color color, Color iris)
+    private void DrawBellEyeFrame(Vector2 position, int frame, Color color, Color iris, int offset = 0)
     {
         const int cellWidth = 56, cellHeight = 52;
         int columns = bellEye.Width / cellWidth;
@@ -227,7 +255,9 @@ internal sealed partial class ArenaView
         // The exposed eye ends at the simulation's bottom edge in the neutral pose.
         var pivot = new Vector2(28, 44);
         batch.Draw(bellEye, position, source, color, 0, pivot, 1, SpriteEffects.None, 0);
-        batch.Draw(bellEyeIris, position, source, iris, 0, pivot, 1, SpriteEffects.None, 0);
+        if (offset != 0)
+            batch.Draw(bellEyeIris, position, source, new Color(33, 17, 42), 0, pivot, 1, SpriteEffects.None, 0);
+        batch.Draw(bellEyeIris, position + Vector2.UnitX * offset, source, iris, 0, pivot, 1, SpriteEffects.None, 0);
     }
 
     private static int FlyerFlightFrame(int tick, int id, CoopWorld.Actor pose)

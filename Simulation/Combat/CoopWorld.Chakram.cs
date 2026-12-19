@@ -85,7 +85,8 @@ public sealed partial class CoopWorld
         if (Tuning.LegacyChakramQuarters) ring.AimStart = 1 << id;
         SetChakramVelocity(ref ring, actor.AimX * Scale, actor.AimY * Scale, chakramSpeed);
         counters.Shots++;
-        Sounds |= WorldSound.Bow;
+        Sounds |= WorldSound.ChakramRelease;
+        ReportImpact(ImpactKind.ChakramRelease, id, ring.X, ring.Y, ring.Vx, ring.Vy);
     }
 
     private static void SetChakramVelocity(ref Chakram ring, int dx, int dy, int speed)
@@ -95,7 +96,8 @@ public sealed partial class CoopWorld
         ring.Vy = (int)(dy * (long)speed / length);
     }
 
-    private void BounceChakram(ref Chakram ring, int dx, int dy, bool applySpin = true, bool keepSpeed = false)
+    private void BounceChakram(ref Chakram ring, int dx, int dy, bool applySpin = true, bool keepSpeed = false,
+        int surfaceX = 0, int surfaceY = 0, RingContact contact = RingContact.Ricochet)
     {
         int speed = keepSpeed ? (int)IntegerSquareRoot((long)ring.Vx * ring.Vx + (long)ring.Vy * ring.Vy) : chakramSpeed;
         // A small clockwise bias on a natural reflection. An arrow explicitly picks the new heading.
@@ -114,7 +116,8 @@ public sealed partial class CoopWorld
         ring.BounceTick = ActionTick;
         Sounds |= WorldSound.ChakramRicochet;
         impacts.Add(new WorldImpact(ImpactKind.ChakramRicochet, ring.X, ring.Y, ring.Vx, ring.Vy,
-            spinBefore: ring.Energy, spinCapacity: ChakramEnergy));
+            source: ring.Controller, spinBefore: ring.Energy, spinCapacity: ChakramEnergy,
+            surfaceX: surfaceX, surfaceY: surfaceY, ringContact: contact));
         if (--ring.Energy == 0)
         {
             ring.Mode = ChakramMode.Exhausted;
@@ -246,7 +249,8 @@ public sealed partial class CoopWorld
                 if (blockX || blockY)
                 {
                     if (ring.Mode == ChakramMode.Flying)
-                        BounceChakram(ref ring, blockX ? -ring.Vx : ring.Vx, blockY ? -ring.Vy : ring.Vy);
+                        BounceChakram(ref ring, blockX ? -ring.Vx : ring.Vx, blockY ? -ring.Vy : ring.Vy,
+                            surfaceX: blockX ? Math.Sign(ring.Vx) : 0, surfaceY: blockX ? 0 : Math.Sign(ring.Vy));
                     else if (!Tuning.LegacyFreeChakrams && surface > 0 && ring.Vy > 0 &&
                         Difference(ring.Y + ChakramRadius * Scale, tiles[surface - 1].Y, Height) >= 0 &&
                         ArrowInTile(surface - 1, ring.X, tiles[surface - 1].Y))
@@ -388,7 +392,7 @@ public sealed partial class CoopWorld
                 ring.ContactMask |= 1 << id;
                 if (dashing)
                 {
-                    BounceChakram(ref ring, -ring.Vx, -ring.Vy, keepSpeed: true);
+                    BounceChakram(ref ring, -ring.Vx, -ring.Vy, keepSpeed: true, contact: RingContact.DashDeflection);
                     return true;
                 }
             }
@@ -399,7 +403,16 @@ public sealed partial class CoopWorld
             bool weak = eye && (Tuning.LegacySingleColorChakram
                 ? BellEyeWeakHit(id, contact, previousX, previousY)
                 : BellEyeWeakHit(id, contact, startX, startY, ChakramRadius));
-            if (guarding || armor || eye && !weak || actors[id].Shield > 0)
+            bool shieldContact = guarding || actors[id].Shield > 0;
+            if (actors[id].Kind == ArenaPieceKind.Colossus)
+            {
+                if (!HitHead(id, ring.X, ring.Y, ring.Vx, ring.Vy, ring.Controller))
+                {
+                    Sounds |= WorldSound.Shield;
+                    ReportImpact(ImpactKind.Shield, id, ring.X, ring.Y, ring.Vx, ring.Vy);
+                }
+            }
+            else if (shieldContact || armor || eye && !weak)
             {
                 if (guarding && TryPerfectBlock(id, ring.X, ring.Y))
                 {
@@ -425,7 +438,8 @@ public sealed partial class CoopWorld
                 if (weak) Sounds |= WorldSound.BellEyeWeakHit;
             }
             if (ring.Mode == ChakramMode.Flying)
-                BounceChakram(ref ring, -ring.Vx, -ring.Vy);
+                BounceChakram(ref ring, -ring.Vx, -ring.Vy,
+                    contact: shieldContact ? RingContact.Shield : RingContact.Ricochet);
             else
                 ring.Vx = ring.Vy = 0; // No bounces left. Gravity resumes next tick.
             return true;

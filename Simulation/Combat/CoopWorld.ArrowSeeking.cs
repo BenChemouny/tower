@@ -94,6 +94,8 @@ public sealed partial class CoopWorld
     {
         candidate = default;
         var actor = actors[target];
+        if (actor.Kind == ArenaPieceKind.Colossus && HeadArmored(target, ContactSector(target, arrow.X, arrow.Y)))
+            return false;
         if (IsArrowOwner(arrow, target) || !IsTangible(target) || (arrow.HitMask & (1 << target)) != 0)
             return false;
         int dx = Difference(arrow.X, actor.X, Width);

@@ -1,0 +1,201 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using Tower.Session.Configuration;
+using Tower.Session.Tools;
+using Tower.Simulation;
+
+namespace Tower.Session.Practice;
+
+internal sealed class BossPractice : IPlaygroundDrill
+{
+    private const int Interval = 60, History = 7200;
+    private readonly List<byte[]> checkpoints = [];
+    private readonly List<CoopInput> inputs = [];
+    private readonly byte[] initial;
+    private readonly int loopTicks;
+    private readonly bool guardian;
+    private bool StrokeFinished => guardian && World.Parts.Length >= 3 &&
+        World.Parts[1].Step == PartStep.Idle && World.Parts[2].Step == PartStep.Idle;
+    public CoopWorld World { get; }
+    public LevelFile Room { get; }
+    public int Position { get; private set; }
+    public int Earliest { get; private set; }
+    public int Latest => Earliest + inputs.Count;
+    public double LastSeekMicros { get; private set; }
+    public bool Loop { get; set; }
+    public int SpeedDivisor { get; set; } = 1;
+    private int subframe;
+    private CoopInput buffered;
+
+    public PlaygroundTools Tools { get; } = new();
+    public bool Paused { get; set; } = true;
+    public int Wave { get; }
+    public bool FullTest { get; }
+    public int Slot { get; private set; }
+    public int LoopTicks => loopTicks;
+    private CoopInput held;
+
+    // Build the preview from the same validated document as Save and Playtest.
+    // Only the editor can supply the local controls and starting wave.
+    public BossPractice(LevelFile room, BossDraft draft, int wave, bool fullTest = false)
+    {
+        if (!room.IsBossLevel || room.Arena.BossSettings != draft.Settings)
+            throw new ArgumentException("Preview settings must match the boss level.");
+        Room = room;
+        Wave = wave;
+        FullTest = fullTest;
+        if (fullTest) draft = new BossDraft(room.Arena.BossSettings) { Safe = false, Weapon = draft.Weapon, Players = draft.Players };
+        bool found = false, hand = false, bell = false, pendulum = false;
+        int delay = 0;
+        foreach (var piece in room.Arena.Enemies)
+        {
+            if (piece.Wave != wave || piece.Boss == BossMode.Classic) continue;
+            found = true;
+            guardian |= piece.Boss == BossMode.Colossus;
+            hand |= room.Arena.HandSlot(piece.BossLink) != 0;
+            bell |= piece.Boss is BossMode.Trial or BossMode.Bell;
+            pendulum |= piece.Boss == BossMode.Bell;
+            delay = Math.Max(delay, piece.SpawnDelayTicks);
+        }
+        if (!found) throw new ArgumentException("Choose a wave containing a boss.");
+        if (!hand && draft.Sample == BossPreviewMode.Hand)
+            throw new ArgumentException("Hand preview needs a vertical platform linked to a boss in this wave.");
+        var settings = draft.Settings;
+        var tuning = GameplayConfiguration.Current with
+        {
+            PreviewBeat = draft.Beat - 1, BossInvincible = draft.Shield, ForceAttack = draft.Attack, PreviewWave = fullTest ? 0 : wave,
+            PracticeSafe = draft.Safe, StartBossPhase = draft.Phase, BossPreview = draft.Sample
+        };
+        World = new CoopWorld(tuning, arena: Room.Arena, playerCount: draft.Players,
+            peltastMask: draft.Weapon == PracticeWeapon.Peltast ? 1 : 0,
+            chakramMask: draft.Weapon == PracticeWeapon.Chakram ? 1 : 0, playRun: fullTest);
+        if (!fullTest)
+            while (World.WaveIntroRemaining > 0) Advance(World, 0);
+        initial = World.InitialSnapshot();
+        checkpoints.Add(initial);
+        Slot = FirstBossSlot();
+        var h = settings.Hand;
+        var v = settings.Volley;
+        int handTime = h.Raise + h.Track + h.Warning + h.Slam + h.Rest + h.Return;
+        int recovery = pendulum && draft.Phase == 3 ? Math.Max(1, draft.Party.Recovery * 6 / 10) : draft.Party.Recovery;
+        int volleyTime = v.TrackTicks + v.WarningTicks + (v.Pulses - 1) * v.IntervalTicks + 1 + recovery;
+        if (pendulum && draft.Phase == 2) volleyTime = CoopWorld.SwingCycle(settings.Toll);
+        if (guardian)
+        {
+            var c = settings.Colossus;
+            int stroke = c.At(draft.Beat - 1) switch
+            {
+                HandAttack.Sweep => h.Warning + c.SweepTicks,
+                HandAttack.Clap => h.Warning + c.ClapTicks,
+                HandAttack.Alternating => h.Track + c.OffsetTicks,
+                HandAttack.Offering => h.Raise - h.Slam,
+                _ => h.Track
+            };
+            loopTicks = delay + handTime - h.Track + stroke;
+            return;
+        }
+        loopTicks = delay + (draft.Sample switch
+        {
+            BossPreviewMode.Hand => handTime,
+            BossPreviewMode.Bell => volleyTime,
+            BossPreviewMode.Classic => CoopWorld.BellEyeLastPulse + tuning.Enemies.BellEye.CooldownTicks,
+            _ => Math.Max(hand ? handTime : 0, bell ? volleyTime : 0)
+        });
+    }
+
+    private int FirstBossSlot()
+    {
+        foreach (var boss in World.Bosses)
+            if (boss.Pending && boss.Mode != BossMode.Classic) return boss.ActorSlot;
+        return CoopWorld.BellEye;
+    }
+
+    public void NextBoss()
+    {
+        for (int i = 1; i <= CoopWorld.EnemyCapacity; i++)
+        {
+            int slot = CoopWorld.PlayerCapacity + (Slot - CoopWorld.PlayerCapacity + i) % CoopWorld.EnemyCapacity;
+            if (World.Boss(slot).Stage == EncounterStage.Inactive) continue;
+            Slot = slot;
+            break;
+        }
+    }
+
+    public bool Update(CoopInput input, bool step = false)
+    {
+        held = input;
+        if (Paused && !step || !TakeFrame(ref input, step)) return false;
+        Step(Tools, input);
+        if (FullTest && World.RunEnded) Paused = true;
+        return true;
+    }
+
+    public CoopWorld Forecast() => Tools.Predict(World, held, true, this);
+
+    public CoopInput Controls(CoopInput sampled) =>
+        sampled & ~(CoopInput.SpawnArcher | CoopInput.SpawnFlyingEye | CoopInput.SpawnBellEye);
+
+    public void Advance(CoopWorld world, CoopInput input) => world.Step([input, 0, 0, 0]);
+
+    private bool TakeFrame(ref CoopInput sampled, bool single)
+    {
+        buffered |= sampled;
+        if (!single && ++subframe < SpeedDivisor) return false;
+        sampled = buffered;
+        buffered = 0;
+        subframe = 0;
+        return true;
+    }
+
+    public bool CanForecast(int frames) => !Loop || Position + frames <= loopTicks;
+
+    public void Step(PlaygroundTools tools, CoopInput sampled)
+    {
+        if (Loop && (guardian ? StrokeFinished : Position >= loopTicks))
+        {
+            World.Load(initial);
+            inputs.Clear();
+            checkpoints.Clear();
+            checkpoints.Add(initial);
+            Position = Earliest = 0;
+            tools.ResetInputs();
+        }
+        int cursor = Position - Earliest;
+        if (Position < Latest)
+        {
+            inputs.RemoveRange(cursor, inputs.Count - cursor);
+            int keep = cursor / Interval + 1;
+            checkpoints.RemoveRange(keep, checkpoints.Count - keep);
+        }
+        var input = tools.ApplyDelay(Controls(sampled));
+        Advance(World, input);
+        inputs.Add(input);
+        Position++;
+        if (Position % Interval != 0) return;
+        checkpoints.Add(World.InitialSnapshot());
+        if (inputs.Count <= History) return;
+        inputs.RemoveRange(0, Interval);
+        checkpoints.RemoveAt(0);
+        Earliest += Interval;
+    }
+
+    public void Seek(int frame)
+    {
+        int target = Math.Clamp(frame, Earliest, Latest);
+        int index = (target - Earliest) / Interval;
+        long start = Stopwatch.GetTimestamp();
+        World.Load(checkpoints[index]);
+        Position = Earliest + index * Interval;
+        while (Position < target)
+        {
+            Advance(World, inputs[Position - Earliest]);
+            Position++;
+        }
+        LastSeekMicros = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+        Paused = true;
+        Tools.ResetInputs();
+        held = buffered = 0;
+        subframe = 0;
+    }
+}

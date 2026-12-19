@@ -31,6 +31,7 @@ internal sealed record GameplayFingerprint(int StateVersion, int Width, int Heig
     public bool? PiercingSpears { get; init; }
     public ChakramTuning Chakram { get; init; }
     public bool? ChakramQuarters { get; init; }
+    public BossTuning Boss { get; init; }
     public bool? SpearPriority { get; init; }
 
     private static readonly RespawnTuning defaultRespawn = new();
@@ -39,6 +40,7 @@ internal sealed record GameplayFingerprint(int StateVersion, int Width, int Heig
 
     internal static string Hash(GameplayFingerprint fields, bool beforeArmor = false)
     {
+        if (fields.StateVersion >= 63) fields = fields with { Boss = fields.Tuning.Boss };
         var type = beforeArmor ? preBellEyeArmorJson : fingerprintJson;
         return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(fields, type)));
     }

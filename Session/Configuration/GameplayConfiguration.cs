@@ -42,7 +42,7 @@ internal static class GameplayConfiguration
         var corpses = ConfigFile.Read("corpses.json", ConfigJson.Default.CorpseRules, new CorpseRules());
         if (corpses.Fade is not { DelayTicks: >= 0 and <= 36000, DurationTicks: >= 1 and <= 36000 })
             throw new InvalidDataException("Invalid corpse fade timing in corpses.json.");
-        return new GameplayTuning { CorpseRules = corpses, Player = player, Arrows = arrows, Peltast = peltast, Chakram = chakram, Enemies = LoadEnemies(), Tiles = LoadTiles() };
+        return new GameplayTuning { Boss = BossConfiguration.Read(), CorpseRules = corpses, Player = player, Arrows = arrows, Peltast = peltast, Chakram = chakram, Enemies = LoadEnemies(), Tiles = LoadTiles() };
     }
 
     internal static void ValidateCapacity(int capacity, string file)

@@ -40,6 +40,43 @@ public sealed class BellEyeBaselineTests
         Assert.That(Convert.ToHexString(trace.GetHashAndReset()), Is.EqualTo(expected));
     }
 
+    [TestCase(1, false)]
+    [TestCase(4, true)]
+    public void DedicatedStatePreservesEveryClassicFrame(int players, bool seam)
+    {
+        var classic = Room(GameplayConfiguration.ReplayTuning(V62), players, seam);
+        var current = Room(GameplayConfiguration.Current, players, seam);
+        const int id = CoopWorld.BellEye;
+        var old = classic.InitialSnapshot();
+        var projected = current.InitialSnapshot();
+        for (int frame = 0; frame < 720; frame++)
+        {
+            CoopInput[] input = [Input(frame, seam), 0, Up | Shoot, 0];
+            classic.Step(input);
+            current.Step(input);
+            var state = current.Boss(id);
+            ref var actor = ref current.FixtureActors[id];
+            var saved = actor;
+            Assert.That((actor.CatchVx, actor.CatchVy, actor.DodgeDirX, actor.DodgeDirY, actor.LedgeGraceTicks),
+                Is.EqualTo((0, 0, 0, 0, 0)));
+            if (actor.Respawn == 0)
+            {
+                actor.FlyerAttackTick = state.Classic.AttackTick;
+                actor.FlyerTarget = state.Classic.Target;
+            }
+            actor.BellEyeRecoveryStart = state.RecoveryStart;
+            actor.BellEyePreviousMuzzleX = state.Classic.PreviousMuzzleX;
+            actor.BellEyePreviousMuzzleY = state.Classic.PreviousMuzzleY;
+            actor.BellEyeTargetDx = state.Classic.TargetDx;
+            actor.BellEyeTargetDy = state.Classic.TargetDy;
+            current.Save(projected);
+            actor = saved;
+            classic.Save(old);
+            Assert.That(projected.AsSpan(4, old.Length - 4).SequenceEqual(old.AsSpan(4)), Is.True, $"Frame {frame}");
+            Assert.That(current.Sounds, Is.EqualTo(classic.Sounds));
+        }
+    }
+
     [Test]
     public void RecordingSurvivesSeeks()
     {

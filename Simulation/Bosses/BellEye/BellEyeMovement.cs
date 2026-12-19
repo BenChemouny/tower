@@ -7,6 +7,7 @@ public sealed partial class CoopWorld
 {
     private void PushBellEye(int id, int vx, int vy)
     {
+        if (bosses[id - PlayerCapacity].FreeSwing) return;
         int largest = Math.Max(Math.Abs(vx), Math.Abs(vy));
         if (largest == 0)
             return;

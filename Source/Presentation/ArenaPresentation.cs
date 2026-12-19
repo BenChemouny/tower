@@ -26,7 +26,7 @@ internal sealed class ArenaPresentation(ArenaView view, GameAudio audio)
     public void ResetEffects()
     {
         feedback.Reset();
-        view.ResetDashTrails();
+        view.ResetMovementEffects();
     }
     public void ResetRemote() => remote.Reset();
 

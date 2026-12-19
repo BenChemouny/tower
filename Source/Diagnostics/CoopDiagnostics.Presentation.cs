@@ -150,9 +150,231 @@ internal static partial class CoopDiagnostics
             throw new InvalidOperationException("Resetting effects must clear the pose history.");
     }
 
+    private static void CheckHeelPuffs()
+    {
+        var arena = new ArenaDefinition([
+            new(ArenaPieceKind.Player1Spawn, 55, 180, 1, 1),
+            new(ArenaPieceKind.Player2Spawn, 155, 180, 1, 1),
+            new(ArenaPieceKind.Player3Spawn, 265, 180, 1, 1),
+            new(ArenaPieceKind.Player4Spawn, 365, 180, 1, 1),
+            new(ArenaPieceKind.SolidBlock, 0, 180, 420, 60)
+        ], wavesEnabled: false);
+        var world = new CoopWorld(GameplayConfiguration.Current, arena: arena, playerCount: 4);
+        var start = world.InitialSnapshot();
+        ArenaView.HeelPuffs[] tracks = [new(), new(), new(), new()];
+        var settings = new HeelPuffTuning { MinimumSpeedPixelsPerSecond = 1, BrakeOpacity = .4f, TurnaroundOpacity = .6f };
+        const CoopInput left = CoopInput.Left, right = CoopInput.Right;
+        for (int step = 1; step <= 32; step++)
+        {
+            if (step <= 24) world.Step([right, left, right, left]);
+            else world.Step([0, 0, left, right]);
+            for (int id = 0; id < tracks.Length; id++)
+            {
+                var actor = world.Actors[id];
+                var track = tracks[id];
+                var feet = new Vector2(actor.X, actor.Y) / CoopWorld.Scale;
+                for (int draw = 0; draw < 2; draw++)
+                    track.Track(world, actor, new PlayerAppearance(id, 0), feet, actor.Vx != 0, settings);
+                int plant = id % 2 == 0 ? 24 : 18;
+                if (track.Active.Count != (step >= 25 ? 2 : step >= plant ? 1 : 0))
+                    throw new InvalidOperationException("Foot plants and changes of direction must emit once per player.");
+                if (step == plant && (track.Active[0].Kind != ArenaView.HeelPuffs.Kind.Run ||
+                    track.Active[0].Flip != (id % 2 == 0)))
+                    throw new InvalidOperationException("Running dust must trail the planted foot.");
+                if (step != 25) continue;
+                var skid = track.Active[1];
+                if (skid.Flip != (id % 2 != 0) || (id < 2
+                    ? skid.Kind != ArenaView.HeelPuffs.Kind.Brake || skid.Opacity != settings.BrakeOpacity
+                    : skid.Kind != ArenaView.HeelPuffs.Kind.Turnaround || skid.Opacity != settings.TurnaroundOpacity))
+                    throw new InvalidOperationException("Brake and turnaround dust must follow incoming momentum.");
+            }
+        }
+        world.Load(start);
+        tracks[0].Track(world, world.Actors[0], new PlayerAppearance(0, 0), Vector2.Zero, false, settings);
+        if (tracks[0].Active.Count != 0)
+            throw new InvalidOperationException("Seeking back must clear footwork dust.");
+    }
+
+    private static void CheckWallContacts()
+    {
+        var arena = new ArenaDefinition([
+            new(ArenaPieceKind.Player1Spawn, 55, 180, 1, 1),
+            new(ArenaPieceKind.Player2Spawn, 155, 180, 1, 1),
+            new(ArenaPieceKind.SolidBlock, 40, 60, 10, 90),
+            new(ArenaPieceKind.SolidBlock, 350, 60, 10, 90),
+            new(ArenaPieceKind.SolidBlock, 0, 180, 420, 60)
+        ], wavesEnabled: false);
+        var world = new CoopWorld(GameplayConfiguration.Current, arena: arena, playerCount: 2);
+        var settings = new ChalkBloomTuning { SlideIntervalTicks = 3 };
+        for (int id = 0; id < 4; id++)
+        {
+            int side = id % 2 == 0 ? -1 : 1;
+            int face = side < 0 ? 50 : 350;
+            var track = new ArenaView.WallContacts();
+            var actor = world.Actors[0];
+            actor.X = (face * 2 - side * world.ActorWidth) * CoopWorld.Scale / 2;
+            actor.Vy = CoopWorld.Scale / 2;
+            actor.WallSlideDir = side;
+            void Draw(int y)
+            {
+                actor.Y = y * CoopWorld.Scale;
+                var feet = new Vector2(actor.X / (float)CoopWorld.Scale, y);
+                for (int draw = 0; draw < 2; draw++)
+                    track.Track(world, actor, new PlayerAppearance(id, 0), feet, settings);
+                world.Step([0, 0]);
+            }
+            for (int tick = 0; tick <= 6; tick++) Draw(149 + tick * 2);
+            if (track.Active.Count != 2 || track.Active[1].Born - track.Active[0].Born != 3 ||
+                track.Active[1].Anchor != new Point(face, 149) || track.Active[1].Flip != (side > 0))
+                throw new InvalidOperationException("Slide dust must follow the cadence and stop at the last wall pixel.");
+            actor.Ledge = side;
+            for (int tick = 0; tick < 5; tick++) Draw(60 + world.Tuning.Player.LedgeHangDepthPixels);
+            if (track.Active.Count != 3 || track.Active[2].Row != ArenaView.BloomRow.Grab ||
+                track.Active[2].Anchor != new Point(face, 60) || track.Active[2].Flip != (side > 0))
+                throw new InvalidOperationException("A ledge catch must emit exactly once at the lip.");
+            for (int tick = 0; tick < ArenaFeedback.PuffFrames; tick++) Draw(60 + world.Tuning.Player.LedgeHangDepthPixels);
+            if (track.Active.Count != 0)
+                throw new InvalidOperationException("A held ledge must stay quiet after the grab dissipates.");
+        }
+    }
+
+    private static void CheckSlidePuffs()
+    {
+        var arena = new ArenaDefinition([
+            new(ArenaPieceKind.Player1Spawn, 390, 180, 1, 1),
+            new(ArenaPieceKind.Player2Spawn, 120, 180, 1, 1),
+            new(ArenaPieceKind.Player3Spawn, 180, 180, 1, 1),
+            new(ArenaPieceKind.Player4Spawn, 320, 180, 1, 1),
+            new(ArenaPieceKind.SolidBlock, 0, 180, 200, 60),
+            new(ArenaPieceKind.SolidBlock, 250, 180, 170, 60)
+        ], wavesEnabled: false);
+        var world = new CoopWorld(GameplayConfiguration.Current, arena: arena, playerCount: 4);
+        var start = world.InitialSnapshot();
+        ArenaView.SlidePuffs[] tracks = [new(), new(), new(), new()];
+        var settings = new ChalkRollTuning();
+        const CoopInput right = CoopInput.Right | CoopInput.Dodge | CoopInput.Down;
+        const CoopInput left = CoopInput.Left | CoopInput.Dodge | CoopInput.Down;
+        void Draw(int id)
+        {
+            var actor = world.Actors[id];
+            var feet = new Vector2(actor.X, actor.Y) / CoopWorld.Scale;
+            tracks[id].Track(world, actor, new PlayerAppearance(id, 0), feet, settings);
+        }
+
+        for (int age = 0; age <= 16; age++)
+        {
+            if (age == 0) world.Step([right, left, right, left]);
+            else world.Step([0, 0, 0, age == 1 ? CoopInput.Jump : 0]);
+            for (int id = 0; id < tracks.Length; id++)
+            {
+                Draw(id);
+                Draw(id);
+                var puffs = tracks[id].Active;
+                int count = id >= 2 || age < 5 ? 1 : age < 10 ? 2 : age < 16 ? 3 : 4;
+                if (puffs.Count != count || puffs[^1].Flip != (id % 2 != 0) || puffs[^1].Feet.Y != 180)
+                    throw new InvalidOperationException("Slide dust must stop at ledges and jump cancels and emit once per contact.");
+            }
+        }
+        var wrapped = tracks[0].Active;
+        if (wrapped[0].Kind != ArenaView.SlidePuffs.Kind.PushOff || wrapped[0].Feet.X < 380 ||
+            wrapped[1].Kind != ArenaView.SlidePuffs.Kind.Skim || wrapped[2].Feet.X > 30 ||
+            wrapped[3].Kind != ArenaView.SlidePuffs.Kind.Settle)
+            throw new InvalidOperationException("A crouched slide must leave the launch and skims behind across the seam.");
+
+        world.Load(start);
+        settings = new ChalkRollTuning { PushOffOpacity = 0, SkimIntervalTicks = 3, SkimOpacity = .45f };
+        Draw(0);
+        world.Step([right, 0, 0, 0]);
+        Draw(0);
+        if (tracks[0].Active.Count != 0)
+            throw new InvalidOperationException("Seeking must clear old slide dust and respect disabled push-off dust.");
+        for (int age = 1; age <= 3; age++)
+        {
+            world.Step([0, 0, 0, 0]);
+            Draw(0);
+        }
+        if (tracks[0].Active.Single().Opacity != settings.SkimOpacity)
+            throw new InvalidOperationException("Slide skims must respect their own opacity and interval.");
+    }
+
+    private static void CheckCombatCues()
+    {
+        var feel = new GameFeelTuning();
+        var tuning = GameplayConfiguration.Current;
+        var feedback = new ArenaFeedback(feel, tuning);
+        var block = new WorldImpact(ImpactKind.PerfectBlock, 0, 0, -1, 1, target: 2);
+        WorldImpact Bounce(int spin, RingContact contact = RingContact.Ricochet) =>
+            new(ImpactKind.ChakramRicochet, 0, 0, -100, 0, source: 3, spinBefore: spin, spinCapacity: 6,
+                surfaceX: 1, ringContact: contact);
+        feedback.Apply(new Tower.Session.Netcode.FeedbackFrame(1, WorldSound.None,
+            [block, block, Bounce(6), Bounce(3), Bounce(1), Bounce(4, RingContact.DashDeflection),
+             Bounce(3, RingContact.Shield)]));
+        var cues = feedback.Combat;
+        if (cues.Count != 5 || cues[0] is not { Sheet: CombatSheet.Waveguard, Row: 1, Owner: 2 } ||
+            cues[1] is not { Sheet: CombatSheet.Orbit, Row: 0, Owner: 3 } ||
+            cues[1].At.X != tuning.Chakram.CollisionRadiusPixels || cues[2].Row != 1 || cues[3].Row != 2 ||
+            cues[4] is not { Sheet: CombatSheet.Crossfire, Row: 2 })
+            throw new InvalidOperationException("Combat cues must preserve spin, ownership and one wave per guard.");
+        for (int i = 0; i < CombatCue.Frames; i++) feedback.Advance();
+        if (cues.Count != 0)
+            throw new InvalidOperationException("Combat animations must expire before the end of the atlas.");
+        var quiet = new ArenaFeedback(feel with { Waveguard = new() { PerfectBlockOpacity = 0 } }, tuning);
+        quiet.Apply(new Tower.Session.Netcode.FeedbackFrame(2, WorldSound.PerfectBlock, [block]));
+        if (quiet.Combat.Count != 0 || !quiet.IsShieldFlashing(2))
+            throw new InvalidOperationException("Disabling the wave must preserve the shield flash.");
+    }
+
+    private static void CheckDefeatCues()
+    {
+        var tuning = GameplayConfiguration.Current;
+        var feel = new GameFeelTuning();
+        var feedback = new ArenaFeedback(feel, tuning);
+        var bell = new CoopWorld.Actor { Kind = ArenaPieceKind.BellEye };
+        var hit = new WorldImpact(ImpactKind.EnemyHurt, 0, 0, 0, -1, CoopWorld.BellEye, bell);
+        var boss = new WorldImpact(ImpactKind.Defeat, 0, 0, 0, -1, CoopWorld.BellEye, bell);
+        var player = new WorldImpact(ImpactKind.Defeat, 0, 0, 1, 0, 3);
+        feedback.Apply(new Tower.Session.Netcode.FeedbackFrame(1, WorldSound.Hit, [hit, player, boss]));
+        var cues = feedback.Combat;
+        if (cues.Count != 3 || feedback.Particles.Count != 0 ||
+            cues[0] is not { Sheet: CombatSheet.EmberCut, Row: 0, Duration: 15 } ||
+            cues[1] is not { Sheet: CombatSheet.Starfall, Row: 0, Duration: 27, Owner: 3 } ||
+            cues[2] is not { Sheet: CombatSheet.Starfall, Row: 1, Duration: 36 })
+            throw new InvalidOperationException("Weak hits, player deaths and boss defeats need distinct animations.");
+        for (int age = 1; age <= 36; age++)
+        {
+            feedback.Advance();
+            if (cues.Count != (age < 15 ? 3 : age < 27 ? 2 : age < 36 ? 1 : 0))
+                throw new InvalidOperationException("Damage and defeat animations must expire independently.");
+        }
+        foreach (var kind in new[] { ArenaPieceKind.Archer, ArenaPieceKind.ArmorArcher, ArenaPieceKind.FlyingEye })
+        {
+            var defeat = new WorldImpact(ImpactKind.Defeat, 0, 0, -1, 0, CoopWorld.GroundEnemy,
+                new CoopWorld.Actor { Kind = kind });
+            var cut = CombatCue.Make(defeat, feel, tuning, 0);
+            if (cut is not { Sheet: CombatSheet.EmberCut, Row: 1, Duration: 27 } ||
+                cut.Cell(18) != new Rectangle(0, 240, 80, 80))
+                throw new InvalidOperationException("Ordinary defeats must play the full second Ember Cut tag.");
+        }
+        var custom = new ArenaFeedback(feel with
+        {
+            EmberCut = new() { DamageOpacity = 0 },
+            Starfall = new() { PlayerDeathOpacity = .5f, PlayerDeathTicks = 54 }
+        }, tuning);
+        custom.Apply(new Tower.Session.Netcode.FeedbackFrame(1, WorldSound.Hit, [hit, player]));
+        var stars = custom.Combat.Single();
+        if (stars.Opacity != .5f || stars.Duration != 54 || stars.Cell(53) != new Rectangle(640, 80, 80, 80) ||
+            !custom.IsFlashing(3))
+            throw new InvalidOperationException("Retimed Starfall must preserve the player flash and final frame.");
+    }
+
     private static void CheckArenaPresentation()
     {
         CheckDashTrails();
+        CheckHeelPuffs();
+        CheckWallContacts();
+        CheckSlidePuffs();
+        CheckCombatCues();
+        CheckDefeatCues();
         var layout = ArenaLayout.Fit(1296, 720, ArenaScaling.Integer);
         if (ArenaLayout.Arena(layout, docked: false) != new Rectangle(18, 0, 1260, 720))
             throw new InvalidOperationException("The live arena must use the full three-times pixel scale.");

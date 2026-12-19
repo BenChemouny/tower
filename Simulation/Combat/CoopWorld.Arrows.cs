@@ -101,7 +101,7 @@ public sealed partial class CoopWorld
                     if (TrySkimTerrain(ref a, x, y))
                         continue;
                     bool pierce = !Tuning.LegacyProjectileInteractions && IsSpear(a) && CanInterceptProjectile(i);
-                    if (HitBreakable(supportTile, pierce))
+                    if (HitBreakable(supportTile, pierce, i))
                     {
                         if (pierce)
                             MoveArrowTip(ref a, x, y);
@@ -112,6 +112,10 @@ public sealed partial class CoopWorld
                     {
                         a.Mode = 2;
                         Sounds |= WorldSound.Terrain;
+                        bool side = x != a.X && (y == a.Y || FindArrowTerrain(x, a.Y, a.Y) >= 0);
+                        impacts.Add(new WorldImpact(IsSpear(a) ? ImpactKind.SpearTerrain : ImpactKind.ArrowTerrain,
+                            a.X, a.Y, a.Vx, a.Vy, source: a.Owner,
+                            surfaceX: side ? Math.Sign(a.Vx) : 0, surfaceY: side ? 0 : Math.Sign(a.Vy)));
                         a.SupportTile = supportTile;
                         if (supportTile != 0)
                         {
@@ -146,8 +150,11 @@ public sealed partial class CoopWorld
     }
 
     // Terrain probes return a one-based dynamic slot, zero for static terrain or -1 for air.
-    private bool HitBreakable(int surface, bool pierce = false)
+    private bool HitBreakable(int surface, bool pierce = false, int arrow = -1)
     {
+        if (surface > DynamicTileCount)
+            return IsSegment(surface - 1) && (arrow < 0 || arrows[arrow].SeekTarget != -1 && CanInterceptProjectile(arrow))
+                && StrikeSegment(surface - 1 - DynamicTileCount);
         if (surface <= 0 || Arena.Dynamic[surface - 1].Kind != ArenaPieceKind.BreakableBlock)
             return false;
         int index = surface - 1;
@@ -240,8 +247,8 @@ public sealed partial class CoopWorld
                 x >= platform.Left * Scale && x < platform.Right * Scale)
                 return 0;
         }
-        for (int i = 0; i < Arena.Dynamic.Length; i++)
-            if (tiles[i].Mode != 3 && ArrowInTile(i, x, y))
+        for (int i = 0; i < SurfaceCount; i++)
+            if (tiles[i].Mode < 3 && ArrowInTile(i, x, y))
                 return i + 1;
         return -1;
     }

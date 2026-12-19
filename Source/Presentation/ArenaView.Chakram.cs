@@ -66,6 +66,7 @@ internal sealed partial class ArenaView
 
     private void DrawChakrams(CoopWorld world, ArenaDisplay display, bool predicted = false)
     {
+        var orbit = GameFeelTuning.Current.Orbit;
         for (int slot = 0; slot < world.Chakrams.Length; slot++)
         {
             var ring = world.Chakrams[slot];
@@ -73,13 +74,14 @@ internal sealed partial class ArenaView
             bool active = ring.Mode == CoopWorld.ChakramMode.Flying;
             Color color = ChakramColor(world, slot);
             int age = world.ActionTick - ring.LaunchTick;
-            int frame = active ? ring.Energy * 3 > world.Tuning.Chakram.Ricochets ? age / 2 % 8 : 8 + age / 4 % 6 :
+            bool slow = ring.Energy * 3 <= world.Tuning.Chakram.Ricochets;
+            int frame = active ? !slow ? age / 2 % 8 : 8 + age / 4 % 6 :
                 ring.Vx == 0 && ring.Vy == 0 ? 20 : 14 + age / 6 % 6;
-            // Keep both streaks beyond the rim, even on the last active bounce.
-            int trailLength = 10 + ring.Energy * 4 / world.Tuning.Chakram.Ricochets;
+            int trailLength = orbit.LowSpinTrailPixels + ring.Energy *
+                (orbit.TrailLengthPixels - orbit.LowSpinTrailPixels) / world.Tuning.Chakram.Ricochets;
             int trail = active ? (int)Math.Min(trailLength, (long)(world.ActionTick - ring.BounceTick) * world.Tuning.Chakram.FlightSpeedPixelsPerSecond / 60) : 0;
             // Brighten the authored pixels without changing the pickup silhouette.
-            float pulse = active ? 0 : .20f * (1 - MathF.Cos((world.ActionTick - ring.BounceTick) % 72 * MathF.Tau / 72));
+            float pulse = active ? 0 : orbit.RestOpacity * .20f * (1 - MathF.Cos((world.ActionTick - ring.BounceTick) % 72 * MathF.Tau / 72));
             Vector2 heading = new(ring.Vx, ring.Vy);
             if (heading != Vector2.Zero) heading.Normalize();
             Vector2 side = new(-heading.Y, heading.X);
@@ -90,13 +92,35 @@ internal sealed partial class ArenaView
                     if (x < -24 || y < -24 || x >= CoopWorld.Width + 24 || y >= CoopWorld.Height + 24) continue;
                     if (display != ArenaDisplay.Hitboxes)
                     {
-                        for (int d = trail; d >= 4; d--)
-                            for (int lane = -1; lane <= 1; lane += 2)
+                        if (active)
+                        {
+                            for (int d = trail; d >= 4; d--)
                             {
-                                if (lane == 1 && d > trail - 3) continue;
-                                Vector2 p = new Vector2(x, y) - heading * d + side * (lane * 2);
-                                Box((int)MathF.Round(p.X), (int)MathF.Round(p.Y), 1, 1, color * (.9f - .48f * d / trail));
+                                if (d > 6 && (d + age / 2) % 4 == 0) continue;
+                                float phase = age * .68f - d * .48f;
+                                float rise = MathF.Round(MathF.Sin(phase) * (slow ? 1.3f : 2.6f));
+                                var p = new Vector2(x, y) - heading * d + side * rise;
+                                Box((int)MathF.Round(p.X), (int)MathF.Round(p.Y), 1, 1,
+                                    color * (orbit.TrailOpacity * (1 - .6f * d / trail)));
                             }
+                            for (int i = 0; i < 4; i++)
+                            {
+                                float angle = age * (slow ? .25f : .53f) - .21f * i;
+                                int dx = (int)MathF.Round(5 * MathF.Cos(angle));
+                                int dy = (int)MathF.Round(5 * MathF.Sin(angle));
+                                var spark = color * (orbit.ArcOpacity * (.92f - .19f * i));
+                                Box(x + dx, y + dy, 1, 1, spark);
+                                Box(x - dx, y - dy, 1, 1, spark);
+                            }
+                        }
+                        else if (frame == 20)
+                        {
+                            float phase = (world.ActionTick - ring.BounceTick) % 36 / 36f;
+                            int offset = (int)(5 + 3 * phase);
+                            var glow = color * (orbit.RestOpacity * (1 - phase));
+                            Box(x - offset, y + 2, 2, 1, glow);
+                            Box(x + offset - 1, y + 2, 2, 1, glow);
+                        }
                         var texture = ChakramTexture("Chakram");
                         var at = new Vector2(x - 8, y - 8 + (frame == 20 ? 3 : 0));
                         var cell = new Rectangle(frame * 16, 0, 16, 16);

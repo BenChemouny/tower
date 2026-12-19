@@ -5,6 +5,13 @@ namespace Tower.Simulation;
 
 public sealed partial class CoopWorld
 {
+    private (int Travel, bool HitTile) CrusherSlamTravel(int index, ArenaPiece definition)
+    {
+        int remaining = (definition.Bounds.Y + definition.Travel) * Scale - tiles[index].Y;
+        int speed = SpeedPerTick(Tuning.Tiles.Crusher.SlamSpeedPixelsPerSecond);
+        return PlatformTravel(index, Math.Min(speed, remaining), down: true);
+    }
+
     private int CrusherReturnTravel(int index, ArenaPiece definition)
     {
         int remaining = tiles[index].Y - definition.Bounds.Y * Scale;
@@ -30,8 +37,8 @@ public sealed partial class CoopWorld
                 goto case CrusherPhase.Slamming;
             case CrusherPhase.Slamming:
                 int limit = home + definition.Travel * Scale;
-                var (fall, hit) = PlatformTravel(index, Math.Min(SpeedPerTick(tuning.SlamSpeedPixelsPerSecond), limit - tile.Y), down: true);
-                MovePlatform(index, tile.Y + fall, horizontal: false, falling: true);
+                var (fall, hit) = CrusherSlamTravel(index, definition);
+                MovePlatform(index, tile.Y + fall, horizontal: false, falling: Tuning.LegacyCrushers);
                 if (hit || tile.Y == limit)
                 {
                     tile.Crusher = CrusherPhase.Holding;
@@ -78,7 +85,7 @@ public sealed partial class CoopWorld
         for (int id = 0; id < actors.Length; id++)
         {
             var actor = actors[id];
-            if (IsTangible(id) && actor.Y > lane.Top * Scale &&
+            if (IsTangible(id) && actor.Kind != ArenaPieceKind.Colossus && actor.Y > lane.Top * Scale &&
                 actor.Y - BodyHeight(id, actor) * Scale < lane.Bottom * Scale &&
                 OverlapsTileWidth(actor.X, tiles[index].X, BodyWidth(id) * Scale / 2, TileWidth(index) * Scale))
                 return true;

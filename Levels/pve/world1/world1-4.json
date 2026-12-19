@@ -446,6 +446,7 @@
     },
     {
       "kind": "BellEye",
+      "boss": "Bell",
       "x": 210,
       "y": 81,
       "width": 1,
@@ -455,6 +456,7 @@
       "spawnDelayTicks": 0
     }
   ],
+  "boss": {},
   "background": "CrescentDrift",
   "lighting": {
     "ambient": "#18142C",

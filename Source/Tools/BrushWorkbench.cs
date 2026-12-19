@@ -18,11 +18,13 @@ internal sealed partial class BrushWorkbench : IDisposable
     private enum Section { Objects, Environment }
     private enum Tool { Select, Erase, Brush }
     private enum Subject { Background, Ambient, Sun, Point, Area, Local, Ground }
-    private enum Gesture { None, Paint, Move, Resize, Travel, LightMove, Radius, LightSize, Sun, Scrub }
+    private enum Gesture { None, Paint, Move, Resize, Travel, LightMove, Radius, LightSize, Sun, Scrub, Timeline, Hand }
     [Flags] private enum Layers { Terrain = 1, Entities = 2, Lighting = 4, All = 7 }
     private sealed record Control(Rectangle Bounds, string Help, Action Click, Action<int> Scrub = null);
 
     private readonly GraphicsDevice device;
+    private readonly LocalControls devices;
+    private readonly GameAudio audio;
     private readonly WorkbenchCanvas ui;
     private readonly Action invalidate, save, play, open, back, fullscreen;
     private readonly List<Control> controls = new();
@@ -64,9 +66,11 @@ internal sealed partial class BrushWorkbench : IDisposable
         Card = new(48, 54, 61), Edge = new(69, 77, 84), Text = new(231, 234, 237), Muted = new(173, 183, 191),
         Dim = new(129, 144, 153), Accent = new(125, 220, 194), Active = new(48, 80, 76), Warning = new(255, 178, 126);
 
-    public BrushWorkbench(GraphicsDevice device, Action invalidate, Action save, Action play, Action open, Action back, Action fullscreen)
+    public BrushWorkbench(GraphicsDevice device, LocalControls devices, GameAudio audio, Action invalidate, Action save, Action play, Action open, Action back, Action fullscreen)
     {
         this.device = device;
+        this.devices = devices;
+        this.audio = audio;
         this.invalidate = invalidate;
         this.save = save;
         this.play = play;
@@ -93,6 +97,7 @@ internal sealed partial class BrushWorkbench : IDisposable
         defaultTravel = 40;
         localIndex = -1;
         status = "";
+        ResetBossWorkspace();
         Resume();
     }
 
@@ -143,6 +148,11 @@ internal sealed partial class BrushWorkbench : IDisposable
 
     public void DrawScene(ArenaView view)
     {
+        if (bossOpen && preview != null)
+        {
+            DrawBossScene(view);
+            return;
+        }
         var pieces = model.Pieces.Where(Visible).ToList();
         ArenaPiece? selected = !focus && section == Section.Objects && model.Selected is { } s && Visible(s) ? s : null;
         if (gesture == Gesture.Paint)
@@ -222,6 +232,11 @@ internal sealed partial class BrushWorkbench : IDisposable
         if (localIndex >= LocalCount) localIndex = -1;
         wavePage = model.Wave / 8;
         Message(redo ? "Redone" : "Undone");
+        if (bossOpen)
+        {
+            if (model.IsBossLevel) RestartBossPreview();
+            else CloseBoss();
+        }
         invalidate();
     }
 
@@ -241,6 +256,8 @@ internal sealed partial class BrushWorkbench : IDisposable
         {
             if (gesture != Gesture.None) CancelGesture();
             else if (focus) FocusView();
+            else if (bossOpen && preview?.FullTest == true) RestartBossPreview();
+            else if (bossOpen) CloseBoss();
             else if (colorOpen || mapTools || waveTools) colorOpen = mapTools = waveTools = false;
             else back();
         }
@@ -249,6 +266,11 @@ internal sealed partial class BrushWorkbench : IDisposable
         else if (ctrl && input.Pressed(Keys.Z)) History(Shift());
         else if (ctrl && input.Pressed(Keys.Y)) History(true);
         else if (ctrl && input.Pressed(Keys.S)) { FinishGesture(); save(); }
+        else if (bossOpen)
+        {
+            if (input.Pressed(Keys.P) && !devices.Bound(Keys.P)) ToggleBossPause();
+            if (input.Pressed(Keys.OemPeriod) && !devices.Bound(Keys.OemPeriod)) StepBossPreview();
+        }
         else if (input.Pressed(Keys.G)) { grid = !grid; invalidate(); }
         else if (input.Pressed(Keys.V)) SetTool(Tool.Select);
         else if (input.Pressed(Keys.E)) SetTool(Tool.Erase);

@@ -12,9 +12,14 @@ public sealed partial class CoopWorld
         {
             if (!IsTangible(id))
                 continue;
+            if (actors[id].Kind == ArenaPieceKind.Colossus)
+            {
+                StepColossus(id);
+                continue;
+            }
             if (actors[id].Kind == ArenaPieceKind.BellEye)
             {
-                StepBellEye(id, seed);
+                StepBoss(id, seed);
                 continue;
             }
             if (actors[id].Kind == ArenaPieceKind.FlyingEye)

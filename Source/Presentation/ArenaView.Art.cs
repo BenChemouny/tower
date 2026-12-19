@@ -26,6 +26,7 @@ internal sealed partial class ArenaView
         verticalPlatform = LoadArt(device, "VerticalPlatform.png");
         falling = LoadArt(device, "FallingPlatform.png");
         breakable = LoadArt(device, "BreakableBlock.png");
+        colossus = LoadArt(device, "CathedralColossus.png", true);
         crusher = LoadArt(device, "Crusher.png");
         pearl = LoadArt(device, "Pearl.png", true);
         halfMoon = LoadArt(device, "HalfMoon.png", true);
@@ -43,6 +44,11 @@ internal sealed partial class ArenaView
         bullet = LoadArt(device, "Bullet.png");
         bulletCore = ExtractEmissivePixels(bullet, c => c.R >= 205);
         dust = LoadArt(device, "dust.png");
+        chalkPuff = LoadArt(device, "ChalkPuff.png", premultiplyAlpha: true);
+        heelPuff = LoadArt(device, "HeelPuff.png", premultiplyAlpha: true);
+        chalkBloom = LoadArt(device, "ChalkBloom.png", premultiplyAlpha: true);
+        chalkRoll = LoadArt(device, "ChalkRoll.png", premultiplyAlpha: true);
+        LoadCombatArt(device);
         jumpPad = LoadArt(device, "JumpPad.png");
         using var spear = LoadArt(device, "PeltastSpear.png", true);
         shieldFlashMask = LoadArt(device, "PeltastShieldFlash.png", true);
@@ -140,6 +146,7 @@ internal sealed partial class ArenaView
             backdrop.Dispose();
         lightingRenderer.Dispose();
         gateLantern.Dispose();
+        colossus.Dispose();
         crusher.Dispose();
         breakable.Dispose();
         falling.Dispose();
@@ -149,6 +156,11 @@ internal sealed partial class ArenaView
         oneWay.Dispose();
         jumpPad.Dispose();
         dust.Dispose();
+        chalkPuff.Dispose();
+        heelPuff.Dispose();
+        chalkBloom.Dispose();
+        chalkRoll.Dispose();
+        DisposeCombatArt();
         pearl.Dispose();
         halfMoon.Dispose();
         ammoIcons.Dispose();

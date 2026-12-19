@@ -206,12 +206,15 @@ public sealed partial class CoopWorld
         if (!Tuning.LegacyProjectileSafety)
             ReleaseCorpse(slot);
         var actor = actors[target];
+        bool guardian = actor.Kind == ArenaPieceKind.Colossus;
+        bool piercedHead = guardian && HitHead(target, arrow.X, arrow.Y, arrow.Vx, arrow.Vy,
+            IsArrowOwner(arrow, arrow.Owner) ? arrow.Owner : -1);
         bool shielded = actor.Shield != 0;
         bool armored = actor.Kind == ArenaPieceKind.BellEye && !bellEyeWeakHit;
-        bool protectedFromDamage = backShield || armored || ActionTick < actor.ProtectedUntil ||
+        bool protectedFromDamage = guardian && !piercedHead || backShield || armored || ActionTick < actor.ProtectedUntil ||
             (IsCatchProtected(actor) && DashCanStopProjectile(target, arrow));
         int height = BodyHeight(target, actor);
-        if (!protectedFromDamage)
+        if (!guardian && !protectedFromDamage)
         {
             bool pierces = !Tuning.LegacySpearContacts && IsSpear(arrow) &&
                 target >= PlayerCapacity && actor.Kind != ArenaPieceKind.BellEye;
@@ -221,7 +224,7 @@ public sealed partial class CoopWorld
         }
         if (!Tuning.LegacyProjectileSafety || !protectedFromDamage && !shielded)
             arrow.HitMask |= 1 << target;
-        bool survivingBossHit = actor.Kind == ArenaPieceKind.BellEye && actors[target].Health > 0 && !shielded && !protectedFromDamage;
+        bool survivingBossHit = piercedHead || actor.Kind == ArenaPieceKind.BellEye && actors[target].Health > 0 && !shielded && !protectedFromDamage;
         if (bellEyeWeakHit && !shielded && !protectedFromDamage)
         {
             Sounds |= WorldSound.BellEyeWeakHit;
@@ -396,6 +399,12 @@ public sealed partial class CoopWorld
     {
         Actor a = actors[id];
         int dx = Difference(a.X, x, Width);
+        if (a.Kind == ArenaPieceKind.Colossus)
+        {
+            int radius = (HeadRadius + padding) * Scale;
+            int offset = Difference(a.Y - HeadRadius * Scale, y, Height);
+            return (long)dx * dx + (long)offset * offset < (long)radius * radius;
+        }
         int dy = Difference(a.Y, y, Height);
         int halfWidth = BodyWidth(id) * Scale / 2 + padding * Scale;
         int edge = strictOverlap ? 1 : 0;

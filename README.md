@@ -49,7 +49,7 @@ The [tutorial rooms](Levels/studies/tutorials) also open in **Level Editor → S
 
 ### World 1 • Vesper Keep
 
-In [PvE](Levels/pve/world1/), climb from **Lantern Gate** through **Rose Nave** and **Bellworks** to face Bell Eye in **High Belfry**. Paired amber lanterns mark passages that connect across the left and right edges. In Bellworks, take the passage to avoid the crushers or shoot a crusher to trigger it.
+In [PvE](Levels/pve/world1/), climb from **Lantern Gate** through **Rose Nave** and **Bellworks** to face Bell Eye in **High Belfry**. **Cathedral Colossus** in World 1–5 starts with a standalone boss fight. Ride the hands to find new angles as the head grows armor. Paired amber lanterns mark passages that connect across the left and right edges. In Bellworks, take the passage to avoid the crushers or shoot a crusher to trigger it.
 
 In [Crown Court](Levels/pvp/world1/world1-1.json), two to four players compete for a single feather beneath the rose window. The upper and lower starting ledges have cover. Move toward the center for a clear shot or flank through the lantern passage.
 
@@ -138,6 +138,10 @@ The shoot and dodge bindings track separate presses. For a tap cancel, start a d
 
 Open **Tools → Level Editor**. In Archive Rail, use Left/Right to change worlds and Up/Down to preview levels. Select **Studies** for tutorial rooms and visual studies. Open the focused room, or use **+ Level** or **+ World** to start an unsaved draft. Debug Playground shares this browser; its Open action starts a play session. When launched from the directory containing `Tower.sln`, the editor reads and saves repository levels. A packaged game uses the `Levels/` folder beside the executable. [PvE rooms](Levels/pve/) · [PvP rooms](Levels/pvp/) · [Training and visual studies](Levels/training/)
 
+### Boss levels
+
+In **Level Editor → PvE**, choose a world and select **+ Bell** or **+ Colossus** to start a playable room. For the Colossus, drag the hand grips in **Boss → Hand paths**, then edit the attack order, timing, targeting and armor. Use **Make boss level** to convert an existing PvE draft. Place Bell Eye over a fixed central platform in **Arena**. Open **Boss** to tune the Awakening, Pendulum and Last Toll phases, adjust party balance or start a preview in any phase. **Save** stores the fight with this level. See [Boss levels](BOSSES.md) for controls and playback.
+
 ### Place and inspect objects
 
 Choose a sprite from **Brushes** on the left. Hover a thumbnail to see its name. Drag on the 10-pixel grid to paint terrain or click to place an entity. Player starts appear as **P1–P4** labels. Place P1 and P2 in clear space. You can author P3 and P4 explicitly for larger groups or let the game choose free starts.
@@ -148,7 +152,7 @@ Use **Select** to move a piece and inspect it on the right. Canvas handles edit 
 
 Glass blocks bodies, rings and bullets. Arrows and spears pass through it. Breakable blocks take three hits from arrows or flying Chakram bounces in any combination. The ring bounces even on the last hit. A direct spear throw shatters a block in one hit and continues at full speed.
 
-Select a crusher to adjust its drop distance and trigger. **Arrows** accepts arrows, spears and flying Chakrams. **Bodies** accepts players and enemies. **Both** accepts either. Eye bullets and exhausted rings cannot trigger a crusher. Use **Start end** on a moving platform to switch between the near and far ends of its path.
+A crusher has a flat, solid face. It pushes you until it runs out of travel or pins you against another surface. Contact alone is safe. Select a crusher to adjust its drop distance and trigger. **Arrows** accepts arrows, spears and flying Chakrams. **Bodies** accepts players and enemies. **Both** accepts either. Eye bullets and exhausted rings cannot trigger a crusher. Use **Start end** on a moving platform to switch between the near and far ends of its path.
 
 ### Place a delayed enemy in Wave 2
 
@@ -170,7 +174,7 @@ For a lantern, place **Brushes → Props → Gate Lantern**. It starts unlit. Se
 
 ### Review and playtest
 
-**Save** and **Playtest** validate the draft, including required player starts, enemy spawns intersecting terrain, and empty gaps between enemy waves. **Playtest** opens the current draft in the Debug Playground. Press **Esc** to return to editing. With panels visible, the arena uses a clean 3× scale at 1920×1080 and 4× at 2560×1440. Focus view hides the panels and recenters the arena at the same scale.
+**Save** and **Playtest** validate the draft, including required player starts, enemy spawns intersecting terrain, and empty gaps between enemy waves. Boss levels play from wave one inside the editor. Other drafts open in the Debug Playground. Press **Esc** to return to editing. With panels visible, the arena uses a clean 3× scale at 1920×1080 and 4× at 2560×1440. Focus view hides the panels and recenters the arena at the same scale.
 
 | Editor action | Shortcut |
 | --- | --- |
@@ -255,6 +259,29 @@ Set `DashTrail.Style` in `Config/gamefeel.json` to `Echo` (default), `Phantom`, 
 - Phantom draws a silhouette 5 ticks behind the player (`PhantomDelayTicks`) at 0.40 opacity (`PhantomOpacity`). `PhantomStreakLength` sets the base streak length in native pixels (default 31, range 0–64).
 - Timing settings accept 1–30 ticks at 60 ticks per second. Tint and opacity accept 0–1.
 
+The `ChalkPuff` section of `Config/gamefeel.json` controls ground jump and landing dust for all four players. Restart after editing. Set `Opacity` to 0 to disable the puffs or 1 for the original artwork (default 0.80). At `RunningSpeedPixelsPerSecond` (45) or faster, dust trails behind the jump. Slower takeoffs kick up dust on both sides. At `HeavyLandingSpeedPixelsPerSecond` (155) or faster, a larger cloud appears on impact. Both speed thresholds accept 1–1000 pixels per second. Wing jumps and enemies keep their separate particles.
+
+In the same file, `HeelPuff` controls running, braking and turnaround dust. Set `RunOpacity`, `BrakeOpacity` or `TurnaroundOpacity` independently from 0 (off) to 1 (full), with 0.80 as the default for each. `MinimumSpeedPixelsPerSecond` sets the running speed needed to kick up dust or start a skid (default 70, range 1–1000). Running puffs follow the two foot plants in each character's run cycle. Releasing the direction or reversing kicks dust in the original direction of travel.
+
+`ChalkBloom` controls wall dust for all four players. Set `SlideOpacity`, `WallJumpOpacity` and `LedgeGrabOpacity` independently from 0 (off) to 1 (full), each defaulting to 0.80. A descending boot emits chalk every `SlideIntervalTicks` (11 by default, range 1–120 at 60 Hz). `ExtraSlideFlecks` adds 0–4 falling specks per puff, default 2. Wall jumps emit once at takeoff and ledge grabs emit once at the lip. Restart the game after changing these settings.
+
+`ChalkRoll` controls crouched ground slides for all four players, independently of `DashTrail`. Set `PushOffOpacity`, `SkimOpacity` and `SettleOpacity` from 0 (off) to 1 (full), each defaulting to 0.80. `SkimIntervalTicks` sets the spacing of the smaller puffs during the first three quarters of the slide (1–120 ticks, default 5). A standard 20-tick slide emits at ticks 0, 5, 10 and 16. Jumping or leaving the floor stops new puffs. Restart after editing `Config/gamefeel.json`.
+
+Combat effects in [gamefeel.json](Config/gamefeel.json) use opacity from 0 (off) to 1 (authored strength, the default). Restart after editing. Disabling a sheet effect leaves its associated hitstop, sounds and shield flash independent.
+
+| Section | What it controls |
+|---|---|
+| `Flint` | `ArrowOpacity` and `SpearOpacity` for shots that embed in terrain. Grazing a surface does not emit Flint. |
+| `Crossfire` | `ClashOpacity`, `CatchOpacity` and `DeflectOpacity` for a clash, a catch or a dash deflecting a Chakram. |
+| `Orbit` | `RicochetOpacity`, `LowSpinOpacity` and `ExhaustOpacity` for the three bounce states. `TrailOpacity`, `ArcOpacity` and `RestOpacity` control the wake, rotating accents and pickup pulse. Trail length interpolates from `TrailLengthPixels` (14) toward `LowSpinTrailPixels` (10) as spin decreases. Both accept 0–32 native pixels. |
+| `Waveguard` | `BlockOpacity`, `PerfectBlockOpacity` and `BarrierBreakOpacity`. A volley emits one perfect wave per defender per tick. |
+| `EmberCut` | `DamageOpacity` and `DamageTicks` (15) for nonlethal hits. `EnemyDefeatOpacity` and `EnemyDefeatTicks` (27) for regular enemy defeats. |
+| `Starfall` | `PlayerDeathOpacity` and `PlayerDeathTicks` (27) for bursts in the defeated player's color. `BossDefeatOpacity` and `BossDefeatTicks` (36) for Bell Eye's violet burst. |
+
+Ember Cut and Starfall durations accept 1–120 ticks at 60 Hz. Changing the duration retimes only the animation. Hit flashes, body movement and respawn timing remain independent.
+
+Older files may retain `CatchSparkCount`, `ClashSparksPerDirection`, `PerfectBlockSparkCount` and `DefeatSparkCount`. The new animations use their own opacity settings. `ShieldSparkCount` still applies to other shield impacts.
+
 The menus use the shipped [pixel UI art and fonts](UIAssets/Pixel/). The editor uses its own [workbench font assets](UIAssets/Workbench/).
 
 ## Edit art in Aseprite
@@ -264,6 +291,12 @@ Open the layered source to draw, animate, or recolor. Export at the original can
 | Art | Editable source | Files used by the game |
 | --- | --- | --- |
 | Smith, Diver, Herder, Claw | [Player sprites](Art/Players/) | [Player atlases](Content/Assets/Players/) such as `Smith.png`, `SmithBow.png`, and `SmithPeltast.png` |
+| Jump and landing dust | [ChalkPuff.aseprite](Art/Players/ChalkPuff.aseprite) | [ChalkPuff.png](Content/Assets/Arena/ChalkPuff.png), 20 columns of 64×24 frames |
+| Running and skid dust | [HeelPuff.aseprite](Art/Players/HeelPuff.aseprite) | [HeelPuff.png](Content/Assets/Arena/HeelPuff.png), 16 columns of 48×16 frames |
+| Wall and ledge dust | [ChalkBloom.aseprite](Art/Players/ChalkBloom.aseprite) | [ChalkBloom.png](Content/Assets/Arena/ChalkBloom.png), 20 columns of 32×32 frames |
+| Crouched slide dust | [ChalkRoll.aseprite](Art/Players/ChalkRoll.aseprite) | [ChalkRoll.png](Content/Assets/Arena/ChalkRoll.png), 18 columns of 48×16 frames |
+| Combat effects | [Art/Effects](Art/Effects) | Flint, Crossfire, Orbit and Waveguard in [Arena](Content/Assets/Arena), 20 columns of 56×48 frames |
+| Damage and defeats | [Art/Effects](Art/Effects) | EmberCut and Starfall in [Arena](Content/Assets/Arena), 18 columns of 80×80 frames |
 | Archer and Armor Archer | [Enemy archers](Art/Enemies/) | [Arena atlases](Content/Assets/Arena/) such as `ArmorArcherBody.png` and `ArmorArcherBow.png` |
 | Bell Eye | [BellEye.aseprite](Content/Assets/Arena/BellEye.aseprite) | [BellEye.png](Content/Assets/Arena/BellEye.png), 16 columns of 56×52 frames |
 | Terrain and Gate Lantern | [Terrain sheets and export instructions](Art/Terrain/README.md) · [Lantern source](Art/Environment/GateLantern.aseprite) | [Arena textures](Content/Assets/Arena/) |
@@ -275,6 +308,30 @@ From the repository root, run the exporter for the family you edited. Each scrip
 ```sh
 aseprite -b --script Art/Players/export-atlases.lua
 aseprite -b --script Art/Enemies/export-archers.lua
+```
+
+Keep all four Chalk Puff tags in order (standing jump, running jump right, short landing, heavy landing). Each has 20 frames, including transparent frames at the end. The bottom center anchors to the floor. Export with `aseprite -b Art/Players/ChalkPuff.aseprite --sheet-type rows --sheet-columns 20 --sheet Content/Assets/Arena/ChalkPuff.png`.
+
+Heel Puff has three 16-frame tags (run left, brake right, turn right to left). All three send dust to the right from the bottom center. The renderer mirrors them for the opposite direction. Export with `aseprite -b Art/Players/HeelPuff.aseprite --sheet-type rows --sheet-columns 16 --sheet Content/Assets/Arena/HeelPuff.png`.
+
+Chalk Bloom uses the center of each 32×32 frame as its contact point on a left wall. The renderer mirrors it for a right wall. Keep the seven 20-frame rows in order (slide, wall jump, ledge grab, then four individually selectable falling flecks). Export with `aseprite -b Art/Players/ChalkBloom.aseprite --sheet-type rows --sheet-columns 20 --sheet Content/Assets/Arena/ChalkBloom.png`.
+
+Chalk Roll has three 18-frame rows (push off, skim, settle) for a rightward slide. Keep the heel at the bottom center and preserve transparent trailing frames. The renderer mirrors each puff for leftward movement. Export with `aseprite -b Art/Players/ChalkRoll.aseprite --sheet-type rows --sheet-columns 18 --sheet Content/Assets/Arena/ChalkRoll.png`.
+
+The 56×48 combat sheets use a central (28, 24) pivot. Author Flint and Orbit against the wall on the right. The Crossfire deflection and Waveguard shield face right. Preserve the mint palette for player recoloring and the untrimmed 20-frame tags in playback order. Orbit's trail and spinning accents are drawn in [ArenaView.Chakram.cs](Source/Presentation/ArenaView.Chakram.cs). Export the sheets with
+
+```sh
+for effect in Flint Crossfire Orbit Waveguard; do
+    aseprite -b "Art/Effects/$effect.aseprite" --sheet-type rows --sheet-columns 20 --sheet "Content/Assets/Arena/$effect.png"
+done
+```
+
+Ember Cut and Starfall use a (40, 40) pivot. Keep each tag padded to 36 frames across two rows. Ember Cut starts with upward damage (15 frames), then regular enemy defeat (27). Starfall starts with player death (27 frames, mint for recoloring), then boss defeat (36, violet). If the visible frame counts change, update [CombatCue.Cell](Source/Presentation/CombatCue.cs) too.
+
+```sh
+for effect in EmberCut Starfall; do
+    aseprite -b "Art/Effects/$effect.aseprite" --sheet-type rows --sheet-columns 18 --sheet "Content/Assets/Arena/$effect.png"
+done
 ```
 
 Each playable character and enemy has a single `defeated` frame in its own Aseprite source and body atlas. The [anchor table](Art/Defeated/Defeated.tsv) uses zero-based atlas rows and columns. Pivot and floor-edge coordinates are measured within the native frame. The [pose reference](Art/Defeated/Anchor-reference.png) shows the pivot and resting edge.

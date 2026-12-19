@@ -19,7 +19,7 @@ internal sealed partial class TowerUi
     private readonly TextRuntime[] bannerName = new TextRuntime[2];
     private readonly SpriteRuntime[] rowCrests = new SpriteRuntime[8];
     private readonly List<Texture2D> pickerTextures = new();
-    private Button archiveBack, ruleDown, ruleUp, practiceMode, pickerOpen, newLevel, newWorld, pickerPrev, pickerNext, previousWorld, nextWorld;
+    private Button archiveBack, ruleDown, ruleUp, practiceMode, pickerOpen, newLevel, newBoss, newColossus, newWorld, pickerPrev, pickerNext, previousWorld, nextWorld;
     private TextRuntime pickerHelp, pickerTitle, worldName, pickerStatus, previewName, pickerHint;
     private ContainerRuntime archiveFooter, groupLine, rod, archive, liveTick;
     private double rodPosition, cursorTime;
@@ -135,6 +135,9 @@ internal sealed partial class TowerUi
         ((ButtonVisual)practiceMode.Visual).TextInstance.FontScale = 1.5f;
         newWorld = Action(levelPicker, "+ WORLD", 128, 432, 126, () => NewEditorFile(true), 36);
         newLevel = Action(levelPicker, "+ LEVEL", 264, 432, 126, () => NewEditorFile(false), 36);
+        newBoss = Action(levelPicker, "+ BELL", 400, 432, 96, () => NewEditorFile(false, boss: true), 36);
+        newColossus = Action(levelPicker, "+ COLOSSUS", 505, 432, 138,
+            () => NewEditorFile(false, boss: true, type: Tower.Simulation.BossMode.Colossus), 36);
         pickerPrev = Action(levelPicker, "<", 412, 432, 42, () => PagePicker(-1), 36);
         pickerNext = Action(levelPicker, ">", 463, 432, 42, () => PagePicker(1), 36);
         pickerOpen = Action(levelPicker, "", 542, 432, 302, ConfirmLevel, 36);
@@ -163,6 +166,7 @@ internal sealed partial class TowerUi
         (false, "world1-2") => ("ROSE NAVE", 1),
         (false, "world1-3") => ("BELLWORKS", 0),
         (false, "world1-4") => ("HIGH BELFRY", 3),
+        (false, "world1-5") => ("CATHEDRAL COLOSSUS", 1),
         (true, "world1-1") => ("CROWN COURT", 2),
         _ => (LevelLabel(level.Name), level.PvP ? 2 : levelWorldIndex % 2)
     };
@@ -210,6 +214,7 @@ internal sealed partial class TowerUi
                 var kind => $"{(int)kind}   {kind}"
             } : art.Title;
             if (worldLevels[index].Arena == null) row.Text += "  !";
+            else if (debug && worldLevels[index].IsBossLevel) row.Text += "   BOSS";
             int capacity = worldLevels[index].Arena?.PlayerSpawnCapacity ?? 0;
             row.IsEnabled = debug || party == null || party.Host && !party.Prepared && capacity >= party.Count;
 
@@ -242,7 +247,7 @@ internal sealed partial class TowerUi
         int target = 210 + (worldLevelIndex - FirstLevel) * 50;
         if (target != cursorTo) { cursorFrom = (int)liveTick.Y; cursorTo = target; cursorTime = 0; }
         previewName.Visible = debug;
-        previewName.Text = selectedLevel?.Name ?? "";
+        previewName.Text = selectedLevel?.IsBossLevel == true ? $"{selectedLevel.Name}   /   BOSS LEVEL" : selectedLevel?.Name ?? "";
         pickerStatus.Text = selectedLevel?.Problem ?? (selectedLevel == null ? "No levels in this collection." : "");
         if (!debug && party != null && selectedLevel?.Arena?.PlayerSpawnCapacity < party.Count)
             pickerStatus.Text = $"Choose a level with {party.Count} player starts.";
@@ -250,7 +255,11 @@ internal sealed partial class TowerUi
             pickerStatus.Text = "PvP needs at least two players.";
         if (debug && pickerStatus.Text.Length > 0) previewName.Text = "";
         newLevel.IsVisible = newWorld.IsVisible = pickerOpen.IsVisible = debug;
-        pickerOpen.Text = pickerUse == PickerUse.Editor ? "OPEN IN EDITOR" :
+        bool canCreateBoss = pickerUse == PickerUse.Editor && pickerGroup == PickerGroup.PvE;
+        newBoss.IsVisible = newColossus.IsVisible = canCreateBoss;
+        pickerOpen.X = canCreateBoss ? 746 : 542;
+        pickerOpen.Width = canCreateBoss ? 98 : 302;
+        pickerOpen.Text = canCreateBoss ? "OPEN" : pickerUse == PickerUse.Editor ? "OPEN IN EDITOR" :
             selectedLevel is { Tutorial: not TutorialKind.None } ? "START TUTORIAL" : "OPEN IN PLAYGROUND";
         pickerOpen.IsEnabled = selectedLevel?.Arena != null;
         ButtonTint(pickerOpen, PixelUiTheme.Primary);
@@ -261,8 +270,8 @@ internal sealed partial class TowerUi
         int count = rows ? worldLevels.Length : levelWorlds.Length;
         int page = rows ? FirstLevel : FirstWorld, size = rows ? PageSize : banners.Length;
         pickerPrev.IsVisible = pickerNext.IsVisible = count > size;
-        pickerPrev.X = debug ? 412 : 64;
-        pickerNext.X = debug ? 463 : 220;
+        pickerPrev.X = canCreateBoss ? 650 : debug ? 412 : 64;
+        pickerNext.X = canCreateBoss ? 698 : debug ? 463 : 220;
         pickerStatus.Y = debug ? 366 : 380;
         pickerPrev.IsEnabled = page > 0;
         pickerNext.IsEnabled = page + size < count;

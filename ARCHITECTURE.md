@@ -25,12 +25,16 @@ Both [DesktopVK](Platforms/DesktopVK/Tower.DesktopVK.csproj) and [WebGL2](Platfo
 
 1. Construct the world with the same arena, player count and validated tuning. [ReplayProfiles](Session/Configuration/ReplayProfiles.cs) selects historical rules by [gameplay fingerprint](Session/Configuration/GameplayFingerprint.cs). The practice timeline supplies launch and flight assist. The original seeking byte stores off (0), both (1), launch only (2) or flight only (3).
 2. [GekkoSession.Events](Session/Netcode/GekkoSession.Events.cs) processes events in native order. Frame N advances world tick N to N + 1. Its save and load refer to tick N + 1. Frame −1 can restore the captured starting world before the first native save.
-3. Keep [world buffers](Simulation/Rollback/CoopWorld.State.cs), [actor fields](Simulation/Rollback/CoopWorld.Actor.cs), [other records](Simulation/Rollback/CoopWorld.SnapshotRecords.cs) and [the codec](Simulation/Rollback/CoopWorld.Snapshots.cs) aligned. The v62 snapshot contains 19,684 bytes of little-endian 32-bit words. Use the instance's `SnapshotSize` for historical worlds.
+3. Keep [world buffers](Simulation/Rollback/CoopWorld.State.cs), [actor fields](Simulation/Rollback/CoopWorld.Actor.cs), [other records](Simulation/Rollback/CoopWorld.SnapshotRecords.cs) and [the codec](Simulation/Rollback/CoopWorld.Snapshots.cs) aligned. The v64 snapshot contains 24,792 bytes of little-endian 32-bit words. Use the instance's `SnapshotSize` for historical worlds.
 4. A successful load clears abandoned feedback. [Solo playback](Session/Playback/PracticeReplay.cs) also synchronizes position, shot assist, bytes and hash when restoring a checkpoint. Preserve both replay envelopes and coordinate any protocol change with UDP and Steam.
 
 ## PvE match lifecycle
 
 [CoopWorld.Run](Simulation/CoopWorld.Run.cs) resolves the outcome after all damage on an action tick. A finite respawn timer reserves a return. A player at `int.MaxValue` can return through a teammate’s gift or a wave clear. The snapshot appends phase, start and finish ticks followed by kills and deaths for each of the four slots. Remaining respawns derive from each slot’s deaths, gifts and initial allowance. The v54 and v55 profiles still spend a shared reserve.
+
+v64 keeps the 21,844-byte v63 layout up to the new part count. It appends that count, 32 [part records](Simulation/Bosses/Components/BossPart.cs) of 16 words each and 32 matching surfaces of seven words each. The 2,948 extra bytes include the motion endpoints, clock, target, generation, health and head armor. Historical profiles keep their byte lengths, crusher contact behavior and gameplay fingerprints.
+
+v63 appends a [boss record](Simulation/Bosses/BossEncounter.cs) for each of the twelve enemy slots. Each record contains 45 words. The encounter owns the phase, targeting, attack channels and terrain references. Its slot and spawn generation identify the physical actor. Pending encounters hold the wave through transitions and active finales. After corpse movement the world resolves the encounters, revival holds and then the run outcome.
 
 v62 keeps the v61 layout. Opposing bullets cancel in pairs using current ownership and arena mode. Moving arrows and spears at lethal speed, including ricochets, clear bullets without changing their own state. Both movement passes check the same eligibility rules. Older replays keep their previous bullet collisions.
 
@@ -58,7 +62,11 @@ Find the first differing confirmed frame. Compare the input masks in slot order,
 
 ## Boss ownership and compatibility
 
+See [Boss levels](BOSSES.md) for the editor preview, phase tuning and network tests. The three-phase Bell Eye uses the existing motion channel and phase clock. Its [pendulum and shockwave](Simulation/Bosses/BellEye/BellEyePendulum.cs) need no dynamic tiles. Trial and Hand stay available for historical levels and replays. An optional validated `boss` object belongs to the arena. Both replay formats and the level fingerprint include it. The world applies it over the global defaults on construction. Preview wave, pattern and safety overrides stay local to the editor.
+
 [Boss behavior](Simulation/Bosses/BellEye/) runs in enemy slot order. The world owns actor position, health, slot generations and tick order. Boss logic requests targeting, projectiles and terrain changes through simulation operations. The movement and terrain systems resolve contacts and carry, including upcoming velocity queries during player movement. Combat owns weapon reactions. A boss owns its vulnerability and interruption decisions. Presentation consumes the resulting poses and confirmed impacts, never driving gameplay from an animation frame.
+
+[Cathedral Colossus](Simulation/Bosses/CathedralColossus/) uses one enemy slot and three components. The head is a circular combat target. Its eight armor sectors share one ordered queue of four-bit, one-based sector IDs. Hands use tile indices starting after the arena's 16 slots. The world plans displacements in slot order before player movement, reserves the swept bounds and applies each actual stroke through the moving platform code in one-pixel substeps. The plans are scratch data. Projectiles, ledge hops and exhausted Chakrams use the same one-based support IDs as regular platforms. Retiring the owner releases all attachments before slot reuse. [Segment route tests](Tests/Tower.Headless.Tests/SegmentRouteTests.cs) exercise the same surfaces across horizontal and vertical seams.
 
 Keep independent, integer-only motion primitives under `Simulation/Motion`. Add boss runtime records to the world in codec order. Append sequential 32-bit words, retain old lengths and rule selection in ReplayProfiles, clear new records on retry and slot reuse, and restore them before replaying predicted ticks. Check the level and tuning fingerprints, native byte count, Steam lobby protocol and ready checks together. Do not extend the [historical Bell Eye aliases](Simulation/Bosses/BellEye/BellEyeLegacyFields.cs).
 
@@ -73,3 +81,29 @@ dotnet test Tests/Tower.Headless.Tests -c Release --filter FullyQualifiedName=To
 ```
 
 The pre-extraction Linux .NET 10 Release run measured median microseconds per operation over seven warmed batches of 4,000. Step took 6.330, save 3.364, load 3.257, and a restore plus 12 steps from tick 144 took 36.852. Continuous play and the fixed replay interval exercise different inputs. Compare each row with the same workload on the same machine. These numbers are informational and machine-dependent.
+
+### Milestone A comparison
+
+A separate pair of runs used the same four-player Classic scenario on Linux with `DOTNET_TieredCompilation=0` for both builds. Times are median microseconds per operation. The v63 snapshot adds 2,160 bytes per world. The largest relative cost in this sample was serializing and restoring that extra state.
+
+| Build | Bytes | Step | Save | Load | Restore and advance 12 ticks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v62 reference | 19,684 | 5.094 | 3.237 | 3.228 | 40.523 |
+| v63 Classic | 21,844 | 5.196 | 3.698 | 3.662 | 40.988 |
+
+### Milestone B comparison
+
+The same Classic test ran on the pre-B workspace and the v64 build with tiered compilation off. Both rows use median microseconds. This measures the shared cost of the new state in an unchanged room. Actual Colossus strokes add collision work proportional to travel.
+
+| Build | Bytes | Step | Save | Load | Restore and advance 12 ticks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v63 reference | 21,844 | 5.334 | 3.744 | 3.733 | 44.169 |
+| v64 Classic | 24,792 | 5.218 | 4.163 | 4.149 | 43.422 |
+
+The [co-op fixture](Tests/Baseline/coop-v62.replay) preserves 1,200 confirmed frames from the v62 peer. [BossIntegrationTests](Tests/Tower.Headless.Tests/BossIntegrationTests.cs) checks every confirmed frame of the v62 and v63 co-op fixtures, restores the v63 solo crusher recording mid-slam and replays a full v64 Colossus victory.
+
+### Combat baseline (v65)
+
+The Colossus now shares an eight-sector armor mask. Its head uses Start and Duration for the shatter delay. Replays through v64 retain the plate queue and earlier movement. [CombatBaselineTests](Tests/Tower.Headless.Tests/CombatBaselineTests.cs) hashes every snapshot of six 480-tick four-player sessions, with bows, spears, Chakrams and mixed inventories at capacities one to three. The [v65 recording](Tests/Baseline/colossus-v65.replay) adds the new strokes and physical crushing.
+
+An arrow or spear occupies one of 80 slots. OriginalOwner is independent of combat owner and generation. Any eligible user with space can recover it. A Chakram occupies one of 12 slots. Its slot modulo four gives the recovery player. Thrower overrides follow recovery swaps, while only Perfect Block transfers control. Corpse attachment and terrain support are separate from ownership. Bullets occupy 32 non-recoverable slots. Preserve slot order for simultaneous contacts and the late-catch window before declaring a hit.

@@ -98,7 +98,7 @@ internal static partial class CoopDiagnostics
 
             for (int hit = 1; hit <= bell.Health; hit++)
             {
-                while (world.BellEyeRecovery(enemy).Phase != CoopWorld.BellEyeRecoveryPhase.Exposed)
+                while (world.BossRecovery(id).Phase != CoopWorld.BellEyeRecoveryPhase.Exposed)
                     world.Step(0, 0, seeking: false);
                 // Keep the eye fixed for a contact test, including an entry across the vertical seam.
                 enemy.Y = enemy.PatrolY = hit == 1 ? 0 : bellY * s;
@@ -118,7 +118,7 @@ internal static partial class CoopDiagnostics
                     (world.Sounds & WorldSound.BellEyeWeakHit) == 0 || arrow.ImpactHoldUntil != world.ActionTick + 3 ||
                     (world.Sounds & WorldSound.Shield) != 0 ||
                     (defeated ? EnemyAnimation.BellEyeDeathFrame(world, enemy) != 0 :
-                        world.BellEyeRecovery(enemy) != (CoopWorld.BellEyeRecoveryPhase.Closing, 0) ||
+                        world.BossRecovery(id) != (CoopWorld.BellEyeRecoveryPhase.Closing, 0) ||
                         !EnemyAnimation.BellEyePose(world, id, enemy).Flash) ||
                     !world.InitialSnapshot().AsSpan().SequenceEqual(restored.InitialSnapshot()))
                     throw new InvalidOperationException($"BellEye underside hit {hit} diverged or resolved incorrectly.");
@@ -179,7 +179,7 @@ internal static partial class CoopDiagnostics
 
                 world.Step(0, 0, seeking: false);
                 restored.Step(0, 0, seeking: false);
-                if (world.ActionTick != hitTick + age || world.BellEyeRecovery(enemy).Phase != expected ||
+                if (world.ActionTick != hitTick + age || world.BossRecovery(id).Phase != expected ||
                     !world.InitialSnapshot().AsSpan().SequenceEqual(restored.InitialSnapshot()))
                     throw new InvalidOperationException($"BellEye eye phase diverged at recovery tick {age}.");
             }

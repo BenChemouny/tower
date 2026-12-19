@@ -30,6 +30,17 @@ public sealed record GameplayTuning
     internal MatchRules Rules { get; init; } = MatchRules.Default;
     internal bool LegacySingleInventory { get; init; }
     internal bool LegacyLaunchClearance { get; init; }
+    internal BossTuning Boss { get; init; } = new();
+    internal int PreviewBeat { get; init; }
+    internal int PreviewWave { get; init; }
+    internal BossPreviewMode BossPreview { get; init; }
+    internal bool PracticeSafe { get; init; }
+    internal int StartBossPhase { get; init; } = 1;
+    internal bool BossInvincible { get; init; }
+    internal BossAttack ForceAttack { get; init; }
+    internal bool LegacyPlateQueue { get; init; }
+    internal bool LegacyCrushers { get; init; }
+    internal bool LegacyBossActors { get; init; }
     internal bool LegacyBulletContacts { get; init; }
     internal bool LegacyChakramSelfHits { get; init; }
     internal bool LegacyNoGifts { get; init; }
