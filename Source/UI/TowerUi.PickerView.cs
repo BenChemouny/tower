@@ -19,7 +19,7 @@ internal sealed partial class TowerUi
     private readonly TextRuntime[] bannerName = new TextRuntime[2];
     private readonly SpriteRuntime[] rowCrests = new SpriteRuntime[8];
     private readonly List<Texture2D> pickerTextures = new();
-    private Button archiveBack, ruleDown, ruleUp, practiceMode, pickerOpen, newLevel, newBoss, newColossus, newWorld, pickerPrev, pickerNext, previousWorld, nextWorld;
+    private Button archiveBack, ruleDown, ruleUp, practiceMode, pickerOpen, newLevel, newBoss, newColossus, newCollector, newWorld, pickerPrev, pickerNext, previousWorld, nextWorld;
     private TextRuntime pickerHelp, pickerTitle, worldName, pickerStatus, previewName, pickerHint;
     private ContainerRuntime archiveFooter, groupLine, rod, archive, liveTick;
     private double rodPosition, cursorTime;
@@ -133,11 +133,13 @@ internal sealed partial class TowerUi
         practiceMode = Action(levelPicker, "", 428, 416, 264, () => AdjustRules(1), 40);
         ruleUp = Action(levelPicker, ">", 698, 416, 48, () => AdjustRules(1), 40);
         ((ButtonVisual)practiceMode.Visual).TextInstance.FontScale = 1.5f;
-        newWorld = Action(levelPicker, "+ WORLD", 128, 432, 126, () => NewEditorFile(true), 36);
-        newLevel = Action(levelPicker, "+ LEVEL", 264, 432, 126, () => NewEditorFile(false), 36);
-        newBoss = Action(levelPicker, "+ BELL", 400, 432, 96, () => NewEditorFile(false, boss: true), 36);
-        newColossus = Action(levelPicker, "+ COLOSSUS", 505, 432, 138,
+        newWorld = Action(levelPicker, "+ WORLD", 115, 432, 99, () => NewEditorFile(true), 36);
+        newLevel = Action(levelPicker, "+ LEVEL", 219, 432, 95, () => NewEditorFile(false), 36);
+        newBoss = Action(levelPicker, "+ BELL", 319, 432, 77, () => NewEditorFile(false, boss: true), 36);
+        newColossus = Action(levelPicker, "+ COLOSSUS", 401, 432, 116,
             () => NewEditorFile(false, boss: true, type: Tower.Simulation.BossMode.Colossus), 36);
+        newCollector = Action(levelPicker, "+ COLLECTOR", 522, 432, 122,
+            () => NewEditorFile(false, boss: true, type: Tower.Simulation.BossMode.Collector), 36);
         pickerPrev = Action(levelPicker, "<", 412, 432, 42, () => PagePicker(-1), 36);
         pickerNext = Action(levelPicker, ">", 463, 432, 42, () => PagePicker(1), 36);
         pickerOpen = Action(levelPicker, "", 542, 432, 302, ConfirmLevel, 36);
@@ -166,6 +168,7 @@ internal sealed partial class TowerUi
         (false, "world1-2") => ("ROSE NAVE", 1),
         (false, "world1-3") => ("BELLWORKS", 0),
         (false, "world1-4") => ("HIGH BELFRY", 3),
+        (false, "world1-6") => ("THE COLLECTOR", 1),
         (false, "world1-5") => ("CATHEDRAL COLOSSUS", 1),
         (true, "world1-1") => ("CROWN COURT", 2),
         _ => (LevelLabel(level.Name), level.PvP ? 2 : levelWorldIndex % 2)
@@ -256,7 +259,7 @@ internal sealed partial class TowerUi
         if (debug && pickerStatus.Text.Length > 0) previewName.Text = "";
         newLevel.IsVisible = newWorld.IsVisible = pickerOpen.IsVisible = debug;
         bool canCreateBoss = pickerUse == PickerUse.Editor && pickerGroup == PickerGroup.PvE;
-        newBoss.IsVisible = newColossus.IsVisible = canCreateBoss;
+        newBoss.IsVisible = newColossus.IsVisible = newCollector.IsVisible = canCreateBoss;
         pickerOpen.X = canCreateBoss ? 746 : 542;
         pickerOpen.Width = canCreateBoss ? 98 : 302;
         pickerOpen.Text = canCreateBoss ? "OPEN" : pickerUse == PickerUse.Editor ? "OPEN IN EDITOR" :

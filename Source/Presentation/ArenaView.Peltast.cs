@@ -10,7 +10,7 @@ namespace Tower.Presentation;
 internal sealed partial class ArenaView
 {
     private readonly Dictionary<(int Character, int Slot), Texture2D> peltastSheets = new();
-    private readonly Texture2D[] spearSprites = new Texture2D[CoopWorld.PlayerCapacity];
+    private readonly Texture2D[] spearSprites = new Texture2D[CoopWorld.PlayerCapacity + 1];
     private readonly Texture2D shieldFlashMask;
 
     internal static Texture2D ColorSunwheel(Texture2D source, Color player, bool flash = false)

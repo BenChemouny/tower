@@ -102,6 +102,7 @@ internal sealed partial class LevelEditor(LevelFile file, bool isNew = false)
             case ArenaPieceKind.ArmorArcher:
             case ArenaPieceKind.Archer:
             case ArenaPieceKind.FlyingEye:
+            case ArenaPieceKind.Collector:
             case ArenaPieceKind.Colossus:
             case ArenaPieceKind.BellEye: x += 5; width = height = 1; break;
         }
@@ -117,7 +118,8 @@ internal sealed partial class LevelEditor(LevelFile file, bool isNew = false)
         return new ArenaPiece(kind, x, y, width, height, range, ArenaDefinition.IsWavePiece(kind) ? Wave : 0)
         {
             GroundStyle = kind == ArenaPieceKind.SolidBlock ? groundStyle : default,
-            Boss = kind == ArenaPieceKind.Colossus ? BossMode.Colossus : kind == ArenaPieceKind.BellEye && IsBossLevel && !HasColossus ? BossMode.Bell : BossMode.Classic
+            Boss = kind == ArenaPieceKind.Collector ? BossMode.Collector :
+                kind == ArenaPieceKind.Colossus ? BossMode.Colossus : kind == ArenaPieceKind.BellEye && IsBossLevel && !HasColossus ? BossMode.Bell : BossMode.Classic
         };
     }
 

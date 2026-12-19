@@ -1,7 +1,7 @@
 namespace Tower.Simulation;
 
 // The classic profile continues to use the historical enemy settings.
-public enum BossMode { Classic, Trial, Hand, Bell, Colossus }
+public enum BossMode { Classic, Trial, Hand, Bell, Colossus, Collector }
 public enum BossAttack { Auto, Volley, Split }
 public enum BossOrder { Alternate, Weighted, Shuffle }
 
@@ -23,6 +23,8 @@ public sealed record BossTuning
     public int TransitionTicks { get; init; } = 36;
     public int PhaseTwoPercent { get; init; } = 65;
     public int FinaleTicks { get; init; } = 45;
+    public PatternSettings Pattern { get; init; }
+    public CollectorSettings Collector { get; init; }
     public ColossusSettings Colossus { get; init; }
     public TollSettings Toll { get; init; } = new();
 }
@@ -72,7 +74,16 @@ public sealed record BossDefense
     public ThresholdRule Threshold { get; init; } = ThresholdRule.Stop;
 }
 
-public enum TargetPolicy { Nearest, Farthest, Rotate, Varied }
+public enum TargetPolicy { Nearest, Farthest, Rotate, Varied, Source, Predicted, Group, Region }
+public enum Formation { Fan, Parallel, Radial, Alternating, Rotating }
+
+public sealed record PatternSettings
+{
+    public Formation Shape { get; init; }
+    public int TurnDegrees { get; init; }
+    public int RegionX { get; init; }
+    public int RegionY { get; init; }
+}
 
 public sealed record PartySettings
 {

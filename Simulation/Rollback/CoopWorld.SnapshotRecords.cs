@@ -11,7 +11,7 @@ public sealed partial class CoopWorld
     [StructLayout(LayoutKind.Sequential)]
     public struct Arrow
     {
-        // 0 = free, 1 = flying, 2 = resting, 3 = pending hit.
+        // 0 = free, 1 = flying, 2 = resting, 3 = pending hit, 4 = stored.
         public int Mode, Owner, X, Y, Vx, Vy, Age, Cleared, Wrapped, Harmless, Rest, PendingTarget, PendingUntil, Ricochet, PickupDelay;
         public int DeflectUntil, HitMask, SeekTarget, OwnerGeneration;
         public int ImpactHoldUntil;
@@ -19,6 +19,7 @@ public sealed partial class CoopWorld
         public int SupportTile, SupportOffsetX, SupportOffsetY;
         public ProjectileKind Kind;
         public int OriginalOwner;
+        public readonly bool Ejected => Ricochet == SafeReturn;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -66,7 +67,7 @@ public sealed partial class CoopWorld
         public int Target, Facing, X, Y, Vx, Vy, OffsetX, OffsetY, Born;
     }
 
-    public enum ChakramMode { Held, Flying, Exhausted }
+    public enum ChakramMode { Held, Flying, Exhausted, Stored }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct Chakram

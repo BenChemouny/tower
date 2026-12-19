@@ -13,7 +13,7 @@ public sealed partial class CoopWorld
     private static readonly int LegacySize = sizeof(int) + Unsafe.SizeOf<Counters>() + Unsafe.SizeOf<Actor>() * ActorCount
         + OldArrowBytes * ArrowCapacity + OldBulletBytes * BulletCapacity
         + Unsafe.SizeOf<Tile>() * DynamicTileCount + sizeof(int) * (2 * PlayerCapacity + PickupWords);
-    public const int StateVersion = 65;
+    public const int StateVersion = 66;
     private static readonly int CorpseStateSize = LegacySize + Unsafe.SizeOf<Corpse>() * CorpseCapacity;
     private static readonly int RingStateSize = CorpseStateSize + Unsafe.SizeOf<Chakram>() * PlayerCapacity;
     private static readonly int GuardStateSize = RingStateSize + sizeof(int) * (2 * ArrowCapacity + 4 * BulletCapacity)
@@ -26,13 +26,15 @@ public sealed partial class CoopWorld
     private static readonly int InventoryStateSize = RevivalStateSize + (RingSlots - PlayerCapacity) *
         (Unsafe.SizeOf<Chakram>() + Unsafe.SizeOf<ChakramSupport>() + sizeof(int));
     private static readonly int EncounterStateSize = InventoryStateSize + EnemyCapacity * Unsafe.SizeOf<BossState>();
-    public static readonly int StateSize = EncounterStateSize + sizeof(int) +
+    private static readonly int PartsStateSize = EncounterStateSize + sizeof(int) +
         PartCapacity * (Unsafe.SizeOf<BossPart>() + Unsafe.SizeOf<Tile>());
+    public static readonly int StateSize = PartsStateSize + (ArrowCapacity + RingSlots) * Unsafe.SizeOf<WeaponLink>()
+        + SocketCapacity * Unsafe.SizeOf<WeaponSocket>() + HazardCapacity * Unsafe.SizeOf<Hazard>();
     public int SnapshotSize => SnapshotVersion switch
     {
         42 => LegacySize, 43 => CorpseStateSize, 44 => RingStateSize, 45 => GuardStateSize,
         <= 51 => SupportStateSize, <= 53 => ThrowerStateSize, 54 => RunStateSize, <= 57 => RelayStateSize,
-        <= 59 => RevivalStateSize, <= 62 => InventoryStateSize, 63 => EncounterStateSize, _ => StateSize
+        <= 59 => RevivalStateSize, <= 62 => InventoryStateSize, 63 => EncounterStateSize, <= 65 => PartsStateSize, _ => StateSize
     };
     private int SnapshotVersion => Tuning.LegacyCorpses ? 42 : Tuning.LegacyHalo ? 43 : Tuning.LegacyReflections ? 44 :
         Tuning.LegacyFreeChakrams ? 45 : Tuning.LegacyProjectileInteractions ? 46 :
@@ -43,7 +45,7 @@ public sealed partial class CoopWorld
         Tuning.LegacyOpenOvertime ? 56 : Tuning.LegacyNoGifts ? 57 : Tuning.LegacyChakramSelfHits ? 58 :
         Tuning.LegacySingleInventory ? 59 : Tuning.LegacyLaunchClearance ? 60 :
         Tuning.LegacyBulletContacts ? 61 : Tuning.LegacyBossActors ? 62 : Tuning.LegacyCrushers ? 63 :
-        Tuning.LegacyPlateQueue ? 64 : StateVersion;
+        Tuning.LegacyPlateQueue ? 64 : Tuning.LegacyWeaponPools ? 65 : StateVersion;
 
     public byte[] InitialSnapshot()
     {
@@ -107,6 +109,12 @@ public sealed partial class CoopWorld
             Write(parts.AsSpan(), ref destination);
             Write(tiles.AsSpan(DynamicTileCount), ref destination);
         }
+        if (SnapshotVersion >= 66)
+        {
+            Write(links.AsSpan(), ref destination);
+            Write(sockets.AsSpan(), ref destination);
+            Write(hazards.AsSpan(), ref destination);
+        }
     }
 
     public void Load(ReadOnlySpan<byte> source)
@@ -163,6 +171,12 @@ public sealed partial class CoopWorld
             if ((uint)partCount > PartCapacity) throw new InvalidOperationException("Invalid boss part count.");
             Read(parts.AsSpan(), ref source);
             Read(tiles.AsSpan(DynamicTileCount), ref source);
+        }
+        if (SnapshotVersion >= 66)
+        {
+            Read(links.AsSpan(), ref source);
+            Read(sockets.AsSpan(), ref source);
+            Read(hazards.AsSpan(), ref source);
         }
         Array.Clear(handPlans);
         ClearTickFeedback();

@@ -13,6 +13,7 @@ public sealed partial class CoopWorld
 
     private bool IsRecoverable(Arrow arrow)
     {
+        if (arrow.Ejected) return true;
         var settings = ProjectileTuning(arrow);
         if (Tuning.LegacyProjectileSafety && arrow.Ricochet != 0 && (ActionTick < arrow.DeflectUntil || arrow.Harmless != 0 ||
             arrow.Vy * 60 < settings.ArrowDeflectionLethalFallSpeed * Scale ||
@@ -110,6 +111,10 @@ public sealed partial class CoopWorld
             {
                 ReleaseCorpse(slot);
                 ReflectArrow(id, ref arrow);
+                // An immediate block inside a rack must leave its launch overlap
+                // before the reflected shot can register a fresh armor contact.
+                int launch = links[slot].Launcher - 1;
+                if (launch >= PlayerCapacity && TipOverlapsActor(launch, arrow)) arrow.HitMask |= 1 << launch;
             }
             else
                 ResolveArrowHit(slot, id, backShield: true);
@@ -135,6 +140,7 @@ public sealed partial class CoopWorld
             if (!IsTangible(target) || (arrow.HitMask & (1 << target)) != 0 || IsProtectedFromOwnArrow(arrow, target) ||
                 !ArrowZoneContains(target, arrow.X, arrow.Y, tipRadius - inset, strictOverlap: tipRadius != 0))
                 continue;
+            if (a.Kind == ArenaPieceKind.Collector && arrow.Owner >= PlayerCapacity) continue;
             bool dashCanStop = DashCanStopProjectile(target, arrow);
             if (dashCanStop && IsCatchProtected(a))
             {
@@ -206,9 +212,11 @@ public sealed partial class CoopWorld
         if (!Tuning.LegacyProjectileSafety)
             ReleaseCorpse(slot);
         var actor = actors[target];
-        bool guardian = actor.Kind == ArenaPieceKind.Colossus;
-        bool piercedHead = guardian && HitHead(target, arrow.X, arrow.Y, arrow.Vx, arrow.Vy,
-            IsArrowOwner(arrow, arrow.Owner) ? arrow.Owner : -1);
+        var response = ResolveComponent(target, new Strike(slot, IsSpear(arrow) ? ProjectileKind.Spear : ProjectileKind.Arrow,
+            arrow.X, arrow.Y, arrow.Vx, arrow.Vy, IsArrowOwner(arrow, arrow.Owner) ? arrow.Owner : -1));
+        if (response == ComponentResponse.Capture) return;
+        bool guardian = response != ComponentResponse.Ignore;
+        bool piercedHead = response == ComponentResponse.Damage;
         bool shielded = actor.Shield != 0;
         bool armored = actor.Kind == ArenaPieceKind.BellEye && !bellEyeWeakHit;
         bool protectedFromDamage = guardian && !piercedHead || backShield || armored || ActionTick < actor.ProtectedUntil ||
@@ -277,6 +285,7 @@ public sealed partial class CoopWorld
             ReleaseCorpse(slot);
             counters.Pickups++;
             Sounds |= WorldSound.Pickup;
+            links[slot] = default;
             arrow = default;
             return;
         }
@@ -312,7 +321,7 @@ public sealed partial class CoopWorld
             Math.Abs(dy * ux - dx * uy) < halfWidth * ay + halfHeight * ax + arrowHalfThickness * normalScale;
     }
 
-    private static long IntegerSquareRoot(long squared)
+    internal static long IntegerSquareRoot(long squared)
     {
         if (squared == 0)
             return 0;
@@ -369,6 +378,7 @@ public sealed partial class CoopWorld
     {
         var arrow = arrows[caughtSlot];
         ReleaseCorpse(caughtSlot);
+        links[caughtSlot] = default;
         arrows[caughtSlot] = default;
         ref Actor a = ref actors[target];
         a.Ammo++;
@@ -399,6 +409,8 @@ public sealed partial class CoopWorld
     {
         Actor a = actors[id];
         int dx = Difference(a.X, x, Width);
+        if (a.Kind == ArenaPieceKind.Collector)
+            return CollectorPartAt(id, x, y, padding) >= 0;
         if (a.Kind == ArenaPieceKind.Colossus)
         {
             int radius = (HeadRadius + padding) * Scale;

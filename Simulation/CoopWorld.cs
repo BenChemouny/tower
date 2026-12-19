@@ -59,6 +59,8 @@ public sealed partial class CoopWorld : IMovementWorld
         Arena = arena ?? ArenaDefinition.Default;
         // The validated level is shared by offline play, rollback and both replay readers.
         Tuning = Arena.BossSettings is { } settings ? tuning with { Boss = settings } : tuning;
+        if (Arena.BossSettings?.Collector != null && SnapshotVersion < 66)
+            throw new ArgumentException("This replay version cannot represent stored weapons.", nameof(arena));
         if (Arena.BossSettings?.Colossus != null && SnapshotVersion < 64)
             throw new ArgumentException("This replay version cannot represent Colossus parts.", nameof(arena));
         chakramSpeed = FixedMath.SpeedPerTick(tuning.Chakram.FlightSpeedPixelsPerSecond);
@@ -88,6 +90,9 @@ public sealed partial class CoopWorld : IMovementWorld
     {
         Array.Clear(bosses);
         Array.Clear(parts);
+        Array.Clear(links);
+        Array.Clear(sockets);
+        Array.Clear(hazards);
         Array.Clear(handPlans);
         partCount = 0;
         for (int i = 0; i < actors.Length; i++)
@@ -188,6 +193,8 @@ public sealed partial class CoopWorld : IMovementWorld
 
         StepEnemies(assist.Launch);
         StepTiles();
+        if (SnapshotVersion >= 66) StepHazards();
+        if (Tuning.Boss.Collector != null) StepRecovery();
         StepArrows(assist.Flight);
         StepChakrams();
         StepBullets();

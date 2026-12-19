@@ -89,7 +89,13 @@ public sealed partial class CoopWorld
         if (p.Target == 0 || !IsTangible(p.Target - 1)) return;
         var c = Tuning.Boss.Colossus;
         var player = actors[p.Target - 1];
-        int x = player.X + player.Vx * Tuning.Boss.Targeting.LeadTicks - p.Width * Scale / 2;
+        int x = player.X + player.Vx * Tuning.Boss.Targeting.LeadTicks;
+        if (Tuning.Boss.Targeting.Policy is TargetPolicy.Group or TargetPolicy.Region or TargetPolicy.Predicted)
+        {
+            int y = 0;
+            TrackTarget(p.Target, ref x, ref y);
+        }
+        x -= p.Width * Scale / 2;
         p.ToX = Math.Clamp(x, c.LeftX * Scale, c.RightX * Scale);
     }
 

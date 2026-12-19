@@ -140,6 +140,8 @@ internal sealed partial class ArenaView : IDisposable
             DrawMovementGhost(demo);
         var entityLights = lighting == LightingView.Final && display != ArenaDisplay.Hitboxes ? lightingRenderer : null;
         DrawGuardian(world, display, background: false);
+        DrawCollector(world, display);
+        DrawHazards(world);
         if (display != ArenaDisplay.Hitboxes) DrawCorpses(world, entityLights);
         if (effects && display != ArenaDisplay.Hitboxes)
         {

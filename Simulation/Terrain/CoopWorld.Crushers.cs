@@ -85,7 +85,7 @@ public sealed partial class CoopWorld
         for (int id = 0; id < actors.Length; id++)
         {
             var actor = actors[id];
-            if (IsTangible(id) && actor.Kind != ArenaPieceKind.Colossus && actor.Y > lane.Top * Scale &&
+            if (IsTangible(id) && actor.Kind is not (ArenaPieceKind.Colossus or ArenaPieceKind.Collector) && actor.Y > lane.Top * Scale &&
                 actor.Y - BodyHeight(id, actor) * Scale < lane.Bottom * Scale &&
                 OverlapsTileWidth(actor.X, tiles[index].X, BodyWidth(id) * Scale / 2, TileWidth(index) * Scale))
                 return true;

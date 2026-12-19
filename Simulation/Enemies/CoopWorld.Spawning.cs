@@ -160,7 +160,7 @@ public sealed partial class CoopWorld
         for (int id = PlayerCapacity; id < actors.Length; id++)
         {
             ref var actor = ref actors[id];
-            if (actor.Respawn != 0 || actor.SpawnUntil != Tick || actor.Kind == ArenaPieceKind.Colossus)
+            if (actor.Respawn != 0 || actor.SpawnUntil != Tick || actor.Kind is ArenaPieceKind.Colossus or ArenaPieceKind.Collector)
                 continue;
             int width = BodyWidth(id), height = BodyHeight(id, actor);
             if (SpawnOccupied(actor.X, actor.Y, width, height, except: id, tangibleOnly: true) ||
@@ -175,7 +175,7 @@ public sealed partial class CoopWorld
         {
             var other = actors[i];
             int dy = Difference(y, other.Y, Height);
-            if (other.Kind != ArenaPieceKind.Colossus && i != except && other.Respawn == 0 && (!tangibleOnly || IsTangible(i)) && Math.Abs(Difference(x, other.X, Width)) < (width + BodyWidth(i)) * Scale / 2 &&
+            if (other.Kind is not (ArenaPieceKind.Colossus or ArenaPieceKind.Collector) && i != except && other.Respawn == 0 && (!tangibleOnly || IsTangible(i)) && Math.Abs(Difference(x, other.X, Width)) < (width + BodyWidth(i)) * Scale / 2 &&
                 dy > -height * Scale && dy < BodyHeight(i, other) * Scale)
                 return true;
         }

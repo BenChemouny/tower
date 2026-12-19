@@ -26,6 +26,7 @@ internal sealed partial class ArenaView
         verticalPlatform = LoadArt(device, "VerticalPlatform.png");
         falling = LoadArt(device, "FallingPlatform.png");
         breakable = LoadArt(device, "BreakableBlock.png");
+        collector = LoadArt(device, "Collector.png", true);
         colossus = LoadArt(device, "CathedralColossus.png", true);
         crusher = LoadArt(device, "Crusher.png");
         pearl = LoadArt(device, "Pearl.png", true);
@@ -52,7 +53,7 @@ internal sealed partial class ArenaView
         jumpPad = LoadArt(device, "JumpPad.png");
         using var spear = LoadArt(device, "PeltastSpear.png", true);
         shieldFlashMask = LoadArt(device, "PeltastShieldFlash.png", true);
-        for (int i = 0; i < spearSprites.Length; i++) spearSprites[i] = ColorSunwheel(spear, ActorColor(i));
+        for (int i = 0; i < spearSprites.Length; i++) spearSprites[i] = ColorSunwheel(spear, i == CoopWorld.PlayerCapacity ? Color.OrangeRed : ActorColor(i));
         arrowSprites = new Texture2D[CoopWorld.PlayerCapacity + 1];
         for (int owner = 0; owner < arrowSprites.Length; owner++)
             arrowSprites[owner] = MakeArrowSprite(device, ActorColor(owner));
@@ -146,6 +147,7 @@ internal sealed partial class ArenaView
             backdrop.Dispose();
         lightingRenderer.Dispose();
         gateLantern.Dispose();
+        collector.Dispose();
         colossus.Dispose();
         crusher.Dispose();
         breakable.Dispose();

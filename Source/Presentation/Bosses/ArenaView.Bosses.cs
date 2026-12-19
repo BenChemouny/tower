@@ -13,7 +13,7 @@ internal sealed partial class ArenaView
     {
         foreach (ref readonly var boss in world.Bosses)
         {
-            if (boss.Mode is BossMode.Classic or BossMode.Colossus || boss.Stage is not
+            if (boss.Mode is BossMode.Classic or BossMode.Colossus or BossMode.Collector || boss.Stage is not
                 (EncounterStage.Active or EncounterStage.Transition or EncounterStage.Finishing)) continue;
             int tick = world.ActionTick;
             if (boss.Mode == BossMode.Bell) DrawBellSuspension(world, boss, display);
@@ -68,8 +68,34 @@ internal sealed partial class ArenaView
                     }
                 continue;
             }
-            DrawAim(muzzle, boss.LockX, boss.LockY, locked);
-            if (boss.SecondTarget != 0) DrawAim(muzzle, boss.SecondX, boss.SecondY, locked);
+            DrawVolleyAim(world, muzzle, boss.Attack, boss.LockX, boss.LockY, locked);
+            if (boss.SecondTarget != 0) DrawVolleyAim(world, muzzle, boss.Attack, boss.SecondX, boss.SecondY, locked);
+        }
+    }
+
+    private void DrawVolleyAim(CoopWorld world, MotionPoint muzzle, BossAttack attack, int x, int y, bool locked)
+    {
+        var settings = world.Tuning.Boss;
+        if (settings.Pattern == null || settings.Pattern.Shape == Formation.Fan)
+        {
+            DrawAim(muzzle, x, y, locked);
+            return;
+        }
+
+        // Sample the same first pulse as the emitter. In particular, the center
+        // of an even parallel volley is a gap, and radial fire has no aim line.
+        MotionPoint direction = new(FixedMath.Difference(muzzle.X, x, Width), FixedMath.Difference(muzzle.Y, y, Height));
+        if (direction == default) return;
+        for (int i = 0; i < settings.Volley.Rays; i++)
+        {
+            var ray = ProjectileFormation.Ray(muzzle, direction, i, 0, attack, settings.Volley, settings.Pattern);
+            var unit = Vector2.Normalize(new Vector2(ray.Direction.X, ray.Direction.Y));
+            for (int distance = 5; distance <= 36; distance += 5)
+            {
+                int px = FixedMath.Wrap(ray.Origin.X / Scale + (int)(distance * unit.X), Width);
+                int py = FixedMath.Wrap(ray.Origin.Y / Scale + (int)(distance * unit.Y), Height);
+                Box(px, py, 1, 1, locked ? Color.OrangeRed : Color.Gold * .7f);
+            }
         }
     }
 

@@ -11,7 +11,7 @@ internal sealed partial class BrushWorkbench
 {
     private static readonly Color Gold = new(246, 193, 118);
     private (string Name, BossParameter[] Rows)[] BossPages =>
-        model.HasColossus ? BossParameter.ColossusPages : model.HasPrototype ? BossParameter.PrototypePages : BossParameter.Pages;
+        model.HasCollector ? BossParameter.CollectorPages : model.HasColossus ? BossParameter.ColossusPages : model.HasPrototype ? BossParameter.PrototypePages : BossParameter.Pages;
 
     private static string PhaseName(int phase) => phase switch
     {
@@ -40,8 +40,8 @@ internal sealed partial class BrushWorkbench
         bool testing = preview?.FullTest == true;
         bossPage = Math.Min(bossPage, BossPages.Length - 1);
         Label("BOSS LEVEL", 14, 64, 11, Accent, true);
-        Sprite(model.HasColossus ? ArenaPieceKind.Colossus : ArenaPieceKind.BellEye, new Rectangle(12, 86, 45, 40));
-        Label(model.HasColossus ? "Colossus" : "Bell Eye", 64, 92, 19, Text, true);
+        Sprite(model.HasCollector ? ArenaPieceKind.Collector : model.HasColossus ? ArenaPieceKind.Colossus : ArenaPieceKind.BellEye, new Rectangle(12, 86, 45, 40));
+        Label(model.HasCollector ? "Collector" : model.HasColossus ? "Colossus" : "Bell Eye", 64, 92, 19, Text, true);
         Fill(13, 136, 174, 1, Edge);
         int y = 151;
         for (int i = 0; i < BossPages.Length; i++)
@@ -146,7 +146,8 @@ internal sealed partial class BrushWorkbench
             {
                 Label("P1 uses your controls.", x, y, 13, Muted);
                 Label("Other slots stand idle.", x, y + 19, 13, Muted);
-                if (model.HasColossus) Label("Loop repeats one attack.", x, y + 40, 13, Gold);
+                if (model.HasCollector) Label("Scenarios are preview only.", x, y + 41, 13, Gold);
+                else if (model.HasColossus) Label("Loop repeats one attack.", x, y + 40, 13, Gold);
                 else if (model.HasPrototype) Label("Safe hits allow crush deaths.", x, y + 38, 13, Muted);
                 else Label($"Phase {draft.Phase}   {PhaseName(draft.Phase)}", x, y + 48, 14, Gold, true);
             }
@@ -219,6 +220,43 @@ internal sealed partial class BrushWorkbench
         foreach (var bullet in w.Bullets) if (bullet.Expires != 0) active++;
         Row("Tick", w.ActionTick.ToString());
         Row("Stage", boss.Stage.ToString());
+        if (boss.Mode == BossMode.Collector)
+        {
+            int total = CoopWorld.ArrowCapacity + w.Chakrams.Length;
+            int Next(int start)
+            {
+                for (int n = 0; n < total; n++)
+                {
+                    int slot = (start + n) % total;
+                    if (w.Weapon(slot).Phase is not (CoopWorld.WeaponPhase.Empty or CoopWorld.WeaponPhase.Held)) return slot;
+                }
+                return 0;
+            }
+            string Actor(int index) => index < 0 ? "-" : index < 4 ? $"P{index + 1}" : "Collector";
+            inspectedWeapon = Next(inspectedWeapon);
+            var weapon = w.Weapon(inspectedWeapon);
+            Row("Overload", $"{boss.Counter} / {w.Tuning.Boss.Collector.Threshold(w.PlayerCount)}");
+            Row("Shots", boss.AttackNumber.ToString());
+            if (weapon.Phase != CoopWorld.WeaponPhase.Empty)
+            {
+                Row($"#{inspectedWeapon + 1} {weapon.Kind}", weapon.Phase.ToString());
+                Row("Source", Actor(weapon.Source));
+                Row("Control", Actor(weapon.Controller));
+                Row("Recovery", weapon.RecoveryPlayer < 0 ? "Compatible" : Actor(weapon.RecoveryPlayer));
+                if (weapon.Socket >= 0)
+                {
+                    var s = w.Sockets[weapon.Socket];
+                    Row("Rack", w.Parts[s.Part].Target < 0 ? "Left" : "Right");
+                    Row("Age", $"{w.ActionTick - s.Stored} t");
+                    if (s.Release > w.ActionTick && s.Release < s.Deadline)
+                        Row("Release", $"{s.Release - w.ActionTick} t");
+                    else
+                        Row("Eject by", $"{s.Deadline - w.ActionTick} t");
+                }
+            }
+            Button(x, y + 4, 212, 27, "Next projectile", "Cycle deployed weapons", () => inspectedWeapon = Next(inspectedWeapon + 1));
+            return;
+        }
         if (boss.Mode == BossMode.Colossus && w.Parts.Length >= 3)
         {
             Row("Beat", ((Math.Max(1, boss.AttackNumber) - 1) % 5 + 1).ToString());
@@ -286,6 +324,24 @@ internal sealed partial class BrushWorkbench
             Label(info, start + 55, y + 44, 13, Text);
             Fill(start, y + 68, span - 14, 4, Card);
             if (channel.Duration != 0) Fill(start, y + 68, age * (span - 14) / channel.Duration, 4, color);
+        }
+        if (boss.Mode == BossMode.Collector)
+        {
+            var world = p.World;
+            int at = x;
+            int width = (Right - Left - 28) / 3;
+            foreach (var socket in world.Sockets)
+            {
+                if (!socket.Occupied || at > x + width * 2) continue;
+                int end = Math.Min(socket.Release, socket.Deadline);
+                int remain = Math.Max(0, end - world.ActionTick);
+                Label($"{world.Weapon(socket.Weapon - 1).Kind}   {remain} t", at, y + 44, 13, Text);
+                Fill(at, y + 68, width - 14, 4, Card);
+                Fill(at, y + 68, remain * (width - 14) / Math.Max(1, end - socket.Stored), 4, socket.Target == 0 ? Accent : Gold);
+                at += width;
+            }
+            if (at == x) Label(boss.Emitter.Step == BossStep.Recover ? "Core exposed" : "Waiting for a direct hit", x, y + 44, 14, Gold);
+            return;
         }
         if (boss.Mode == BossMode.Colossus)
         {

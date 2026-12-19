@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Tower.Simulation;
 
-public enum ArenaPieceKind { SolidBlock, OneWayPlatform, FallingPlatform, BreakableBlock, HorizontalPlatform, VerticalPlatform, JumpPad, Feather, Player1Spawn, Player2Spawn, Archer, FlyingEye, BellEye, Player3Spawn, Player4Spawn, Glass, Crusher, ArmorArcher, GateLantern, Barrier, Colossus }
+public enum ArenaPieceKind { SolidBlock, OneWayPlatform, FallingPlatform, BreakableBlock, HorizontalPlatform, VerticalPlatform, JumpPad, Feather, Player1Spawn, Player2Spawn, Archer, FlyingEye, BellEye, Player3Spawn, Player4Spawn, Glass, Crusher, ArmorArcher, GateLantern, Barrier, Colossus, Collector }
 // Presentation metadata on authored solids. Order matches the Aseprite atlas.
 public enum GroundStyle { Kilnwall, Moonstone, BriarKeep, RoseWindow, Blackforge }
 public enum CrusherTrigger { Both, Bodies, Arrows }
@@ -68,7 +68,7 @@ public sealed class ArenaDefinition
     };
     public static bool IsArcher(ArenaPieceKind kind) => kind is ArenaPieceKind.Archer or ArenaPieceKind.ArmorArcher;
     public static bool IsEnemySpawn(ArenaPieceKind kind) =>
-        IsArcher(kind) || kind is ArenaPieceKind.FlyingEye or ArenaPieceKind.BellEye or ArenaPieceKind.Colossus;
+        IsArcher(kind) || kind is ArenaPieceKind.FlyingEye or ArenaPieceKind.BellEye or ArenaPieceKind.Colossus or ArenaPieceKind.Collector;
     public static bool IsSpawn(ArenaPieceKind kind) => PlayerSpawnSlot(kind) >= 0 || IsEnemySpawn(kind);
     internal static int DefaultSpawnFacing(int playerSlot) => playerSlot is 1 or 3 ? -1 : 1;
     public static bool CanFlip(ArenaPieceKind kind) => IsMoving(kind) || IsSpawn(kind);
@@ -84,6 +84,7 @@ public sealed class ArenaDefinition
     {
         ArenaPieceKind.Archer or ArenaPieceKind.ArmorArcher => (9, 18),
         ArenaPieceKind.FlyingEye => (12, 10),
+        ArenaPieceKind.Collector => (60, 36),
         ArenaPieceKind.Colossus => (40, 40),
         _ => (36, 30)
     };
@@ -126,13 +127,19 @@ public sealed class ArenaDefinition
         foreach (var piece in all)
         {
             var r = piece.Bounds;
-            if (piece.Kind == ArenaPieceKind.Colossus)
+            if (piece.Kind == ArenaPieceKind.Collector)
+            {
+                if (piece.Boss != BossMode.Collector || BossSettings?.Collector == null || piece.BossLink != 0 ||
+                    enemySpawns.Exists(p => p.Wave == piece.Wave && p.Kind == ArenaPieceKind.Collector))
+                    throw new ArgumentException("Use one unlinked Collector per wave with its own settings.");
+            }
+            else if (piece.Kind == ArenaPieceKind.Colossus)
             {
                 if (piece.Boss != BossMode.Colossus || BossSettings?.Colossus == null ||
                     enemySpawns.Exists(p => p.Wave == piece.Wave && p.Kind == ArenaPieceKind.Colossus))
                     throw new ArgumentException("Use one Colossus per wave with its own hand settings.");
             }
-            else if (!Enum.IsDefined(piece.Boss) || piece.Boss == BossMode.Colossus ||
+            else if (!Enum.IsDefined(piece.Boss) || piece.Boss is BossMode.Colossus or BossMode.Collector ||
                 piece.Boss != BossMode.Classic && piece.Kind != ArenaPieceKind.BellEye)
                 throw new ArgumentException("Boss profile does not match the spawn.");
             if (!Enum.IsDefined(piece.GroundStyle) || piece.Kind != ArenaPieceKind.SolidBlock && piece.GroundStyle != default)
@@ -183,6 +190,7 @@ public sealed class ArenaDefinition
                 case ArenaPieceKind.ArmorArcher:
                 case ArenaPieceKind.Archer:
                 case ArenaPieceKind.FlyingEye:
+                case ArenaPieceKind.Collector:
                 case ArenaPieceKind.Colossus:
                 case ArenaPieceKind.BellEye:
                     if (r.Width != 1 || r.Height != 1)

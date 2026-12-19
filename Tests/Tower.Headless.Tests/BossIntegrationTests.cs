@@ -43,6 +43,7 @@ public sealed partial class BossEncounterTests
 
     [TestCase("coop-v62.replay", 1200, "CF220EA6A0910A5897417AED73E6189744A7050D7D79A2A0D4D8E1A88AE9C93F")]
     [TestCase("bell-v63.replay", 898, "5D136D3E4F411CB48E3258B2C30D621084A9634995AC779C07166303AAFAA1B2")]
+    [TestCase("collector-coop-v66.replay", 1100, "7B055838CA90B710A9B6AE32E0EBE718006E1F954E71841D907377B110DE2AAC")]
     public void HistoricalCoopRecordingStillMatchesEveryConfirmedSnapshot(string file, int total, string digest)
     {
         if (!NativeLibrary.TryLoad("tower_gekko", typeof(GekkoSession).Assembly, null, out var lib))

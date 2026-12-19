@@ -20,6 +20,10 @@ public sealed partial class CoopWorld
     {
         ref var state = ref bosses[id - PlayerCapacity];
         if (state.Stage == EncounterStage.Inactive) return LegacyBellEyeRecovery(actors[id]);
+        if (state.Mode == BossMode.Collector)
+            return state.Emitter.Step == BossStep.Recover && state.OpeningHits < Tuning.Boss.Collector.HitLimit
+                ? (BellEyeRecoveryPhase.Exposed, state.Emitter.Age(ActionTick))
+                : (BellEyeRecoveryPhase.Armored, 0);
         if (state.Mode == BossMode.Classic)
         {
             if (state.RecoveryStart == 0 || actors[id].Respawn != 0) return (BellEyeRecoveryPhase.Exposed, 0);
@@ -39,6 +43,9 @@ public sealed partial class CoopWorld
     {
         ref var state = ref bosses[id - PlayerCapacity];
         if (Tuning.BossInvincible) return false;
+        if (state.Mode == BossMode.Collector)
+            return state.Stage == EncounterStage.Active && state.Emitter.Step == BossStep.Recover &&
+                state.OpeningHits < Tuning.Boss.Collector.HitLimit;
         if (state.Mode == BossMode.Colossus) return state.Stage == EncounterStage.Active;
         if (state.Mode == BossMode.Classic)
             return BossRecovery(id).Phase is BellEyeRecoveryPhase.Exposed or BellEyeRecoveryPhase.Closing;

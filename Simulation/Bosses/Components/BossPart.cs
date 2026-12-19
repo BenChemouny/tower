@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Tower.Simulation;
 
-public enum PartRole { Head, LeftHand, RightHand, Segment }
+public enum PartRole { Head, LeftHand, RightHand, Segment, Core, Rack }
 public enum PartStep { Idle, Delay, Track, Warning, Slam, Rest, Lift, Return, Sweep, Clap, Position, Pull, Hold, Impact, Recoil, Settle }
 
 // Each record has a matching surface in the tile buffer beyond the authored tile range.
@@ -42,7 +42,7 @@ public sealed partial class CoopWorld
         };
         tiles[DynamicTileCount + slot] = new Tile
         {
-            X = x * Scale, Y = y * Scale, Mode = role == PartRole.Head ? 3 : 0
+            X = x * Scale, Y = y * Scale, Mode = role is PartRole.Head or PartRole.Core or PartRole.Rack ? 3 : 0
         };
     }
 
@@ -71,6 +71,8 @@ public sealed partial class CoopWorld
     {
         int index = DynamicTileCount + slot;
         tiles[index].Mode = 3;
+        foreach (ref var hazard in hazards.AsSpan())
+            if (hazard.Part == slot + 1) hazard = default;
         foreach (ref var actor in actors.AsSpan())
             if (actor.LedgeJumpSupport == index + 1) actor.LedgeJumpSupport = 0;
         foreach (ref var arrow in arrows.AsSpan())

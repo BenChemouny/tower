@@ -203,9 +203,10 @@ public sealed partial class CoopWorld
             bool armored = actor.Kind == ArenaPieceKind.ArmorArcher && HitsBackShield(id, tip, bullet.X, bullet.Y, 0);
             bool weak = actor.Kind == ArenaPieceKind.BellEye && (bullet.ContactMask & (1 << id)) == 0 &&
                 BellEyeWeakHit(id, tip, bullet.X, bullet.Y, 0);
-            if (actor.Kind == ArenaPieceKind.Colossus)
+            var response = ResolveComponent(id, new Strike(-1, ProjectileKind.Bullet, x, y, bullet.Vx, bullet.Vy, bullet.Owner));
+            if (response != ComponentResponse.Ignore)
             {
-                if (!HitHead(id, x, y, bullet.Vx, bullet.Vy, bullet.Owner))
+                if (response != ComponentResponse.Damage)
                 {
                     Sounds |= WorldSound.Shield;
                     ReportImpact(ImpactKind.Shield, id, x, y, bullet.Vx, bullet.Vy);

@@ -87,7 +87,7 @@ public sealed partial class CoopWorld
             if (age == duration)
             {
                 BellImpact(id);
-                BellContact(actors[id].X, actors[id].Y, 18 * Scale, 30 * Scale, 0);
+                AreaContact(actors[id].X, actors[id].Y, 18 * Scale, 30 * Scale, 0);
             }
         }
         if (age < duration) return false;
@@ -150,13 +150,7 @@ public sealed partial class CoopWorld
         bool swinging = step is BossStep.Outbound or BossStep.Inbound or BossStep.Return;
         MoveBell(id, destination, swinging || step == BossStep.Slam || age == hit);
         if (age == hit) BellImpact(id);
-        int distance = BellWaveDistance(boss);
-        if (distance >= 0)
-        {
-            int dx = distance * Scale;
-            BellContact(floor.X - dx, floor.Y, TollWaveWidth * Scale / 2, TollWaveHeight * Scale, -3 * Scale);
-            BellContact(floor.X + dx, floor.Y, TollWaveWidth * Scale / 2, TollWaveHeight * Scale, 3 * Scale);
-        }
+        ApplyShockwave(floor, BellWaveDistance(boss), TollWave);
         return swinging || step == BossStep.Raise;
     }
 
@@ -165,8 +159,7 @@ public sealed partial class CoopWorld
         if (boss.Mode != BossMode.Bell || boss.Stage != EncounterStage.Active || boss.Phase != 2) return -1;
         var settings = Tuning.Boss.Toll;
         int age = (ActionTick - boss.PhaseStart) % SwingCycle(settings) - StrikeStart(settings) - StrikeTicks;
-        int distance = age * 3;
-        return age < 0 || distance >= Width / 2 ? -1 : distance;
+        return TollWave.At(age);
     }
 
     private void MoveBell(int id, MotionPoint to, bool dangerous = false)
@@ -181,11 +174,11 @@ public sealed partial class CoopWorld
         if (dy > 0) TryPushActor(id, dy, false, -1, height, width);
         if (!dangerous) return;
         int travel = Difference(oldX, actor.X, Width);
-        BellContact(oldX + travel / 2, Math.Max(actor.Y, oldY), (width * Scale + Math.Abs(travel)) / 2,
+        AreaContact(oldX + travel / 2, Math.Max(actor.Y, oldY), (width * Scale + Math.Abs(travel)) / 2,
             height * Scale + Math.Abs(actor.Y - oldY), travel);
     }
 
-    private void BellContact(int x, int bottom, int halfWidth, int height, int vx)
+    private void AreaContact(int x, int bottom, int halfWidth, int height, int vx)
     {
         for (int i = 0; i < PlayerCount; i++)
         {

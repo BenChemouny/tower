@@ -201,7 +201,7 @@ public sealed partial class CoopWorld
         {
             int slot = order[index];
             ref var ring = ref chakrams[slot];
-            if (ring.Mode == ChakramMode.Held) continue;
+            if (ring.Mode is ChakramMode.Held or ChakramMode.Stored) continue;
             if (ring.Mode == ChakramMode.Exhausted)
             {
                 ref var support = ref chakramSupports[slot];
@@ -324,6 +324,7 @@ public sealed partial class CoopWorld
         Sounds |= WorldSound.Catch;
         if (incoming != destination)
         {
+            TransferRingLink(incoming, destination);
             int thrower = ChakramThrower(destination);
             chakramThrowers[incoming] = thrower == ChakramOwner(incoming) ? 0 : thrower + 1;
             chakrams[incoming] = chakrams[destination];
@@ -331,6 +332,7 @@ public sealed partial class CoopWorld
             int first = order.IndexOf(incoming), second = order.IndexOf(destination);
             (order[first], order[second]) = (destination, incoming);
         }
+        links[ArrowCapacity + destination] = default;
         chakramThrowers[destination] = 0;
         chakramSupports[destination] = default;
         chakrams[destination] = new Chakram { Energy = ChakramEnergy, Controller = catcher };
@@ -363,6 +365,7 @@ public sealed partial class CoopWorld
                 if (Tuning.LegacyDashContacts && !legacy && ring.IgnoreActor == id) ring.IgnoreActor = -1;
                 continue;
             }
+            if (actors[id].Kind == ArenaPieceKind.Collector && ring.Controller >= PlayerCapacity) continue;
             if (id == thrower && ring.Cleared == 0 && (!legacy || Tuning.LegacyProjectileSafety)) continue;
             bool guarding = GuardIntercepts(id, ring.X, ring.Y, ring.Vx, ring.Vy, blocksOnGlass: true);
             if (!guarding && !ArrowZoneContains(id, ring.X, ring.Y, ChakramRadius))
@@ -404,9 +407,12 @@ public sealed partial class CoopWorld
                 ? BellEyeWeakHit(id, contact, previousX, previousY)
                 : BellEyeWeakHit(id, contact, startX, startY, ChakramRadius));
             bool shieldContact = guarding || actors[id].Shield > 0;
-            if (actors[id].Kind == ArenaPieceKind.Colossus)
+            var response = ResolveComponent(id, new Strike(ArrowCapacity + slot, ProjectileKind.Chakram,
+                ring.X, ring.Y, ring.Vx, ring.Vy, ring.Controller));
+            if (response == ComponentResponse.Capture) return true;
+            if (response != ComponentResponse.Ignore)
             {
-                if (!HitHead(id, ring.X, ring.Y, ring.Vx, ring.Vy, ring.Controller))
+                if (response != ComponentResponse.Damage)
                 {
                     Sounds |= WorldSound.Shield;
                     ReportImpact(ImpactKind.Shield, id, ring.X, ring.Y, ring.Vx, ring.Vy);
@@ -417,6 +423,9 @@ public sealed partial class CoopWorld
                 if (guarding && TryPerfectBlock(id, ring.X, ring.Y))
                 {
                     ring.Controller = id;
+                    int launch = links[ArrowCapacity + slot].Launcher - 1;
+                    if (launch >= PlayerCapacity && ArrowZoneContains(launch, ring.X, ring.Y, ChakramRadius))
+                        ring.ContactMask |= 1 << launch;
                     if (!legacy) ring.Cleared = 1;
                     LegacyChakramContact(ref ring, id);
                     ring.BounceTick = ActionTick;

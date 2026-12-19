@@ -49,11 +49,11 @@ The [tutorial rooms](Levels/studies/tutorials) also open in **Level Editor → S
 
 ### World 1 • Vesper Keep
 
-In [PvE](Levels/pve/world1/), climb from **Lantern Gate** through **Rose Nave** and **Bellworks** to face Bell Eye in **High Belfry**. **Cathedral Colossus** in World 1–5 starts with a standalone boss fight. Ride the hands to find new angles as the head grows armor. Paired amber lanterns mark passages that connect across the left and right edges. In Bellworks, take the passage to avoid the crushers or shoot a crusher to trigger it.
+In [PvE](Levels/pve/world1/), climb from **Lantern Gate** through **Rose Nave** and **Bellworks** to face Bell Eye in **High Belfry**. **Cathedral Colossus** in World 1–5 starts with a standalone boss fight. Ride the hands to find new angles as the head grows armor. In **World 1–6**, [The Collector](BOSSES.md#the-collector) catches your weapons and fires them back. Fill the gold charge segments, dodge or block the return shot, then hit the blue core. Paired amber lanterns mark passages that connect across the left and right edges. In Bellworks, take the passage to avoid the crushers or shoot a crusher to trigger it.
 
 In [Crown Court](Levels/pvp/world1/world1-1.json), two to four players compete for a single feather beneath the rose window. The upper and lower starting ledges have cover. Move toward the center for a clear shot or flank through the lantern passage.
 
-The editor and Debug Playground use the numbered filenames. PvE rooms are `world1-1` through `world1-4` in play order. Crown Court is `world1-1` under PvP.
+The editor and Debug Playground use the numbered filenames. PvE rooms are `world1-1` through `world1-6` in play order. Crown Court is `world1-1` under PvP.
 
 ### PvE runs
 
@@ -140,7 +140,7 @@ Open **Tools → Level Editor**. In Archive Rail, use Left/Right to change world
 
 ### Boss levels
 
-In **Level Editor → PvE**, choose a world and select **+ Bell** or **+ Colossus** to start a playable room. For the Colossus, drag the hand grips in **Boss → Hand paths**, then edit the attack order, timing, targeting and armor. Use **Make boss level** to convert an existing PvE draft. Place Bell Eye over a fixed central platform in **Arena**. Open **Boss** to tune the Awakening, Pendulum and Last Toll phases, adjust party balance or start a preview in any phase. **Save** stores the fight with this level. See [Boss levels](BOSSES.md) for controls and playback.
+In **Level Editor → PvE**, choose a world and select **+ Bell**, **+ Colossus** or **+ Collector** to start a playable room. For the Collector, use **Boss → Preview → Scenario** to load a rack, then inspect the captured weapons under **Diagnostics**. For the Colossus, drag the hand grips in **Boss → Hand paths**, then edit the attack order, timing, targeting and armor. Use **Make boss level** to convert an existing PvE draft. Place Bell Eye over a fixed central platform in **Arena**. Open **Boss** to tune the Awakening, Pendulum and Last Toll phases, adjust party balance or start a preview in any phase. **Save** stores the fight with this level. See [Boss levels](BOSSES.md) for controls and playback.
 
 ### Place and inspect objects
 

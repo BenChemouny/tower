@@ -87,6 +87,10 @@ Player shots favor angular alignment among eligible visible candidates, then sho
 
 [State layout](Simulation/Rollback/CoopWorld.State.cs) · [Arrows](Simulation/Combat/CoopWorld.Arrows.cs) · [Contact rules](Simulation/Combat/CoopWorld.ArrowHits.cs) · [Seeking](Simulation/Combat/CoopWorld.ArrowSeeking.cs) · [Rings](Simulation/Combat/CoopWorld.Chakram.cs) · [Bullets](Simulation/Combat/CoopWorld.Bullets.cs)
 
+### The Collector
+
+Direct hits store the original projectile in a socket. Loose, exhausted, embedded and boss-controlled weapons cannot charge armor. A normal release transfers control to the Collector. The source and recovery rights survive. A Perfect Block transfers control to the defender. The reflected projectile must reach the armor or open core to count. A broken rack, overload, storage deadline or encounter teardown safely ejects the weapon. Ricochet 5 is a harmless arrow or spear return. Rings use exhaustion.
+
 ## Projectile pairs
 
 Each unordered pair appears once. These rows assume active, eligible shots. Only bullet pairs check the current sides after a Perfect Block. **Pass** means neither object changes from that contact.
@@ -128,6 +132,8 @@ Shaft clashes require two flying, cleared, dangerous, unattached shots outside i
 | Falling Platform, countdown | Stick | Stick | Bounce | Rest | Break | Solid until countdown ends. Cannot restart it. |
 | Falling Platform, falling | Stick and ride | Stick and ride | Bounce | Ride top | Break | No ordinary body blocking. Descent can hit bodies underneath. |
 | Falling Platform, gone | Pass | Pass | Pass | Fall | Pass | Empty. No regeneration on player respawn or wave change. |
+| Collector armor | Capture | Capture | Capture | Pass | Pass | Pass. A full rack deflects. A vulnerable lock drops its contents. |
+| Collector core, open | Damage | Damage | Damage | Pass | Pass | Pass. Two hits per opening by default. |
 | Colossus head | Plate the hit sector | Plate the hit sector | Plate the hit sector | Pass | Reflected shots plate the hit sector | Pass. Armored sectors block all weapons. |
 | Colossus fist | Stick and ride | Stick and ride | Bounce | Ride top | Break | Indestructible moving solid. Safe to dash into, ride or climb. |
 | Crusher body, all six phases | Stick and ride | Stick and ride | Bounce | Ride top | Break | Solid. See slam and return rules below. |

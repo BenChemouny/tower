@@ -133,6 +133,64 @@ internal sealed record BossParameter(string Name, Func<BossDraft, int> Read, Fun
             (d, v) => d.WithParty(d.Party with { Targets = Math.Min(v, d.Players) }), 1, 2),
     ];
 
+    private static readonly BossParameter[] Region =
+    [
+        new("Region X", d => d.Pattern.RegionX, (d, v) => d.WithPattern(d.Pattern with { RegionX = v }), 0, 419),
+        new("Region Y", d => d.Pattern.RegionY, (d, v) => d.WithPattern(d.Pattern with { RegionY = v }), 0, 239),
+    ];
+
+    internal static readonly (string Name, BossParameter[] Rows)[] CollectorPages =
+    [
+        ("Preview",
+        [
+            new("Players", d => d.Players, (d, v) => d with { Players = v }, 1, 4),
+            new("Phase", d => d.Phase, (d, v) => d with { Phase = v }, 1, 3),
+            .. PlayerOptions,
+            new("Scenario", d => (int)d.Storage, (d, v) => d with { Storage = (StoragePreview)v }, Labels: Enum.GetNames<StoragePreview>()),
+        ]),
+        ("Balance",
+        [
+            new("Health", d => d.Party.Health, (d, v) => d.WithParty(d.Party with { Health = v }), 3, 999),
+            new("Exposed", d => d.Party.Recovery, (d, v) => d.WithParty(d.Party with { Recovery = v })),
+            Party[1],
+            new("Phase 2 %", d => d.Settings.PhaseTwoPercent,
+                (d, v) => d with { Settings = d.Settings with { PhaseTwoPercent = Math.Max(v, d.Rack.LastPhasePercent + 1) } }, 2, 99),
+            new("Phase 3 %", d => d.Rack.LastPhasePercent, (d, v) => d.WithRack(d.Rack with { LastPhasePercent = Math.Min(v, d.Settings.PhaseTwoPercent - 1) }), 1, 98),
+        ]),
+        ("Storage",
+        [
+            new("Slots 1P", d => d.Rack.Capacity, (d, v) => d.WithRack(d.Rack with { Capacity = v }), 1, 6),
+            new("Charge 1P", d => d.Rack.Overload, (d, v) => d.WithRack(d.Rack with { Overload = v }), 1, 12),
+            new("Hit cap", d => d.Rack.HitLimit, (d, v) => d.WithRack(d.Rack with { HitLimit = v }), 1, 12),
+            new("Deadline", d => d.Rack.Deadline, (d, v) => d.WithRack(d.Rack with { Deadline = Math.Max(v, d.Rack.WarningTicks + d.Rack.SpearWindup + 1) }), 2, 600),
+            new("Rescue", d => d.Rack.RecoveryTicks, (d, v) => d.WithRack(d.Rack with { RecoveryTicks = v }), 60, 1800),
+        ]),
+        ("Racks",
+        [
+            new("Offset", d => d.Rack.RackOffset, (d, v) => d.WithRack(d.Rack with { RackOffset = v }), 16, 42),
+            new("Width", d => d.Rack.RackWidth, (d, v) => d.WithRack(d.Rack with { RackWidth = v }), 10, 24),
+            new("Height", d => d.Rack.RackHeight, (d, v) => d.WithRack(d.Rack with { RackHeight = v }), 16, 40),
+            new("Lock HP", d => d.Rack.LockHealth, (d, v) => d.WithRack(d.Rack with { LockHealth = v }), 1, 6),
+            new("Repair", d => d.Rack.RepairTicks, (d, v) => d.WithRack(d.Rack with { RepairTicks = v }), 1, 1800),
+        ]),
+        ("Release",
+        [
+            new("Hold", d => d.Rack.HoldTicks, (d, v) => d.WithRack(d.Rack with { HoldTicks = v }), 1, 1800),
+            new("Warning", d => d.Rack.WarningTicks, (d, v) => d.WithRack(d.Rack with { WarningTicks = Math.Min(v, d.Rack.Deadline - d.Rack.SpearWindup - 1) }), 1, 599),
+            new("Spear +", d => d.Rack.SpearWindup, (d, v) => d.WithRack(d.Rack with { SpearWindup = Math.Min(v, d.Rack.Deadline - d.Rack.WarningTicks - 1) }), 0, 120),
+            new("Spacing", d => d.Rack.ReleaseGap, (d, v) => d.WithRack(d.Rack with { ReleaseGap = v }), 1, 1800),
+        ]),
+        ("Speed",
+        [
+            new("Arrow", d => d.Rack.ArrowSpeed, (d, v) => d.WithRack(d.Rack with { ArrowSpeed = v }), 90, 600),
+            new("Spear", d => d.Rack.SpearSpeed, (d, v) => d.WithRack(d.Rack with { SpearSpeed = v }), 90, 600),
+            new("Chakram", d => d.Rack.RingSpeed, (d, v) => d.WithRack(d.Rack with { RingSpeed = v }), 90, 600),
+        ]),
+        ("Hover", Hover),
+        ("Targeting", [.. Targeting, .. Region]),
+        ("Diagnostics", []),
+    ];
+
     internal static readonly (string Name, BossParameter[] Rows)[] Pages =
     [
         ("Preview",
@@ -150,6 +208,12 @@ internal sealed record BossParameter(string Name, Func<BossDraft, int> Read, Fun
             .. Party
         ]),
         ("Awakening", Volley),
+        ("Formation",
+        [
+            new("Shape", d => (int)d.Pattern.Shape, (d, v) => d.WithPattern(d.Pattern with { Shape = (Formation)v }), Labels: Enum.GetNames<Formation>()),
+            new("Turn deg", d => d.Pattern.TurnDegrees, (d, v) => d.WithPattern(d.Pattern with { TurnDegrees = v }), -180, 180),
+            .. Region
+        ]),
         ("Pendulum",
         [
             new("Health %", d => d.Settings.PhaseTwoPercent,
@@ -238,7 +302,7 @@ internal sealed record BossParameter(string Name, Func<BossDraft, int> Read, Fun
         ]),
         ("Balance",
         [
-            new("Cycles ×8", d => d.Party.Health / 8, (d, v) => d.WithParty(d.Party with { Health = v * 8 }), 1, 124),
+            new("Cycles x8", d => d.Party.Health / 8, (d, v) => d.WithParty(d.Party with { Health = v * 8 }), 1, 124),
             Party[0],
             new("Shatter", d => d.Stroke.ShatterTicks, (d, v) => d.WithStroke(d.Stroke with { ShatterTicks = v }), 1, 1800),
             new("Phase 2 %", d => d.Settings.PhaseTwoPercent,
@@ -306,7 +370,7 @@ internal sealed record BossParameter(string Name, Func<BossDraft, int> Read, Fun
             new("Stagger", d => d.Settings.Colossus.OffsetTicks,
                 (d, v) => d.WithGuardian(d.Settings.Colossus with { OffsetTicks = v }), 1, 1800),
         ]),
-        ("Targeting", [Targeting[0], Targeting[2], Targeting[3], Targeting[4]]),
+        ("Targeting", [Targeting[0], Targeting[2], Targeting[3], Targeting[4], .. Region]),
         ("Diagnostics", []),
     ];
 }

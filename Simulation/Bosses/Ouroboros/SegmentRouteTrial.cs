@@ -11,10 +11,14 @@ public sealed partial class CoopWorld
     private bool IsSegment(int index) =>
         index >= DynamicTileCount && parts[index - DynamicTileCount].Role == PartRole.Segment;
 
-    internal void FixtureStartSegmentRoute()
+    private const int ChargeSpacing = 15, ChargePeriod = SegmentCount * ChargeSpacing;
+
+    internal void FixtureStartSegmentRoute(bool combat = false)
     {
         if (partCount != 0 || SnapshotVersion < 64)
             throw new InvalidOperationException("Start the route in an empty v64 encounter.");
+        if (combat && SnapshotVersion < 66)
+            throw new InvalidOperationException("Combat routes need the v66 hazard pool.");
         for (int i = 0; i < SegmentCount; i++)
         {
             var point = SegmentPoint(-i * SegmentSpacing, 0);
@@ -22,6 +26,33 @@ public sealed partial class CoopWorld
             parts[i].Start = ActionTick;
             parts[i].Health = 2;
         }
+        if (!combat) return;
+        parts[0].Duration = ChargePeriod;
+        PlanCharge(0);
+    }
+
+    private void PlanCharge(int age)
+    {
+        // Chain from the head. A severed link leaves downstream riders safe.
+        if (age % ChargeSpacing != 0) return;
+        int slot = 1 + age / ChargeSpacing;
+        if (slot >= SegmentCount) return;
+        for (int i = 0; i <= slot; i++)
+            if (parts[i].Health == 0) return;
+        // Conductive plates keep a live surface for one extra beat.
+        int active = slot is 2 or 5 ? 2 * ChargeSpacing : ChargeSpacing;
+        AddHazard(new(0, -5, parts[slot].Width, 6), ChargeSpacing, active, 3, part: slot);
+    }
+
+    private bool SegmentVulnerable(int slot)
+    {
+        if (parts[0].Duration == 0) return true;
+        return slot switch
+        {
+            0 => (ActionTick - parts[0].Start) % ChargePeriod >= 5 * ChargeSpacing,
+            3 or 6 or 7 => true,
+            _ => false
+        };
     }
 
     // Arc length in unwrapped pixels. The first turn crosses X, the lower fork
@@ -39,6 +70,7 @@ public sealed partial class CoopWorld
     {
         ref var head = ref parts[0];
         int distance = ActionTick - head.Start;
+        if (head.Duration > 0) PlanCharge(distance % head.Duration);
         // Only the leader samples the fork. Its stored decision survives a
         // restore, a player changing direction, or destruction of the lead slot.
         if (distance >= 40 && head.Target == 0)
@@ -68,6 +100,10 @@ public sealed partial class CoopWorld
         ref var part = ref parts[slot];
         if (part.Health == 0 || --part.Health > 0) return false;
         RemovePart(slot);
+        // The next plate may already be telegraphing this pulse.
+        if (parts[0].Duration > 0)
+            foreach (ref var h in hazards.AsSpan())
+                if (h.Part > slot + 1 && StageOf(h) == HazardStage.Warning) h = default;
         Sounds |= WorldSound.Break;
         return true;
     }

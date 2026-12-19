@@ -21,6 +21,7 @@ internal sealed partial class BrushWorkbench
     private ArenaDisplay previewDisplay;
     private ArenaPresentation bossPresentation;
     private bool bossOpen, bossLoop, regularArmed;
+    private int inspectedWeapon;
     private int bossPage, previewWave, previewSpeed, previewDelay, previewForecast;
     private int[] bossWaves = [];
     private BossDraft BossValues => previewOptions with { Settings = model.BossSettings };
@@ -32,6 +33,7 @@ internal sealed partial class BrushWorkbench
         previewDisplay = model.HasPrototype ? ArenaDisplay.Overlay : ArenaDisplay.Sprites;
         previewSpeed = 1;
         previewDelay = previewForecast = previewWave = bossPage = 0;
+        inspectedWeapon = 0;
         previewOptions = new BossDraft(GameplayConfiguration.Current.Boss);
         if (model.IsBossLevel) ShowBoss();
     }
@@ -167,7 +169,7 @@ internal sealed partial class BrushWorkbench
     {
         try
         {
-            ChangeBossField(BossValues with { Settings = model.HasColossus ? ColossusSettings.Defaults() : BossConfiguration.Read() });
+            ChangeBossField(BossValues with { Settings = model.HasCollector ? CollectorSettings.Defaults() : model.HasColossus ? ColossusSettings.Defaults() : BossConfiguration.Read() });
             Message("Loaded BellEye.json into this level. Save to keep the changes.");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)

@@ -6,6 +6,11 @@ internal sealed record BossDraft(BossTuning Settings)
 {
     public BossPreviewMode Sample { get; init; }
     public int Players { get; init; } = 1;
+    public StoragePreview Storage { get; init; }
+    public PatternSettings Pattern => Settings.Pattern ?? new();
+    public BossDraft WithPattern(PatternSettings p) => this with { Settings = Settings with { Pattern = p == new PatternSettings() ? null : p } };
+    public CollectorSettings Rack => Settings.Collector;
+    public BossDraft WithRack(CollectorSettings c) => this with { Settings = Settings with { Collector = c } };
     public int Beat { get; init; } = 1;
     public StrokeSettings Stroke => Settings.Colossus.Stroke ?? new();
     public BossDraft WithStroke(StrokeSettings s) => WithGuardian(Settings.Colossus with { Stroke = s });

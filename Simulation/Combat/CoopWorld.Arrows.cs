@@ -16,7 +16,7 @@ public sealed partial class CoopWorld
         for (int i = 0; i < arrows.Length; i++)
         {
             ref Arrow a = ref arrows[i];
-            if (a.Mode == 0 || ActionTick < a.ImpactHoldUntil)
+            if (a.Mode is 0 or StoredArrow || ActionTick < a.ImpactHoldUntil)
                 continue;
             if (!Tuning.LegacyProjectileSafety && a.Mode == 1 &&
                 corpses[i].Phase == CorpsePhase.Attached && FullyFaded(corpses[i]))
@@ -153,7 +153,9 @@ public sealed partial class CoopWorld
     private bool HitBreakable(int surface, bool pierce = false, int arrow = -1)
     {
         if (surface > DynamicTileCount)
-            return IsSegment(surface - 1) && (arrow < 0 || arrows[arrow].SeekTarget != -1 && CanInterceptProjectile(arrow))
+            return SurfaceResponse(surface - 1 - DynamicTileCount, arrow < 0 ? ProjectileKind.Chakram :
+                arrows[arrow].Kind) == ComponentResponse.Damage &&
+                (arrow < 0 || arrows[arrow].SeekTarget != -1 && CanInterceptProjectile(arrow))
                 && StrikeSegment(surface - 1 - DynamicTileCount);
         if (surface <= 0 || Arena.Dynamic[surface - 1].Kind != ArenaPieceKind.BreakableBlock)
             return false;

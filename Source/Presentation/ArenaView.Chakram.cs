@@ -61,6 +61,7 @@ internal sealed partial class ArenaView
             return ActorColor(world.ChakramThrower(slot));
         if (ring.Mode == CoopWorld.ChakramMode.Exhausted && !world.Tuning.LegacyChakramImmunity)
             return ActorColor(CoopWorld.ChakramOwner(slot));
+        if (ring.Controller >= CoopWorld.PlayerCapacity) return Color.OrangeRed;
         return ring.Controller < 0 ? Color.Silver : ActorColor(ring.Controller);
     }
 
@@ -70,7 +71,7 @@ internal sealed partial class ArenaView
         for (int slot = 0; slot < world.Chakrams.Length; slot++)
         {
             var ring = world.Chakrams[slot];
-            if (ring.Mode == CoopWorld.ChakramMode.Held) continue;
+            if (ring.Mode is CoopWorld.ChakramMode.Held or CoopWorld.ChakramMode.Stored) continue;
             bool active = ring.Mode == CoopWorld.ChakramMode.Flying;
             Color color = ChakramColor(world, slot);
             int age = world.ActionTick - ring.LaunchTick;

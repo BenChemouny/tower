@@ -120,6 +120,7 @@ internal sealed partial class BrushWorkbench
             for (int i = 0; i < shelf.Kinds.Length; i++)
             {
                 var kind = shelf.Kinds[i];
+                if (model.HasCollector && kind == ArenaPieceKind.BellEye) kind = ArenaPieceKind.Collector;
                 if (model.HasColossus && kind == ArenaPieceKind.BellEye) kind = ArenaPieceKind.Colossus;
                 var r = new Rectangle(startX + i % 4 * 45, row + i / 4 * 48, 40, 43);
                 Tile(r, tool == Tool.Brush && brush == kind, Name(kind), () => SelectBrush(kind));

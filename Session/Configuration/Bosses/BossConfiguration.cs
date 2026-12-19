@@ -71,6 +71,22 @@ internal static class BossConfiguration
         Require(h != null && Ticks(h.Raise) && Ticks(h.Track) && Ticks(h.Warning) && Ticks(h.Slam) &&
             Ticks(h.Rest) && Ticks(h.Return) && h.TrackSpeed is >= 1 and <= 20 && Enum.IsDefined(h.RiseCurve) &&
             Enum.IsDefined(h.SlamCurve) && Enum.IsDefined(h.ReturnCurve), "hand");
+        if (value.Pattern is { } pattern)
+            Require(Enum.IsDefined(pattern.Shape) && pattern.TurnDegrees is >= -180 and <= 180 &&
+                pattern.RegionX is >= 0 and < CoopWorld.Width && pattern.RegionY is >= 0 and < CoopWorld.Height, "pattern");
+        if (value.Collector is { } rack)
+        {
+            Require(value.Colossus == null && rack.Capacity is >= 1 and <= CoopWorld.SocketCapacity &&
+                Ticks(rack.HoldTicks) && Ticks(rack.WarningTicks) && rack.SpearWindup is >= 0 and <= 120 &&
+                rack.Deadline is >= 2 and <= 600 && rack.WarningTicks + rack.SpearWindup < rack.Deadline &&
+                rack.RecoveryTicks is >= 60 and <= 1800 && Ticks(rack.ReleaseGap), "storage timings");
+            Require(rack.RackOffset is >= 16 and <= 42 && rack.RackWidth is >= 10 and <= 24 &&
+                rack.RackHeight is >= 16 and <= 40 && rack.LockHealth is >= 1 and <= 6 && Ticks(rack.RepairTicks) &&
+                rack.ArrowSpeed is >= 90 and <= 600 && rack.SpearSpeed is >= 90 and <= 600 &&
+                rack.RingSpeed is >= 90 and <= 600, "storage components");
+            Require(rack.Overload is >= 1 and <= 12 && rack.HitLimit is >= 1 and <= 12 &&
+                rack.LastPhasePercent > 0 && rack.LastPhasePercent < value.PhaseTwoPercent, "overload");
+        }
         if (value.Colossus is { } c)
         {
             if (c.Stroke is { } stroke)

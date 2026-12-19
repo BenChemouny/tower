@@ -3,6 +3,13 @@ using System.Linq;
 using Tower.App;
 using Tower.Diagnostics;
 
+if (args.Length == 2 && args[0] == "--capture-bosses")
+{
+    using var capture = new BossCapture(args[1]);
+    capture.Run();
+    return 0;
+}
+
 if (args.Length > 0 && args[0] is "--test-peer" or "--verify-replay" or "--check-simulation" or "--check-steam")
     return CoopDiagnostics.Run(args);
 

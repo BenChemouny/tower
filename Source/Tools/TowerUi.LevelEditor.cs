@@ -33,7 +33,7 @@ internal sealed partial class TowerUi
     {
         "Solid Block", "One-Way Platform", "Falling Platform", "Breakable Block",
         "Horizontal Platform", "Vertical Platform", "Jump Pad", "Feather", "Player 1 Spawn", "Player 2 Spawn",
-        "Archer", "Flying Eye", "Bell Eye", "Player 3 Spawn", "Player 4 Spawn", "Glass", "Crusher", "Armor Archer", "Gate Lantern", "Barrier", "Colossus"
+        "Archer", "Flying Eye", "Bell Eye", "Player 3 Spawn", "Player 4 Spawn", "Glass", "Crusher", "Armor Archer", "Gate Lantern", "Barrier", "Colossus", "Collector"
     };
 
     public Rectangle EditorBounds => workbench.Arena;

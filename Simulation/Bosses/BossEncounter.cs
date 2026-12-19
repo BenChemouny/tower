@@ -23,7 +23,7 @@ public struct BossState
 
     public readonly bool Pending => Stage is EncounterStage.Introduction or EncounterStage.Active
         or EncounterStage.Transition or EncounterStage.Finishing;
-    public readonly bool BackgroundBody => Mode == BossMode.Colossus || FreeSwing;
+    public readonly bool BackgroundBody => Mode is BossMode.Colossus or BossMode.Collector || FreeSwing;
     public readonly bool OpenCore => Mode == BossMode.Bell && Phase == 3;
     public readonly bool FreeSwing => Mode == BossMode.Bell && (Phase >= 2 || Stage == EncounterStage.Transition);
 }
@@ -42,10 +42,10 @@ public sealed partial class CoopWorld
     {
         ref var state = ref bosses[id - PlayerCapacity];
         state = default;
-        if (Tuning.LegacyBossActors || actors[id].Kind is not (ArenaPieceKind.BellEye or ArenaPieceKind.Colossus))
+        if (Tuning.LegacyBossActors || actors[id].Kind is not (ArenaPieceKind.BellEye or ArenaPieceKind.Colossus or ArenaPieceKind.Collector))
             return;
         // Preview filters leave the authored level and its terrain slots untouched.
-        if (mode is not (BossMode.Classic or BossMode.Colossus))
+        if (mode is not (BossMode.Classic or BossMode.Colossus or BossMode.Collector))
         {
             if (Tuning.BossPreview == BossPreviewMode.Classic) mode = BossMode.Classic;
             else if (Tuning.BossPreview == BossPreviewMode.Bell && mode != BossMode.Bell) mode = BossMode.Trial;
@@ -78,10 +78,11 @@ public sealed partial class CoopWorld
             return;
         }
         state.Phase = state.Mode == BossMode.Classic ? 1 :
-            Math.Clamp(Tuning.StartBossPhase, 1, state.Mode is BossMode.Bell or BossMode.Colossus ? 3 : 2);
+            Math.Clamp(Tuning.StartBossPhase, 1, state.Mode is BossMode.Bell or BossMode.Colossus or BossMode.Collector ? 3 : 2);
         if (state.HandSlot != 0) BeginHand(ref state, BossStep.Raise, Tuning.Boss.Hand.Raise);
         state.PhaseStart = ActionTick;
         state.Stage = EncounterStage.Active;
+        if (state.Mode == BossMode.Collector) SpawnCollector(id);
         if (state.Mode == BossMode.Colossus)
         {
             SpawnColossus(id);
@@ -106,6 +107,7 @@ public sealed partial class CoopWorld
     {
         ref var state = ref bosses[id - PlayerCapacity];
         if (!state.Pending) return;
+        if (state.Mode == BossMode.Collector) RetireCollector(id);
         if (state.Mode == BossMode.Colossus) RetireParts(id);
         state.Emitter = state.Motion = default;
         state.FinishUntil = ActionTick + (state.Mode == BossMode.Classic ? 0 : Tuning.Boss.FinaleTicks);
@@ -120,9 +122,11 @@ public sealed partial class CoopWorld
         {
             if (state.Stage == EncounterStage.Finishing && ActionTick >= state.FinishUntil)
                 state.Stage = EncounterStage.Completed;
+            if (state.Stage == EncounterStage.Active && state.Mode == BossMode.Collector)
+                ResolveCollector(ref state);
             if (state.Stage == EncounterStage.Active && state.Mode == BossMode.Colossus)
                 UpdateColossusPhase(ref state);
-            if (state.Stage == EncounterStage.Active && state.Mode is not (BossMode.Classic or BossMode.Colossus) &&
+            if (state.Stage == EncounterStage.Active && state.Mode is not (BossMode.Classic or BossMode.Colossus or BossMode.Collector) &&
                 (state.Phase == 1 || state.Mode == BossMode.Bell && state.Phase == 2) &&
                 actors[state.ActorSlot].Health <= Threshold(state))
             {
@@ -152,6 +156,7 @@ public sealed partial class CoopWorld
         foreach (ref var state in bosses.AsSpan())
         {
             if (!state.Pending) continue;
+            if (state.Mode == BossMode.Collector) RetireCollector(state.ActorSlot);
             if (state.Mode == BossMode.Colossus) RetireParts(state.ActorSlot);
             state.Stage = EncounterStage.Failed;
         }

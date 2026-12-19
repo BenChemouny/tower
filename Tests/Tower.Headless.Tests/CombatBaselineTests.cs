@@ -8,6 +8,29 @@ namespace Tower.Headless.Tests;
 
 public class CombatBaselineTests
 {
+    [Test]
+    public void PreviousColossusHasNoCustodyExtension()
+    {
+        var replay = new Tower.Session.Playback.PracticeReplay.Playback(File.ReadAllBytes(Path.Combine(
+            TestContext.CurrentContext.TestDirectory, "Baseline", "colossus-v65.replay")));
+        Assert.That(replay.World.SnapshotSize, Is.EqualTo(24_792));
+        replay.Seek(650);
+        replay.Seek(26);
+        replay.Seek(replay.FrameCount);
+    }
+
+    [Test]
+    public void RecoveryAndControlAreIndependent()
+    {
+        var w = new CoopWorld(GameplayConfiguration.Current, chakramMask: 1);
+        w.FixtureChakrams[0] = new() { Mode = CoopWorld.ChakramMode.Flying, Controller = 1 };
+        var r = w.Weapon(CoopWorld.ArrowCapacity);
+        Assert.That((r.Source, r.Controller, r.RecoveryPlayer, r.Possessor), Is.EqualTo((0, 1, 0, -1)));
+        w.FixtureArrows[0] = new() { Mode = 2, OriginalOwner = 1, Owner = 0, SupportTile = 3 };
+        var a = w.Weapon(0);
+        Assert.That((a.Source, a.Controller, a.Support, a.RecoveryPlayer), Is.EqualTo((1, 0, 2, -1)));
+    }
+
     // Pin full pre-possession snapshots, not just the restore round trip.
     [TestCase(0, 0, 1, "5F1DE9025FF4DACDF9F3602267500084ABB4FCF9C50D969751777523254C1154")]
     [TestCase(15, 0, 1, "F4EE80DAD9B512B28E1A2AE881474D0E09248F532C666AC83E2548CC4DBE383B")]
@@ -36,7 +59,9 @@ public class CombatBaselineTests
             }
             w.Step(input);
             w.Save(bytes);
-            sha.AppendData(bytes);
+            // C1 appends custody and hazard records after the complete v65 payload.
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes, 65);
+            sha.AppendData(bytes.AsSpan(0, 24_792));
         }
         Assert.That(w.Stats.Shots, Is.Positive);
         Assert.That(Convert.ToHexString(sha.GetHashAndReset()), Is.EqualTo(expected));

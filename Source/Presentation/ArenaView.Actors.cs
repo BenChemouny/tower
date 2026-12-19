@@ -14,7 +14,7 @@ internal sealed partial class ArenaView
         for (int i = 0; i < world.Actors.Length; i++)
         {
             var actor = world.Actors[i];
-            if (actor.Kind == ArenaPieceKind.Colossus) continue;
+            if (actor.Kind is ArenaPieceKind.Colossus or ArenaPieceKind.Collector) continue;
             if (actor.Respawn != 0 && world.UsesCorpse(i)) continue;
             if (i >= CoopWorld.PlayerCapacity && world.Tick < actor.SpawnStart)
                 continue;
@@ -77,7 +77,7 @@ internal sealed partial class ArenaView
         for (int i = 0; i < world.Arrows.Length; i++)
         {
             var arrow = world.Arrows[i];
-            if (arrow.Mode == 0)
+            if (arrow.Mode is 0 or CoopWorld.StoredArrow)
                 continue;
             if (display != ArenaDisplay.Hitboxes)
                 DrawWrappedArrow(feedback?.DrawnArrow(i, arrow) ?? arrow, world, drawSprite: true, predicted, lights: lights);
@@ -108,7 +108,7 @@ internal sealed partial class ArenaView
                 }
         }
         foreach (var arrow in world.Arrows)
-            if (arrow.Mode != 0)
+            if (arrow.Mode is not (0 or CoopWorld.StoredArrow))
                 DrawWrappedArrow(arrow, world, drawSprite: true, predicted: false, tint: MovementGhostColor * .65f);
     }
 
@@ -134,7 +134,10 @@ internal sealed partial class ArenaView
                     continue;
                 if (drawSprite)
                 {
-                    var sprite = world.IsSpear(arrow) ? spearSprites[arrow.Owner] : arrowSprites[Math.Min(arrow.Owner, CoopWorld.PlayerCapacity)];
+                    int color = Math.Min(arrow.Ejected ? arrow.OriginalOwner : arrow.Owner, CoopWorld.PlayerCapacity);
+                    var sprite = world.IsSpear(arrow) ? spearSprites[color] : arrowSprites[color];
+                    if (arrow.Ejected && arrow.Mode == 1 && arrow.Vy < CoopWorld.Scale && !predicted)
+                        Outline(position, -3, -3, 7, 7, Color.Aquamarine * .8f);
                     batch.Draw(sprite, position, null, arrowColor, rotation,
                         new Vector2(sprite.Width * tipAnchor, sprite.Height / 2f),
                         new Vector2(length / sprite.Width, 2 * halfThickness / sprite.Height), SpriteEffects.None, 0);

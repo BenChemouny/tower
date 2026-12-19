@@ -5,7 +5,7 @@ namespace Tower.Simulation;
 
 public sealed partial class CoopWorld
 {
-    public static bool IsFlyer(ArenaPieceKind kind) => kind is ArenaPieceKind.FlyingEye or ArenaPieceKind.BellEye or ArenaPieceKind.Colossus;
+    public static bool IsFlyer(ArenaPieceKind kind) => kind is ArenaPieceKind.FlyingEye or ArenaPieceKind.BellEye or ArenaPieceKind.Colossus or ArenaPieceKind.Collector;
     public int BodyHeight(int id, Actor actor) => IsBellCore(id) ? BellCoreSize : IsFlyer(actor.Kind) ? ArenaDefinition.EnemySpawnSize(actor.Kind).Height :
         actor.Duck != 0 ? CrouchHeight : ActorHeight;
     public int BodyWidth(int id) => IsBellCore(id) ? BellCoreSize : IsFlyer(actors[id].Kind) ? ArenaDefinition.EnemySpawnSize(actors[id].Kind).Width : ActorWidth;

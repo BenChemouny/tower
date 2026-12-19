@@ -186,6 +186,7 @@ internal static partial class CoopDiagnostics
             // Let the first Flying Eye fire before the script tries to clear the waves.
             int elapsed = session.World.RunTicks;
             CoopInput input = arena?.BossSettings?.Colossus != null ? ColossusInput(before, slot) :
+                arena?.BossSettings?.Collector != null ? CollectorInput(session.World, slot) :
                 bossFixture ? BellInput(session.World, slot) :
                 waveFixture ? session.World.WaveIntroRemaining > 0 || elapsed < 215 ? 0 : slot == 0
                 ? CoopInput.Right | (elapsed % 18 < 6 ? CoopInput.Shoot : 0)
@@ -229,6 +230,21 @@ internal static partial class CoopDiagnostics
             session.World.Stats.Wave, session.World.WavesCleared, s.Rollbacks, s.MaxRollback,
             s.Stalls, Math.Round(longestStall, 1));
         Console.WriteLine(JsonSerializer.Serialize(summary, DiagnosticsJson.Default.PeerSummary));
+    }
+
+    private static CoopInput CollectorInput(CoopWorld world, int slot)
+    {
+        if (world.WaveIntroRemaining > 0) return 0;
+        var a = world.Actors[slot];
+        int dx = (world.Actors[CoopWorld.BellEye].X - a.X) / CoopWorld.Scale;
+        foreach (ref readonly var arrow in world.Arrows)
+            if (arrow.Mode == 1 && arrow.Owner >= CoopWorld.PlayerCapacity &&
+                Math.Abs(arrow.X - a.X) + Math.Abs(arrow.Y - a.Y) < 38 * CoopWorld.Scale)
+                return CoopInput.Up | CoopInput.Dodge;
+        if (a.Aiming != 0) return CoopInput.Up;
+        if (Math.Abs(dx) <= 14 && (world.Tick + 7 * slot) % 15 == 0)
+            return CoopInput.Up | CoopInput.Shoot;
+        return Math.Abs(dx) < 4 ? 0 : dx > 0 ? CoopInput.Right : CoopInput.Left;
     }
 
     private static CoopInput ColossusInput(int tick, int slot)

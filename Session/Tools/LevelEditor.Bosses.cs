@@ -11,12 +11,24 @@ internal sealed partial class LevelEditor
     public BossTuning BossSettings { get; private set; } = file.Arena.BossSettings;
     public bool IsBossLevel => BossSettings != null;
     public bool CanAuthorBoss => !File.PvP && !LevelFiles.IsStudyWorld(File.World) && WavesEnabled;
+    public bool HasCollector => BossSettings?.Collector != null;
     public bool HasColossus => BossSettings?.Colossus != null;
     public bool HasPrototype => pieces.Exists(p => p.Boss is BossMode.Trial or BossMode.Hand);
 
     public static LevelFile NewBossLevel(string world, string name, BossMode type = BossMode.Bell)
     {
         if (LevelFiles.IsStudyWorld(world)) throw new ArgumentException("Choose a PvE world for a boss level.");
+        if (type == BossMode.Collector)
+        {
+            var vault = new ArenaDefinition([
+                new(Player1Spawn, 210, 200, 1, 1), new(Player2Spawn, 134, 200, 1, 1),
+                new(Player3Spawn, 286, 200, 1, 1), new(Player4Spawn, 342, 200, 1, 1),
+                new(SolidBlock, 0, 200, 420, 40) { GroundStyle = GroundStyle.RoseWindow },
+                new(OneWayPlatform, 16, 145, 62, 6), new(OneWayPlatform, 342, 145, 62, 6),
+                new(Collector, 210, 114, 1, 1) { Boss = BossMode.Collector }
+            ], bossSettings: CollectorSettings.Defaults());
+            return new LevelFile(world, name, vault) { BackgroundOverride = ArenaBackdrop.LancetChapel };
+        }
         if (type == BossMode.Colossus)
         {
             var cathedral = new ArenaDefinition([
@@ -30,7 +42,7 @@ internal sealed partial class LevelEditor
             ], bossSettings: ColossusSettings.Defaults());
             return new LevelFile(world, name, cathedral) { BackgroundOverride = ArenaBackdrop.LancetChapel };
         }
-        if (type != BossMode.Bell) throw new ArgumentException("Choose Bell Eye or Cathedral Colossus.");
+        if (type != BossMode.Bell) throw new ArgumentException("Choose Bell Eye, Cathedral Colossus or The Collector.");
         var arena = new ArenaDefinition([
             new(Player1Spawn, 172, 184, 1, 1), new(Player2Spawn, 248, 184, 1, 1),
             new(Player3Spawn, 296, 212, 1, 1), new(Player4Spawn, 364, 212, 1, 1),
@@ -70,7 +82,7 @@ internal sealed partial class LevelEditor
             for (int i = 0; i < pieces.Count; i++)
                 pieces[i] = pieces[i] with
                 {
-                    Kind = pieces[i].Kind == Colossus ? BellEye : pieces[i].Kind,
+                    Kind = pieces[i].Kind is Colossus or Collector ? BellEye : pieces[i].Kind,
                     Boss = BossMode.Classic, BossLink = 0
                 };
         }
@@ -154,7 +166,7 @@ internal sealed partial class LevelEditor
         int link = piece.BossLink;
         if (link == 0) return;
         pieces[index] = piece with { BossLink = 0 };
-        if (piece.Kind is BellEye or Colossus)
+        if (piece.Kind is BellEye or Colossus or Collector)
         {
             for (int i = 0; i < pieces.Count; i++)
                 if (pieces[i].BossLink == link && pieces[i].Kind is VerticalPlatform or FallingPlatform)

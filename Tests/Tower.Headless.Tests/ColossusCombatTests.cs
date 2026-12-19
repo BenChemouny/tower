@@ -6,6 +6,17 @@ namespace Tower.Headless.Tests;
 
 public sealed partial class ColossusTests
 {
+    [Test]
+    public void IndestructibleHandsKeepDistinctWeaponResponses()
+    {
+        var w = Guardian();
+        foreach (int hand in new[] { 1, 2 })
+        {
+            Assert.That(w.SurfaceResponse(hand, ProjectileKind.Spear), Is.EqualTo(ComponentResponse.Embed));
+            Assert.That(w.SurfaceResponse(hand, ProjectileKind.Chakram), Is.EqualTo(ComponentResponse.Deflect));
+        }
+    }
+
     private static void ShootHead(CoopWorld w, int dx, int dy, int slot = 0)
     {
         w.FixtureArrows[slot] = new Arrow { Mode = 1, Owner = slot % w.PlayerCount, Cleared = 1,

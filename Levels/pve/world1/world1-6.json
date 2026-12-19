@@ -1,0 +1,105 @@
+{
+  "pvP": false,
+  "pieces": [
+    {
+      "kind": "Player1Spawn",
+      "x": 210,
+      "y": 200,
+      "width": 1,
+      "height": 1,
+      "travel": 0
+    },
+    {
+      "kind": "Player2Spawn",
+      "x": 134,
+      "y": 200,
+      "width": 1,
+      "height": 1,
+      "travel": 0
+    },
+    {
+      "kind": "Player3Spawn",
+      "x": 286,
+      "y": 200,
+      "width": 1,
+      "height": 1,
+      "travel": 0
+    },
+    {
+      "kind": "Player4Spawn",
+      "x": 342,
+      "y": 200,
+      "width": 1,
+      "height": 1,
+      "travel": 0
+    },
+    {
+      "kind": "SolidBlock",
+      "x": 0,
+      "y": 200,
+      "width": 420,
+      "height": 40,
+      "travel": 0,
+      "groundStyle": "RoseWindow"
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 16,
+      "y": 145,
+      "width": 62,
+      "height": 6,
+      "travel": 0
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 342,
+      "y": 145,
+      "width": 62,
+      "height": 6,
+      "travel": 0
+    },
+    {
+      "kind": "Collector",
+      "x": 210,
+      "y": 114,
+      "width": 1,
+      "height": 1,
+      "travel": 0,
+      "boss": "Collector"
+    }
+  ],
+  "background": "LancetChapel",
+  "boss": {
+    "collector": {
+      "capacity": 2,
+      "holdTicks": 40,
+      "warningTicks": 24,
+      "spearWindup": 12,
+      "deadline": 120,
+      "recoveryTicks": 300,
+      "releaseGap": 14,
+      "arrowSpeed": 270,
+      "spearSpeed": 345,
+      "ringSpeed": 225,
+      "rackOffset": 22,
+      "rackWidth": 16,
+      "rackHeight": 28,
+      "lockHealth": 1,
+      "repairTicks": 90,
+      "overload": 2,
+      "lastPhasePercent": 30,
+      "hitLimit": 2
+    },
+    "targeting": {
+      "policy": "Source",
+      "requireSight": false,
+      "avoidRepeat": false
+    },
+    "hover": {
+      "duration": 155,
+      "amplitude": 82,
+      "lift": 7,
+      "curve": "SineInOut"
+    }
+  }
+}

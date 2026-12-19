@@ -60,7 +60,7 @@ internal static partial class LevelFiles
         Converters = new[] { typeof(LevelPieceKindConverter), typeof(JsonStringEnumConverter<CrusherTrigger>), typeof(LevelBackdropConverter),
             typeof(JsonStringEnumConverter<BossMode>), typeof(JsonStringEnumConverter<HandAttack>), typeof(JsonStringEnumConverter<LeadHand>), typeof(JsonStringEnumConverter<GroundStyle>),
             typeof(JsonStringEnumConverter<BossOrder>), typeof(JsonStringEnumConverter<Easing>),
-            typeof(JsonStringEnumConverter<TargetPolicy>), typeof(JsonStringEnumConverter<InterruptRule>),
+            typeof(JsonStringEnumConverter<Formation>), typeof(JsonStringEnumConverter<TargetPolicy>), typeof(JsonStringEnumConverter<InterruptRule>),
             typeof(JsonStringEnumConverter<ThresholdRule>) })]
     [JsonSerializable(typeof(BossTuning))]
     [JsonSerializable(typeof(Layout))]
@@ -250,6 +250,7 @@ internal static partial class LevelFiles
         }
         var boss = layout.Boss is { } value
             ? BossConfiguration.Validate(ConfigFile.DeserializeWithDefaults(value.GetRawText(), LevelJson.Default.BossTuning,
+                value.ValueKind == JsonValueKind.Object && value.TryGetProperty("collector", out _) ? CollectorSettings.Defaults() :
                 value.ValueKind == JsonValueKind.Object && value.TryGetProperty("colossus", out var guardian) &&
                     guardian.ValueKind == JsonValueKind.Object && guardian.TryGetProperty("stroke", out _)
                     ? ColossusSettings.Defaults() : new BossTuning()))

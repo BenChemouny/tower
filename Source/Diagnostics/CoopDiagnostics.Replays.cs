@@ -22,7 +22,7 @@ internal static partial class CoopDiagnostics
         int Wave, bool WavesCleared, int Hits, int Shots, int EnemyShots, int BrokenTiles,
         int FallenTiles, int Wraps, int Respawns, int Stomps, int Catches, int Tinks,
         int Pickups, int Crushed, int Spawned, int BossOverlapFrames, int BossSlamFrames, int BellWaves, int CoreFrames,
-        int ArmoredFrames, int SweepFrames);
+        int ArmoredFrames, int SweepFrames, int StoredFrames, int LockedFrames, int ExposedFrames);
 
     private static void Verify(string input, string output, bool requireCoverage)
     {
@@ -34,7 +34,7 @@ internal static partial class CoopDiagnostics
         }
         using var replay = GekkoSession.Replay(bytes);
         using var log = new StreamWriter(output);
-        int armoredFrames = 0, sweepFrames = 0;
+        int armoredFrames = 0, sweepFrames = 0, storedFrames = 0, lockedFrames = 0, exposedFrames = 0;
         int expectedFrame = 0, overlapFrames = 0, slamFrames = 0, waves = 0, coreFrames = 0;
         int platformArrowDrops = 0, slideFrames = 0, dashShotFrames = 0, previousShots = 0;
         var previousSupports = new int[CoopWorld.ArrowCapacity];
@@ -49,6 +49,18 @@ internal static partial class CoopDiagnostics
                 confirmedWorld.Load(state);
                 foreach (ref readonly var boss in confirmedWorld.Bosses)
                 {
+                    if (boss.Mode == BossMode.Collector)
+                    {
+                        bool stored = false, locked = false;
+                        foreach (ref readonly var socket in confirmedWorld.Sockets)
+                        {
+                            stored |= socket.Occupied;
+                            locked |= socket.Target != 0;
+                        }
+                        if (stored) storedFrames++;
+                        if (locked) lockedFrames++;
+                        if (boss.Emitter.Step == BossStep.Recover) exposedFrames++;
+                    }
                     if (boss.Motion.Step != BossStep.Idle && (boss.Hand.Step != BossStep.Idle || boss.Phase == 2) &&
                         boss.Emitter.Step is BossStep.Warning or BossStep.Fire) overlapFrames++;
                     if (boss.Hand.Step == BossStep.Slam || boss.Motion.Step == BossStep.Slam) slamFrames++;
@@ -98,7 +110,7 @@ internal static partial class CoopDiagnostics
         var summary = new ReplaySummary(expectedFrame, platformArrowDrops, slideFrames, dashShotFrames,
             s.Wave, confirmedWorld.WavesCleared, s.Hits, s.Shots, s.EnemyShots, s.BrokenTiles, s.FallenTiles,
             s.Wraps, s.Respawns, s.Stomps, s.Catches, s.Tinks, s.Pickups, s.Crushed, s.Spawned, overlapFrames, slamFrames, waves, coreFrames,
-            armoredFrames, sweepFrames);
+            armoredFrames, sweepFrames, storedFrames, lockedFrames, exposedFrames);
         Console.WriteLine(JsonSerializer.Serialize(summary, DiagnosticsJson.Default.ReplaySummary));
         if (expectedFrame == 0 || expectedFrame != confirmedWorld.Tick)
             throw new InvalidOperationException("Replay has no usable confirmed checksum history.");

@@ -8,7 +8,7 @@ public sealed partial class CoopWorld
     private void Hurt(int target, int vx = 0, int vy = Scale, int source = -1, bool bellEyeWeakHit = false, int arrowSlot = -1)
     {
         ref Actor a = ref actors[target];
-        if (a.Kind == ArenaPieceKind.Colossus || !IsTangible(target) || ProtectionLeft(target) > 0 || Tuning.PracticeSafe && target < PlayerCount)
+        if (a.Kind is ArenaPieceKind.Colossus or ArenaPieceKind.Collector || !IsTangible(target) || ProtectionLeft(target) > 0 || Tuning.PracticeSafe && target < PlayerCount)
             return;
         a.WallJumpCancelTicks = 0;
         if (a.Kind == ArenaPieceKind.BellEye && !bellEyeWeakHit)
@@ -49,7 +49,7 @@ public sealed partial class CoopWorld
         Sounds |= WorldSound.Hit;
         actor.Shield = actor.Health = 0;
         actor.WallJumpCancelTicks = 0;
-        if (actor.Kind is ArenaPieceKind.BellEye or ArenaPieceKind.Colossus)
+        if (actor.Kind is ArenaPieceKind.BellEye or ArenaPieceKind.Colossus or ArenaPieceKind.Collector)
         {
             actor.FlyerTarget = 0;
             actor.FlyerAttackTick = ActionTick;

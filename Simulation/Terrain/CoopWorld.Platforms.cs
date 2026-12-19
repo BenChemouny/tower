@@ -207,7 +207,7 @@ public sealed partial class CoopWorld
             for (int id = 0; id < actors.Length; id++)
             {
                 ref var actor = ref actors[id];
-                if (!IsTangible(id) || actor.Kind == ArenaPieceKind.Colossus)
+                if (!IsTangible(id) || actor.Kind is ArenaPieceKind.Colossus or ArenaPieceKind.Collector)
                     continue;
                 int height = BodyHeight(id, actor), width = BodyWidth(id);
                 int halfWidth = width * Scale / 2;

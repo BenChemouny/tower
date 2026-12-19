@@ -148,11 +148,11 @@ public sealed partial class CoopWorld
         // Fire from the center out. Split leaves the locked aim line safe.
         for (int i = 0; i < tuning.Rays; i++)
         {
-            int index = attack == BossAttack.Split ? i + 1 : i;
-            int tangent = (index + 1) / 2 * (index % 2 == 0 ? 1 : -1) * tuning.Spread;
-            int vx = dx - dy * tangent / 384;
-            int vy = dy + dx * tangent / 384;
-            FireBullet(id, x, y, vx, vy, (long)vx * vx + (long)vy * vy, tuning.Speed, muzzleOffsetPixels: 0);
+            int pulse = bosses[id - PlayerCapacity].Emitter.Age(ActionTick) / tuning.IntervalTicks;
+            var ray = ProjectileFormation.Ray(new(x, y), new(dx, dy), i, pulse, attack, tuning, Tuning.Boss.Pattern);
+            var (vx, vy) = ray.Direction;
+            if (vx != 0 || vy != 0)
+                FireBullet(id, ray.Origin.X, ray.Origin.Y, vx, vy, (long)vx * vx + (long)vy * vy, tuning.Speed, muzzleOffsetPixels: 0);
         }
     }
 }

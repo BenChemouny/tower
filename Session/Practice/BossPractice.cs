@@ -62,16 +62,33 @@ internal sealed class BossPractice : IPlaygroundDrill
         if (!hand && draft.Sample == BossPreviewMode.Hand)
             throw new ArgumentException("Hand preview needs a vertical platform linked to a boss in this wave.");
         var settings = draft.Settings;
+        bool collector = settings.Collector != null;
+        if (collector && !fullTest)
+        {
+            draft = draft.Storage switch
+            {
+                StoragePreview.Mixed => draft with { Players = Math.Min(room.Arena.PlayerSpawnCapacity, 3), Phase = 2, Weapon = PracticeWeapon.Bow },
+                StoragePreview.Full => draft with { Phase = 2, Weapon = PracticeWeapon.Bow },
+                StoragePreview.Spear => draft with { Weapon = PracticeWeapon.Peltast },
+                StoragePreview.Chakram => draft with { Weapon = PracticeWeapon.Chakram },
+                _ => draft
+            };
+        }
         var tuning = GameplayConfiguration.Current with
         {
             PreviewBeat = draft.Beat - 1, BossInvincible = draft.Shield, ForceAttack = draft.Attack, PreviewWave = fullTest ? 0 : wave,
             PracticeSafe = draft.Safe, StartBossPhase = draft.Phase, BossPreview = draft.Sample
         };
         World = new CoopWorld(tuning, arena: Room.Arena, playerCount: draft.Players,
-            peltastMask: draft.Weapon == PracticeWeapon.Peltast ? 1 : 0,
-            chakramMask: draft.Weapon == PracticeWeapon.Chakram ? 1 : 0, playRun: fullTest);
+            peltastMask: draft.Storage == StoragePreview.Mixed ? 2 : draft.Weapon == PracticeWeapon.Peltast ? 1 : 0,
+            chakramMask: draft.Storage == StoragePreview.Mixed ? 4 : draft.Weapon == PracticeWeapon.Chakram ? 1 : 0, playRun: fullTest);
         if (!fullTest)
             while (World.WaveIntroRemaining > 0) Advance(World, 0);
+        if (!fullTest && collector && draft.Storage != StoragePreview.Empty)
+        {
+            for (int i = 0; i < delay && World.Boss(FirstBossSlot()).Stage == EncounterStage.Introduction; i++) Advance(World, 0);
+            World.FixtureCollectorPreview(FirstBossSlot(), draft.Storage);
+        }
         initial = World.InitialSnapshot();
         checkpoints.Add(initial);
         Slot = FirstBossSlot();
@@ -81,6 +98,11 @@ internal sealed class BossPractice : IPlaygroundDrill
         int recovery = pendulum && draft.Phase == 3 ? Math.Max(1, draft.Party.Recovery * 6 / 10) : draft.Party.Recovery;
         int volleyTime = v.TrackTicks + v.WarningTicks + (v.Pulses - 1) * v.IntervalTicks + 1 + recovery;
         if (pendulum && draft.Phase == 2) volleyTime = CoopWorld.SwingCycle(settings.Toll);
+        if (collector)
+        {
+            loopTicks = delay + settings.Collector.Deadline + draft.Party.Recovery;
+            return;
+        }
         if (guardian)
         {
             var c = settings.Colossus;
@@ -92,7 +114,10 @@ internal sealed class BossPractice : IPlaygroundDrill
                 HandAttack.Offering => h.Raise - h.Slam,
                 _ => h.Track
             };
-            loopTicks = delay + handTime - h.Track + stroke;
+            var impact = draft.Stroke;
+            bool horizontal = c.At(draft.Beat - 1) is HandAttack.Sweep or HandAttack.Clap;
+            loopTicks = delay + handTime - h.Track + stroke + (c.At(draft.Beat - 1) == HandAttack.Offering ? 0 :
+                (impact.PullTicks + impact.HoldTicks) * (horizontal ? 2 : 1) + impact.ImpactTicks * 2 + impact.RecoilTicks);
             return;
         }
         loopTicks = delay + (draft.Sample switch

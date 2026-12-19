@@ -1,5 +1,35 @@
 # Boss levels
 
+## The Collector
+
+Play **PvE → World 1 → The Collector** in the [sixth room](Levels/pve/world1/world1-6.json). Shoot first. The armor catches a direct hit, lights a gold segment and displays the actual weapon on a shoulder. Watch for the red aim line. Move, dash to catch a compatible weapon or Perfect Block it back into the armor. A reflected weapon counts as one fresh hit when it connects. A miss stays in the world. The Collector cannot retrieve it from the floor.
+
+The body moves across the background. You can pass through it. A committed shot locks a point and the body pauses. A spear has a longer warning. A Chakram keeps bouncing after release. Active hostile rings are orange-red. An exhausted ring shows its recovery player's color.
+
+| Phase | Opening | How to play |
+| --- | --- | --- |
+| The Hoarder | Start | One rack holds one weapon. Charge persists after it fires. Overload ejects stored weapons and exposes the cyan core. Hit it up to twice. |
+| The Arsenal | At or below 65% HP | Both shoulders store weapons. Strike the glowing center of a loaded rack to break the lock and drop its contents. The rack repairs after 90 ticks. |
+| The Unbound | At or below 30% HP | Holds are shorter and releases come closer together. Both shoulders take damage during an opening. |
+
+| Players | HP | Captures to open | Slots after phase one | Release origins | Open ticks |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 8 | 2 | 2 | 1 | 150 |
+| 2 | 12 | 3 | 3 | 1 | 135 |
+| 3 | 16 | 4 | 4 | 2 | 120 |
+| 4 | 20 | 5 | 5 | 2 | 120 |
+
+Charge is shared. One surviving player can fill it across several releases. Shots resolve in slot order. The opening begins after that tick's projectile contacts, so threshold shots cannot also score core damage. A full rack deflects excess hits. By default an unavailable target triggers safe ejection by tick 120 after capture. If a released weapon remains stranded for 300 ticks, it returns to an eligible player for normal pickup. Arrows and spears require compatible inventory space. An exhausted Chakram returns to its recovery slot's owner.
+
+### Tune the Collector
+
+In **Level Editor → PvE**, choose a world and **+ Collector**. Open **Boss** and choose **Players** in **Preview** before adjusting **Balance** for that party. Choose phase, loadout and a scenario. Try **Mixed** to see the three weapon types together, **Broken** to check ejection or **Exposed** to practice attacking the core. **Full** can stock extra arrows for inspection. Scenario overrides stay in the preview. **Playtest** starts the room from its first wave.
+
+- **Storage** controls solo slots, overload, hits per opening and the two recovery deadlines. Each additional player adds a slot and a charge requirement, up to six physical slots.
+- **Racks**, **Release** and **Speed** control the two shoulder targets, repair time, warning duration, spacing and speed of each weapon.
+- **Hover** and **Targeting** control travel and aiming. The default prefers the original shooter and falls back to an eligible teammate.
+- **Diagnostics → Next projectile** cycles deployed weapons. Check source, controller, recovery rights, occupied rack, age and release timing. Scrub the timeline across a shot to see control change.
+
 ## Cathedral Colossus
 
 Play **PvE → World 1 → Cathedral Colossus**. The [room](Levels/pve/world1/world1-5.json) starts directly with the boss. It supports one to four players. For a new room, open **Tools → Level Editor → PvE**, choose a world and select **+ Colossus**.
@@ -56,6 +86,7 @@ The **Boss** tab uses the current draft, including unsaved changes. Arrows above
 | Preview | Party size, starting phase, weapon, safe hits and boss shield. These settings stay local. |
 | Balance | Health, recovery and simultaneous targets for each party size from 1P through 4P. |
 | Awakening | Tracking, warning, pulse count and interval, rays, spread and speed. The later phases reuse these volley timings. |
+| Formation | Fan, parallel, radial, alternating or rotating patterns for the first two phases. Turn is in degrees per pulse. Region sets a fixed aim point for the Region policy. |
 | Pendulum | First threshold, chain break duration, ticks per swing, angle from vertical and warning before the strike. |
 | Last Toll | Second threshold, crash duration, fan order and defeat duration. Split % applies to Weighted order. |
 | Weak spot | Eye width, closing, armored and opening durations, and shared hit cap. |
@@ -68,7 +99,9 @@ Drag a value horizontally or use its arrows. Hold **Shift** for fine steps. One 
 
 ## Compatibility and verification
 
-v65 keeps the v64 layout and changes the hand strokes and head armor. v64 recordings still use the sliding plate queue. The v64 snapshot adds 32 part slots and their moving surfaces. Older recordings keep the original crusher hit rules. The [solo Colossus recording](Tests/Baseline/colossus-v64.replay) exercises a complete victory, including seeking through armor changes. The [Ouroboros experiment](Tests/Tower.Headless.Tests/SegmentRouteTests.cs) exercises eight connected segments, both seams, a fork, a self-crossing and a breakable gap. It runs in headless tests only.
+v66 appends weapon links, storage and hazards. The [solo recording](Tests/Baseline/collector-v66.replay) contains a complete Collector victory. The [co-op recording](Tests/Baseline/collector-coop-v66.replay) covers storage, locks, release and overload. The [control tests](Tests/Tower.Headless.Tests/CollectorRunTests.cs) clear the shipped room using all three solo loadouts and a four-player mixed team.
+
+v65 keeps the v64 layout and changes the hand strokes and head armor. v64 recordings still use the sliding plate queue. The v64 snapshot adds 32 part slots and their moving surfaces. Older recordings keep the original crusher hit rules. The [solo Colossus recording](Tests/Baseline/colossus-v64.replay) exercises a complete victory, including seeking through armor changes. The [Ouroboros experiment](Tests/Tower.Headless.Tests/SegmentRouteTests.cs) exercises eight connected segments, both seams, a fork, a self-crossing and a breakable gap. Its combat trial sends a charge from plate to plate every 15 ticks. Segments 2 and 5 stay live for an extra beat. Breaking segment 3 or 6 cancels its hazard and the next warning, leaving a gap that cuts the circuit. The head periodically opens and the tail stays vulnerable. This remains a headless experiment.
 
 The [Bell behavior](Simulation/Bosses/BellEye/BellEyeBehavior.cs) and [swing](Simulation/Bosses/BellEye/BellEyePendulum.cs) use the existing v63 state layout. The swing, weak spot, strike and shockwave derive from the phase clock, marker and authored terrain. [Telegraphs](Source/Presentation/Bosses/) use the current world. One-shot sounds and impacts follow the confirmed feedback path. The input mask and both replay envelopes are unchanged. Both peers must agree on gameplay and level fingerprints.
 
@@ -77,13 +110,15 @@ Older Trial and Hand recordings keep their original rules. Existing levels using
 After building the native bridge and solution, run the focused tests and two-peer fixture from the repository root.
 
 ```sh
-dotnet test Tests/Tower.Headless.Tests --filter 'FullyQualifiedName~Boss|FullyQualifiedName~BellEye|FullyQualifiedName~Colossus|FullyQualifiedName~PhysicalCrusher|FullyQualifiedName~SegmentRoute'
+dotnet test Tests/Tower.Headless.Tests --filter 'FullyQualifiedName~Boss|FullyQualifiedName~BellEye|FullyQualifiedName~Colossus|FullyQualifiedName~PhysicalCrusher|FullyQualifiedName~SegmentRoute|FullyQualifiedName~Collector|FullyQualifiedName~Hazard|FullyQualifiedName~CombatBaseline'
 out="$(mktemp -d)"
 dll="$PWD/Platforms/DesktopVK/bin/Debug/net10.0/Tower.dll"
 python3 Tests/rollback_matrix.py --dll "$dll" --out "$out/boss" \
   --managed-adapter --boss-fixture --profiles jitter stress --ticks 900
 python3 Tests/rollback_matrix.py --dll "$dll" --out "$out/colossus" \
   --managed-adapter --colossus-fixture --profiles jitter stress --ticks 1100
+python3 Tests/rollback_matrix.py --dll "$dll" --out "$out/collector" \
+  --managed-adapter --collector-fixture --profiles jitter stress --ticks 1100
 dotnet "$dll" --verify-replay Tests/Baseline/coop-v62.replay "$out/coop.frames"
 ```
 
