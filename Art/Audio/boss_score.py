@@ -92,3 +92,13 @@ cue("last", (0, 38, "metal", 1.24, .64), (.008, 50, "glass", 1.28, .51),
 cue("scrape", (0, 41, "air", .39, .84), (.016, 32, "drum", .39, .93), (.045, 45, "brass", .39, .42))
 cue("clap", (0, 36, "drum", .46, .95), (.008, 54, "metal", .4, .66),
     (.016, 58, "metal", .39, .6), (.034, 52, "air", .26, .93))
+
+# Wisp Lantern. The catch and release use the original metal latch.
+cue("brace", (0, 42, "air", .47, .45), (0, 45, "metal", .36, .6),
+    (.19, 50, "metal", .27, .57), (.35, 57, "string", .19, .68))
+cue("spin", *((k * .045, 65 + k * 2, "fall", .093, .38 + .04 * k) for k in range(7)))
+cue("recoil", (0, 45, "drum", .23, .62), (.016, 71, "glass", .32, .58))
+cue("overload", (0, 37, "drum", .46, .91), (.045, 57, "metal", .33, .47),
+    (.085, 69, "glass", .68, .69), (.16, 81, "glass", .73, .49))
+cue("cascade", (0, 42, "fall", .71, .79), (.08, 34, "drum", .55, .83),
+    *((.13 + k * .035, 89 - k * 3, "glass", .44, .44) for k in range(9)))

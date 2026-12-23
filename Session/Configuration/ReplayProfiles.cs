@@ -9,7 +9,8 @@ namespace Tower.Session.Configuration;
 // starts with the current validated settings and restores the older rules.
 internal static class ReplayProfiles
 {
-    private static readonly GameplayTuning v72 = GameplayConfiguration.Current with { LegacyBowRevival = true };
+    private static readonly GameplayTuning v73 = GameplayConfiguration.Current with { LegacyCollectorExchange = true };
+    private static readonly GameplayTuning v72 = v73 with { LegacyBowRevival = true };
     private static readonly GameplayTuning v71 = v72 with { LegacyBowRefill = true };
     private static readonly GameplayTuning v70 = v71 with { LegacySealContacts = true };
     private static readonly GameplayTuning v69 = v70 with { LegacyNoChakramDashShots = true };
@@ -249,10 +250,14 @@ internal static class ReplayProfiles
     // Keep the historical plain 64-character ID for the shipped profile. A
     // custom workbench profile travels in the same length-prefixed replay field.
     // Re-hash the validated settings before using them, never override live tuning.
-    private const string BossPrefix = "/boss73/", V72Prefix = "/boss72/", V71Prefix = "/boss71/",
+    private const string BossPrefix = "/boss74/", V73Prefix = "/boss73/", V72Prefix = "/boss72/", V71Prefix = "/boss71/",
         V70Prefix = "/boss70/", V69Prefix = "/boss69/",
         V68Prefix = "/boss68/", SealPrefix = "/boss67/",
         RackPrefix = "/boss66/", CyclePrefix = "/boss65/", PlatePrefix = "/boss64/", PreviousBossPrefix = "/boss63/";
+    private static readonly GameplayFingerprint v73Fields = currentFields with { StateVersion = 73, Tuning = v73 };
+    private static readonly string v73Fingerprint = GameplayFingerprint.Hash(v73Fields);
+    private static readonly GameplayTuning shipped73 = v73 with { Boss = new BossTuning() };
+    private static readonly string shipped73Fingerprint = GameplayFingerprint.Hash(v73Fields with { Tuning = shipped73 });
     private static readonly GameplayFingerprint v72Fields = currentFields with { StateVersion = 72, Tuning = v72 };
     private static readonly string v72Fingerprint = GameplayFingerprint.Hash(v72Fields);
     private static readonly GameplayTuning shipped72 = v72 with { Boss = new BossTuning() };
@@ -331,6 +336,7 @@ internal static class ReplayProfiles
 
     private static bool IncludesBoss(string id) => id.Length > 64 &&
         (id.AsSpan(64).StartsWith(BossPrefix, StringComparison.Ordinal) ||
+         id.AsSpan(64).StartsWith(V73Prefix, StringComparison.Ordinal) ||
          id.AsSpan(64).StartsWith(V72Prefix, StringComparison.Ordinal) ||
          id.AsSpan(64).StartsWith(V71Prefix, StringComparison.Ordinal) ||
          id.AsSpan(64).StartsWith(V70Prefix, StringComparison.Ordinal) ||
@@ -343,6 +349,7 @@ internal static class ReplayProfiles
          id.AsSpan(64).StartsWith(PreviousBossPrefix, StringComparison.Ordinal));
 
     internal static bool HasMatchRules(string fingerprint) => fingerprint == Fingerprint ||
+        fingerprint == v73Fingerprint || fingerprint == shipped73Fingerprint ||
         fingerprint == v72Fingerprint || fingerprint == shipped72Fingerprint ||
         fingerprint == v71Fingerprint || fingerprint == shipped71Fingerprint ||
         fingerprint == v70Fingerprint || fingerprint == shipped70Fingerprint ||
@@ -365,7 +372,9 @@ internal static class ReplayProfiles
     {
         if (fingerprint == Fingerprint)
             return GameplayConfiguration.Current;
+        if (fingerprint == v73Fingerprint) return v73;
         if (fingerprint == v72Fingerprint) return v72;
+        if (fingerprint == shipped73Fingerprint) return shipped73;
         if (fingerprint == shipped72Fingerprint) return shipped72;
         if (fingerprint == v71Fingerprint) return v71;
         if (fingerprint == shipped71Fingerprint) return shipped71;
@@ -408,7 +417,8 @@ internal static class ReplayProfiles
                     fingerprint.AsSpan(64).StartsWith(V69Prefix, StringComparison.Ordinal) ? v69Fields :
                     fingerprint.AsSpan(64).StartsWith(V70Prefix, StringComparison.Ordinal) ? v70Fields :
                     fingerprint.AsSpan(64).StartsWith(V71Prefix, StringComparison.Ordinal) ? v71Fields :
-                    fingerprint.AsSpan(64).StartsWith(V72Prefix, StringComparison.Ordinal) ? v72Fields : currentFields;
+                    fingerprint.AsSpan(64).StartsWith(V72Prefix, StringComparison.Ordinal) ? v72Fields :
+                    fingerprint.AsSpan(64).StartsWith(V73Prefix, StringComparison.Ordinal) ? v73Fields : currentFields;
                 var restored = fields.Tuning with { Boss = BossConfiguration.Validate(settings) };
                 if ((old && previous ? PrototypeHash(restored) : GameplayFingerprint.Hash(fields with { Tuning = restored })) == fingerprint[..64])
                     return restored;

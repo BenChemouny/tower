@@ -2,35 +2,43 @@
 
 ## The Collector
 
-Play **PvE → World 1 → The Collector** in the [sixth room](Levels/pve/world1/world1-6.json). Shoot first. The armor catches a direct hit, lights a gold segment and shows the captured weapon beside the red Wisp Lantern. Watch for the red aim line. Move, dash to catch a compatible weapon or Perfect Block it back into the armor. A reflected weapon counts as one fresh hit when it connects. A miss stays in the world. The Collector cannot retrieve it from the floor.
+Play **PvE → World 1 → The Collector** in the [sixth room](Levels/pve/world1/world1-6.json). Shoot first. You can pass through the lantern. Every attack starts with a player weapon hitting its armor. It cannot take weapons from the floor, conjure ammunition or attack an unarmed party on its own.
 
-The body moves across the background. You can pass through it. A committed shot locks a point and the body pauses. A spear has a longer warning. A Chakram keeps bouncing after release. Active hostile rings are orange-red. An exhausted ring shows its recovery player's color.
+Watch the shrinking gold line under the lantern. During that hold it can take more weapons. A second hit never restarts the hold. The glass then locks and fires each stored weapon once, in capture order. The dotted path freezes at commitment. A teammate can intercept the shot. A Perfect Block gives the player control of the real projectile and it resolves normally against whatever the lantern is doing when it gets back.
 
-| Phase | Opening | How to play |
+**Attack the cyan core after the last shot.** Ordinary recoil allows one hit and keeps the gold charge. A full charge gives a longer overload with several hits and clears the charge. Small cyan marks above the core count remaining hits. The bar below it shows time left. Each additional weapon in the volley adds 12 ticks to either opening. One second is 60 ticks.
+
+| Players | HP | Captures for overload | Slots after phase one | Recoil ticks | Overload ticks | Overload hit cap |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 8 | 2 | 2 | 64 | 195 | 2 |
+| 2 | 12 | 3 | 3 | 64 | 195 | 3 |
+| 3 | 16 | 3 | 4 | 64 | 180 | 4 |
+| 4 | 20 | 4 | 5 | 64 | 180 | 5 |
+
+The first capture fixes the charge requirement for that volley. Fully downed players stop counting toward the next requirement. A pending timed respawn still counts. Breaking the latch ends the volley and returns its weapons safely. It preserves charge and awards no damage window.
+
+| Phase | Start | What to watch for |
 | --- | --- | --- |
-| The Hoarder | Start | The lantern holds one weapon. Charge persists after it fires. Overload ejects stored weapons and exposes the cyan core. Hit it up to twice. |
-| The Arsenal | At or below 65% HP | The lantern holds multiple weapons. Hit either end of the lit band on the loaded lantern to break its lock and drop everything. It repairs after 90 ticks. |
-| The Unbound | At or below 30% HP | Holds are shorter and releases come closer together. Hit the cyan glass during an opening. |
+| The Hoarder | Full health | One slot and direct returns. The body pauses at the center and at the ends of its hover. |
+| The Arsenal | 65% or less | Multiple slots, a slide before the first lock, crossfire, bank shots and delayed warnings. A weapon hit on either end of the bright horizontal band during collection breaks the loaded latch for 90 ticks. |
+| The Unbound | 30% or less | The first shot takes the long route across a horizontal seam. Shorter holds and an occasional longer hold change the timing. |
 
-| Players | HP | Captures to open | Slots after phase one | Release origins | Open ticks |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 8 | 2 | 2 | 1 | 150 |
-| 2 | 12 | 3 | 3 | 1 | 135 |
-| 3 | 16 | 4 | 4 | 1 | 120 |
-| 4 | 20 | 5 | 5 | 1 | 120 |
+### Weapons and recovery
 
-Oculus shows the actual weapon sprites in their source colors. Rings sit above shafts and can share a row in a crowded lantern. The pile is rebuilt from the occupied sockets and their capture ticks on every draw, including after timeline seeks and rollback.
+- **Bow** starts with three arrows. Save one for recoil or risk charging the lantern faster. Crossfire aims an arrow at another eligible player. The target marker uses that player's color.
+- **Spear** starts with one spear. Its warning is 12 ticks longer. Time a Perfect Block so the same spear flies into the opening, or retrieve the spear and attack. A spear that hits the core rebounds toward its attacker.
+- **Chakram** starts with one ring. The bank warning marks a real terrain contact. After firing, the ring follows the ordinary bounce, catch and transfer rules. A core hit exhausts it toward its recovery owner.
+- **Unarmed** players can defend and recover. Dashes and stomps cannot break the latch. A solo player or last survivor who spends the last weapon waits at most 18 ticks before the warning can start.
 
-All stored weapons launch in sequence from the center of the glass. The charge survives a broken lock. One surviving player can fill it across several releases. Shots resolve in slot order. The opening begins after that tick's projectile contacts, so threshold shots cannot also score core damage. A full lantern deflects excess hits. By default an unavailable target triggers safe ejection by tick 120 after capture. If a released weapon remains stranded for 300 ticks, it returns to an eligible player for normal pickup. Arrows and spears require compatible inventory space. An exhausted Chakram returns to its recovery slot's owner.
+The lantern shows actual captured sprites in their source colors. It closes when the timer expires and deflects excess hits after reaching charge or capacity. Only the first weapon can fire until its full warning finishes. A shot with no valid target ejects safely at its deadline. The first deadline is 120 ticks after capture. Later weapons reserve time for their own warning. A stranded release or core rebound normally gets moved to a compatible player for pickup after 90 ticks. Long wrap shots get enough time to travel first. Ordinary capacity, ownership and pickup rules still apply.
 
 ### Tune the Collector
 
-In **Level Editor → PvE**, choose a world and **+ Collector**. Open **Boss** and choose **Players** in **Preview** before adjusting **Balance** for that party. Choose phase, loadout and a scenario. Try **Mixed** to see the three weapon types together, **Broken** to check ejection or **Exposed** to practice attacking the core. With four players selected, **Mixed** adds a second arrow if the container has room. **Full** can stock up to six arrows for inspection. Scenario overrides stay in the preview. **Playtest** starts the room from its first wave.
+Open **Level Editor → PvE** and choose a world and **+ Collector**, or open **world1-6**. In **Boss**, use **Balance** for each party's HP and base overload duration. **Openings** adds the overload bonus, recoil, extra time per weapon, survivor scaling and rescue timing. **Storage**, **Lantern**, **Release**, **Speed**, **Hover** and **Targeting** tune the hold, latch, flight, safety limits and movement. The minimum gap never shortens a warning.
 
-- **Storage** controls solo slots, overload, hits per opening and the two recovery deadlines. Each additional player adds a slot and a charge requirement, up to six physical slots.
-- **Lantern**, **Release** and **Speed** control lock health, repair time, warning duration, spacing and speed of each weapon.
-- **Hover** and **Targeting** control travel and aiming. The default prefers the original shooter and falls back to an eligible teammate.
-- **Diagnostics → Next projectile** cycles deployed weapons. Check source, controller, recovery rights, occupied slot, age and release timing. Scrub the timeline across a shot to see control change.
+**Phase 2 shots** and **Phase 3 shots** each contain a four-shot cycle. The numbered preview buttons rehearse a captured weapon on that beat. Moving slides before the first lock of a volley. Bank needs a Chakram and falls back to direct if there is no floor to bank from. A shaft on a Bank beat uses Moving. Crossfire needs a bow and a teammate. Solo or non-arrow Crossfire beats use Delayed. When nobody else can be targeted, the arrow can still target its shooter.
+
+Use **Preview** to change loadouts and starting conditions. Try **Mixed**, **LastCharge**, **Survivor**, **Recoil**, **Overload**, **Broken**, **Bank** or **Wrapped**. **Diagnostics** shows charge, remaining hits, source, control, recovery rights, age and release timing. Run and pause, then scrub across the release. Preview fixtures stay out of Save and Playtest. Playtest starts a fresh encounter with the selected party.
 
 ## Cathedral Colossus
 
@@ -151,6 +159,8 @@ The layered [boss atlas](Art/Enemies/BossDetails.aseprite) contains the crests, 
 
 ## Compatibility and verification
 
+v74 retains the 27,032-byte snapshot and both input envelopes. Current encounters open after a real release. Recordings through v73 keep the original threshold ejection and damage rules. See the [Version 9 baseline](Tests/Baseline/F0/README.md), [controller matrix](Tests/Baseline/F4/parties.csv) and [party resimulation tests](Tests/Tower.Headless.Tests/CollectorPartyTests.cs). The tests cover every ordering of one to four players, including repeated weapons.
+
 v71 adds Colossus stomps and limits each arrow or spear to one head contact per flight. The [v70 Cathedral recording](Tests/Baseline/colossus-v70.replay) retains the earlier pass-through and rebound rules. [Contact tests](Tests/Tower.Headless.Tests/ColossusContactTests.cs) check that recording, simultaneous landings, finishing hits and projectile recovery across a restore.
 
 v68 keeps the 27,032-byte snapshot. Replays through v67 retain their original five-beat sequence and the old Offering stroke. Playing an old room under current rules substitutes Hammer for that stroke. [Version 8](Tests/Baseline/E0/) records ten complete frame hashes including a v67 Colossus run. The current [input tests](Tests/Tower.Headless.Tests/ProductionEncounterTests.cs) play the two boss waves with each solo weapon and with mixed parties of two, three and four, exercise the 24 final-sector scenarios and restore a rider mid-recovery.
@@ -181,6 +191,8 @@ dotnet "$dll" --verify-replay Tests/Baseline/coop-v62.replay "$out/coop.frames"
 The Colossus fixture checks confirmed armor, slams and sweeps in World 1–5. The Bell Eye fixture uses a saved three-HP encounter and a shorter swing. It requires confirmed shots during a swing, a strike, a shockwave and a firing core, then compares every shared frame. [BellFightTests](Tests/Tower.Headless.Tests/BellFightTests.cs) checks transitions, party thresholds, dodging, jumping and weapon hits. The [v62 reference tests](Tests/Tower.Headless.Tests/BellEyeBaselineTests.cs) compare Classic behavior to pre-migration traces.
 
 ### Desktop presentation checks
+
+Run `dotnet Platforms/DesktopVK/bin/Debug/net10.0/Tower.dll --capture-bosses "$out/collector" --collector-runs` from the repository root for the six Collector films. Each PNG sequence has a matching TSV log of effects and boss events. The regular capture also exercises the firing order, undo and local preview at both editor scales.
 
 After a Debug build, run the following from the repository root on Linux with X11. Omit the SDL variable on other platforms.
 

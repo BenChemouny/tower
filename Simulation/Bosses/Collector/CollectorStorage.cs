@@ -12,6 +12,7 @@ public sealed partial class CoopWorld
     {
         ref var boss = ref bosses[id - PlayerCapacity];
         ref var a = ref actors[id];
+        if (SnapshotVersion >= 74) boss.AttackNumber = Tuning.PreviewBeat;
         if (boss.Phase > 1)
             a.Health = Math.Max(1, boss.MaxHealth * (boss.Phase == 2 ?
                 Tuning.Boss.PhaseTwoPercent : Tuning.Boss.Collector.LastPhasePercent) / 100);
@@ -52,7 +53,8 @@ public sealed partial class CoopWorld
             tile.X = Wrap(actor.X + (p.Target * c.RackOffset - p.Width / 2) * Scale, Width * Scale);
             tile.Y = Wrap(actor.Y - (18 + p.Height / 2) * Scale, Height * Scale);
         }
-        StepReleases(ref boss);
+        if (SnapshotVersion >= 74) StepExchange(ref boss);
+        else StepReleases(ref boss);
     }
 
     private int CollectorPartAt(int id, int x, int y, int padding)
@@ -86,7 +88,14 @@ public sealed partial class CoopWorld
         if (hit.Weapon < ArrowCapacity && !CanInterceptProjectile(hit.Weapon))
             return ComponentResponse.Deflect;
         if (b.Emitter.Step == BossStep.Recover) return HitCollectorCore(ref b, part, hit);
-        if (b.Counter >= Tuning.Boss.Collector.Threshold(PlayerCount)) return ComponentResponse.Deflect;
+        if (SnapshotVersion >= 74)
+        {
+            if (b.Emitter.Step == BossStep.Idle)
+                b.Counter = Math.Min(b.Counter, CollectorThreshold(id) - 1);
+            if (b.Emitter.Step == BossStep.Warning || b.Counter >= CollectorThreshold(id))
+                return ComponentResponse.Deflect;
+        }
+        else if (b.Counter >= Tuning.Boss.Collector.Threshold(PlayerCount)) return ComponentResponse.Deflect;
         ref var contact = ref parts[part];
         bool lantern = contact.Role == PartRole.Container;
         // Shots from above and below keep charging the lantern. A flank hit
@@ -102,6 +111,7 @@ public sealed partial class CoopWorld
                 contact.Start = ActionTick;
                 Cue(id, BossMoment.Break, part: part);
                 EjectRack(id, part);
+                if (SnapshotVersion >= 74) EndCollection(ref b);
                 Sounds |= WorldSound.Break;
             }
             return ComponentResponse.Eject;
@@ -116,20 +126,25 @@ public sealed partial class CoopWorld
         if (free < 0 || count >= c.CapacityFor(PlayerCount, b.Phase)) return ComponentResponse.Deflect;
         int selected = lantern ? part : LegacyRack(id, b.Phase, part);
         if (selected < 0 || parts[selected].Health <= 0) return ComponentResponse.Deflect;
-        int warning = WarningFor(hit.Kind);
-        int hold = Math.Max(1, c.HoldTicks * (5 - b.Phase) / 4);
-        if (UsesChakram(hit.Source) ? HeldChakrams(hit.Source) == 0 : actors[hit.Source].Ammo == 0)
-            hold = Math.Min(hold, 18);
-        int release = ActionTick + Math.Min(hold + warning, c.Deadline - 1);
-        foreach (ref readonly var other in sockets.AsSpan())
-            if (other.Occupied && (other.Part == selected || Tuning.Boss.Party(PlayerCount).Targets == 1))
-                release = Math.Max(release, other.Release + ReleaseSpacing(b.Phase));
-        sockets[free] = new WeaponSocket
+        if (SnapshotVersion >= 74)
+            QueueReturn(ref b, hit, selected, free);
+        else
         {
-            Weapon = hit.Weapon + 1, Part = selected, Owner = id, Generation = b.Generation,
-            Stored = ActionTick, Release = release,
-            Deadline = ActionTick + c.Deadline
-        };
+            int warning = WarningFor(hit.Kind);
+            int hold = Math.Max(1, c.HoldTicks * (5 - b.Phase) / 4);
+            if (UsesChakram(hit.Source) ? HeldChakrams(hit.Source) == 0 : actors[hit.Source].Ammo == 0)
+                hold = Math.Min(hold, 18);
+            int release = ActionTick + Math.Min(hold + warning, c.Deadline - 1);
+            foreach (ref readonly var other in sockets.AsSpan())
+                if (other.Occupied && (other.Part == selected || Tuning.Boss.Party(PlayerCount).Targets == 1))
+                    release = Math.Max(release, other.Release + ReleaseSpacing(b.Phase));
+            sockets[free] = new WeaponSocket
+            {
+                Weapon = hit.Weapon + 1, Part = selected, Owner = id, Generation = b.Generation,
+                Stored = ActionTick, Release = release,
+                Deadline = ActionTick + c.Deadline
+            };
+        }
         links[hit.Weapon] = new WeaponLink { Socket = free + 1 };
         if (hit.Weapon < ArrowCapacity)
         {

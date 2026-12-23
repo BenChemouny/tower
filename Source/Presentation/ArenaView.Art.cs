@@ -35,6 +35,7 @@ internal sealed partial class ArenaView
         dawnRecovery = LoadArt(device, "DawnRecovery.png", true);
         bossDetails = LoadArt(device, "BossDetails.png", true);
         dawnFist = LoadArt(device, "DawnFist.png", true);
+        lanternMechanism = LoadArt(device, "LanternMechanism.png", true);
         oculus = LoadArt(device, "Oculus.png", true);
         collector = LoadArt(device, "Collector.png", true);
         colossus = LoadArt(device, "CathedralColossus.png", true);
@@ -166,6 +167,7 @@ internal sealed partial class ArenaView
         bossDetails.Dispose();
         dawnFist.Dispose();
         oculus.Dispose();
+        lanternMechanism.Dispose();
         collector.Dispose();
         colossus.Dispose();
         crusher.Dispose();

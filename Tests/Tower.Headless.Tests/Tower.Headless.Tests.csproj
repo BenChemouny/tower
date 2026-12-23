@@ -16,6 +16,7 @@
     <None Include="../../Levels/**/*.json" Link="Levels/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Baseline/E0/high-belfry-v67.json" Link="Baseline/E0/high-belfry-v67.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../Source/Diagnostics/EncounterRun.cs" Link="Fixtures/EncounterRun.cs" />
+    <None Include="../Baseline/F4/parties.csv" Link="Baseline/F4/parties.csv" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Baseline/Encounters/*.inputs" Link="Baseline/Encounters/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Baseline/*-v*.replay" Link="Baseline/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

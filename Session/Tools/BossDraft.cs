@@ -11,6 +11,23 @@ internal sealed record BossDraft(BossTuning Settings)
     public BossDraft WithPattern(PatternSettings p) => this with { Settings = Settings with { Pattern = p == new PatternSettings() ? null : p } };
     public CollectorSettings Rack => Settings.Collector;
     public BossDraft WithRack(CollectorSettings c) => this with { Settings = Settings with { Collector = c } };
+    // Keep implicit defaults implicit for older level fingerprints. Preserve
+    // an explicitly authored default section when reverting a field.
+    private readonly bool explicitExchange = Settings.Collector?.Exchange != null;
+    public CollectorExchange Exchange => Rack.Duel();
+    public BossDraft WithExchange(CollectorExchange exchange) =>
+        WithRack(Rack with { Exchange = !explicitExchange && exchange == CollectorExchange.Standard ? null : exchange });
+    public CollectorSequence Returns(int phase) => phase == 2 ? Exchange.Arsenal : Exchange.Unbound;
+    public BossDraft WithReturn(int phase, int index, CollectorShot shot)
+    {
+        var sequence = Returns(phase);
+        var changed = index switch
+        {
+            0 => sequence with { First = shot }, 1 => sequence with { Second = shot },
+            2 => sequence with { Third = shot }, _ => sequence with { Fourth = shot }
+        };
+        return WithExchange(phase == 2 ? Exchange with { Arsenal = changed } : Exchange with { Unbound = changed });
+    }
     public int PreviewHP { get; init; }
     public int ArmorMask { get; init; }
     public int SwingStart { get; init; }

@@ -76,6 +76,15 @@ internal static class BossConfiguration
                 pattern.RegionX is >= 0 and < CoopWorld.Width && pattern.RegionY is >= 0 and < CoopWorld.Height, "pattern");
         if (value.Collector is { } rack)
         {
+            var exchange = rack.Duel();
+            foreach (var sequence in new[] { exchange.Arsenal, exchange.Unbound })
+                for (int beat = 0; beat < 4; beat++)
+                    Require(sequence != null && Enum.IsDefined(sequence.At(beat)), "collector order");
+            Require(exchange.RescueTicks is >= 30 and <= 600, "collector recovery");
+            Require(exchange.RecoilTicks is >= 12 and <= 360 && exchange.ExtraTicks is >= 0 and <= 90 &&
+                exchange.OverloadBonus is >= 0 and <= 180 && exchange.ReturnSpeed is >= 90 and <= 360 &&
+                exchange.PauseTicks is >= 0 and <= 180 && exchange.EmptyHold is >= 1 and <= 90 &&
+                exchange.DelayedTicks is >= 0 and <= 60 && exchange.GreedyTicks is >= 0 and <= 90, "lantern exchange");
             Require(value.Colossus == null && rack.Capacity is >= 1 and <= CoopWorld.SocketCapacity &&
                 Ticks(rack.HoldTicks) && Ticks(rack.WarningTicks) && rack.SpearWindup is >= 0 and <= 120 &&
                 rack.Deadline is >= 2 and <= 600 && rack.WarningTicks + rack.SpearWindup < rack.Deadline &&

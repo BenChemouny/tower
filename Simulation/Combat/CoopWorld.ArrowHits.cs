@@ -27,7 +27,7 @@ public sealed partial class CoopWorld
     private void BeginDeflection(ref Arrow arrow, int kind)
     {
         var settings = ProjectileTuning(arrow);
-        // 1 shield, 2 clash, 3 Bell Eye weak point, 4 Bell Eye armor, 5 safe return, 6 Colossus.
+        // 1 shield, 2 clash, 3 Bell Eye weak point, 4 Bell Eye armor, 5 safe return, 6 Colossus, 7 lantern recovery.
         arrow.Ricochet = kind;
         // A real rebound ends shaft protection immediately. Keep the initial
         // muzzle overlap if the tip has never left the shooter.
@@ -269,6 +269,15 @@ public sealed partial class CoopWorld
             }
             int dx = Difference(actor.X, arrow.X, Width);
             int dy = Difference(actor.Y - height * Scale / 2, arrow.Y, Height);
+            if (actor.Kind == ArenaPieceKind.Collector && SnapshotVersion >= 74)
+            {
+                // A core rebound can be picked up normally. It never charges the lantern again.
+                (arrow.Vx, arrow.Vy) = LanternReturn(slot, arrow.Owner, arrow.X, arrow.Y, IsSpear(arrow) ? 100 : 90);
+                BeginDeflection(ref arrow, CoreReturn);
+                arrow.DeflectUntil = ActionTick + 30;
+                arrow.PickupDelay = 0;
+                return;
+            }
             if (actor.Kind == ArenaPieceKind.Colossus && SnapshotVersion >= 71)
             {
                 // Skim out over the rim instead of hopping vertically back onto

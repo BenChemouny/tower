@@ -1,6 +1,6 @@
 namespace Tower.Simulation;
 
-internal enum StoragePreview { Empty, Full, Spear, Chakram, Mixed, Exposed, Interrupted, Death, Broken }
+internal enum StoragePreview { Empty, Full, Spear, Chakram, Mixed, Exposed, Interrupted, Death, Broken, Recoil, Overload, LastCharge, Survivor, Bank, Wrapped, Shot }
 
 public sealed partial class CoopWorld
 {
@@ -9,10 +9,26 @@ public sealed partial class CoopWorld
     {
         ref var boss = ref bosses[id - PlayerCapacity];
         if (boss.Mode != BossMode.Collector || boss.Stage != EncounterStage.Active || sample == StoragePreview.Empty) return;
-        if (sample == StoragePreview.Exposed)
+        if (sample is StoragePreview.Exposed or StoragePreview.Recoil or StoragePreview.Overload)
         {
-            boss.Emitter.Begin(BossStep.Recover, ActionTick, Tuning.Boss.Party(PlayerCount).Recovery);
+            boss.Counter = sample == StoragePreview.Recoil ? 0 : CollectorThreshold(id);
+            OpenLantern(ref boss);
+            ClearTickFeedback();
             return;
+        }
+        if (sample == StoragePreview.Survivor)
+            for (int i = 1; i < PlayerCount; i++) actors[i].Respawn = int.MaxValue;
+        if (sample is StoragePreview.LastCharge or StoragePreview.Survivor)
+            boss.Counter = CollectorThreshold(id) - 1;
+        // Find this return in the authored cycle. If a custom room has
+        // removed it, the ordinary Shot preview still uses the selected beat.
+        if (sample is StoragePreview.Bank or StoragePreview.Wrapped)
+        {
+            var wanted = sample == StoragePreview.Bank ? CollectorShot.Bank : CollectorShot.Wrapped;
+            var rules = Tuning.Boss.Collector.Duel();
+            var sequence = boss.Phase == 2 ? rules.Arsenal : rules.Unbound;
+            for (int i = 0; i < 4; i++)
+                if (sequence.At(i) == wanted) { boss.AttackNumber = i; break; }
         }
         var a = actors[id];
         int capacity = Tuning.Boss.Collector.CapacityFor(PlayerCount, boss.Phase);
@@ -47,7 +63,7 @@ public sealed partial class CoopWorld
             CollectorContact(id, new Strike(weapon, kind, a.X, a.Y - Scale, 0, -8 * Scale, player));
         }
         if (sample is StoragePreview.Full or StoragePreview.Mixed)
-            boss.Counter = System.Math.Min(count, Tuning.Boss.Collector.Threshold(PlayerCount) - 1);
+            boss.Counter = System.Math.Min(count, CollectorThreshold(id) - 1);
         if (sample == StoragePreview.Death) actors[0].Respawn = ActionTick + 60;
         if (sample == StoragePreview.Broken && sockets[0].Occupied)
         {
@@ -59,7 +75,7 @@ public sealed partial class CoopWorld
         if (sample == StoragePreview.Interrupted)
         {
             EjectRack(id);
-            boss.Emitter.Begin(BossStep.Recover, ActionTick, Tuning.Boss.Party(PlayerCount).Recovery);
+            EndCollection(ref boss);
         }
         ClearTickFeedback();
     }

@@ -47,16 +47,17 @@ internal sealed partial class BrushWorkbench
         Label(model.HasCollector ? "Collector" : model.HasColossus ? "Colossus" : "Bell Eye", 64, 92, 19, Text, true);
         Fill(13, 136, 174, 1, Edge);
         int y = 151;
+        int pitch = model.HasCollector ? Math.Clamp((height - Footer - 158 - y) / BossPages.Length, 24, 36) : 36;
         for (int i = 0; i < BossPages.Length; i++)
         {
             int index = i;
             bool active = i == bossPage;
-            var row = new Rectangle(13, y, 174, 31);
+            var row = new Rectangle(13, y, 174, Math.Min(31, pitch - 1));
             Tile(row, active, BossPages[i].Name, () => { bossPage = index; regularArmed = false; status = ""; });
             Label((i + 1).ToString("00"), 24, y + 8, 12, active ? Accent : Dim, true);
             Label(BossPages[i].Name, 54, y + 6, 15, active ? Accent : Text, active);
-            if (active) Fill(13, y, 3, 31, Accent);
-            y += 36;
+            if (active) Fill(13, y, 3, row.Height, Accent);
+            y += pitch;
         }
         y = height - Footer - 152;
         Label("LEVEL SETTINGS", 14, y, 10, Muted, true);
@@ -179,7 +180,7 @@ internal sealed partial class BrushWorkbench
                     else if (model.HasPrototype) Label("Safe hits allow crush deaths.", x, y + 38, 13, Muted);
                     else Label($"Phase {draft.Phase}   {PhaseName(draft.Phase)}", x, y + 48, 14, Gold, true);
                 }
-                if (!model.HasCollector && !model.HasPrototype && draft.Players > 1)
+                if (!model.HasPrototype && draft.Players > 1)
                 {
                     Label("Idle partners", x, y + 80, 12, Muted);
                     for (int i = 1; i < draft.Players; i++)
@@ -193,6 +194,30 @@ internal sealed partial class BrushWorkbench
                             () => ChangeBossField(draft.CyclePartner(slot)));
                     }
                 }
+            }
+            else if (model.HasCollector && BossPages[bossPage].Name is "Phase 2 shots" or "Phase 3 shots")
+            {
+                int phase = BossPages[bossPage].Name == "Phase 2 shots" ? 2 : 3;
+                Label("Preview a captured weapon", x, y, 13, Gold);
+                for (int i = 0; i < 4; i++)
+                {
+                    int beat = i + 1;
+                    var shot = draft.Returns(phase).At(i);
+                    var weapon = shot switch
+                    {
+                        CollectorShot.Bank => PracticeWeapon.Chakram,
+                        CollectorShot.Crossfire => PracticeWeapon.Bow, _ => draft.Weapon
+                    };
+                    int size = shot == CollectorShot.Crossfire ? Math.Max(2, draft.Players) : draft.Players;
+                    Button(x + i * 53, y + 18, 50, 25, beat.ToString(), $"Rehearse {shot} with {weapon}",
+                        () => ChangeBossField(draft with
+                        {
+                            Phase = phase, Beat = beat, Storage = StoragePreview.Shot,
+                            Weapon = weapon, Players = Math.Min(size, model.File.Arena.PlayerSpawnCapacity)
+                        }), draft.Storage == StoragePreview.Shot && draft.Beat == beat && draft.Phase == phase);
+                }
+                Label("Bank uses a Chakram.", x, y + 54, 13, Muted);
+                Label("Crossfire needs a teammate.", x, y + 73, 13, Muted);
             }
             else if (sequence)
             {
@@ -298,8 +323,11 @@ internal sealed partial class BrushWorkbench
             string Actor(int index) => index < 0 ? "-" : index < 4 ? $"P{index + 1}" : "Collector";
             inspectedWeapon = Next(inspectedWeapon);
             var weapon = w.Weapon(inspectedWeapon);
-            Row("Overload", $"{boss.Counter} / {w.Tuning.Boss.Collector.Threshold(w.PlayerCount)}");
-            Row("Shots", boss.AttackNumber.ToString());
+            Row("Charge", $"{boss.Counter} / {w.CollectorThreshold(boss.ActorSlot)}");
+            if (boss.Emitter.Step == BossStep.Recover)
+                Row(boss.Overloaded ? "Overload" : "Recoil", $"{boss.OpeningHits} / {w.CollectorHitLimit(boss)} hits");
+            else
+                Row($"Shot {boss.AttackNumber % 4 + 1}", boss.Emitter.Step == BossStep.Idle ? "Waiting" : boss.ReturnStyle.ToString());
             if (weapon.Phase != CoopWorld.WeaponPhase.Empty)
             {
                 Row($"#{inspectedWeapon + 1} {weapon.Kind}", weapon.Phase.ToString());
@@ -440,12 +468,20 @@ internal sealed partial class BrushWorkbench
                 if (!socket.Occupied || at > x + width * 2) continue;
                 int end = Math.Min(socket.Release, socket.Deadline);
                 int remain = Math.Max(0, end - world.ActionTick);
-                Label($"{world.Weapon(socket.Weapon - 1).Kind}   {remain} t", at, y + 44, 13, Text);
+                string target = socket.Target == 0 ? "" : $"   P{socket.Target}";
+                Label($"{world.Weapon(socket.Weapon - 1).Kind}{target}   {remain} t", at, y + 44, 13, Text);
                 Fill(at, y + 68, width - 14, 4, Card);
                 Fill(at, y + 68, remain * (width - 14) / Math.Max(1, end - socket.Stored), 4, socket.Target == 0 ? Accent : Gold);
                 at += width;
             }
-            if (at == x) Label(boss.Emitter.Step == BossStep.Recover ? "Core exposed" : "Waiting for a direct hit", x, y + 44, 14, Gold);
+            if (at == x && boss.Emitter.Step == BossStep.Recover)
+            {
+                string state = boss.Overloaded ? "Overload" : "Recoil";
+                int left = boss.Emitter.Duration - boss.Emitter.Age(world.ActionTick);
+                int hits = world.CollectorHitLimit(boss) - boss.OpeningHits;
+                Label($"{state}     {left} t     Hits left   {hits}", x, y + 44, 14, Gold);
+            }
+            else if (at == x) Label("Waiting for a direct hit", x, y + 44, 14, Gold);
             return;
         }
         if (StrokePage && p.StrokeLength > 0 && p.Earliest == 0 && p.Position <= p.StrokeLength)

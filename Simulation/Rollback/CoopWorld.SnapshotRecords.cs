@@ -19,7 +19,7 @@ public sealed partial class CoopWorld
         public int SupportTile, SupportOffsetX, SupportOffsetY;
         public ProjectileKind Kind;
         public int OriginalOwner;
-        public readonly bool Ejected => Ricochet == SafeReturn;
+        public readonly bool Ejected => Ricochet is SafeReturn or CoreReturn;
     }
 
     [StructLayout(LayoutKind.Sequential)]

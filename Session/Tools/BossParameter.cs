@@ -139,6 +139,18 @@ internal sealed record BossParameter(string Name, Func<BossDraft, int> Read, Fun
         new("Region Y", d => d.Pattern.RegionY, (d, v) => d.WithPattern(d.Pattern with { RegionY = v }), 0, 239),
     ];
 
+    private static BossParameter[] ReturnOrder(int phase)
+    {
+        var fields = new BossParameter[4];
+        for (int i = 0; i < fields.Length; i++)
+        {
+            int beat = i;
+            fields[i] = new($"Shot {i + 1}", d => (int)d.Returns(phase).At(beat),
+                (d, v) => d.WithReturn(phase, beat, (CollectorShot)v), Labels: Enum.GetNames<CollectorShot>());
+        }
+        return fields;
+    }
+
     internal static readonly (string Name, BossParameter[] Rows)[] CollectorPages =
     [
         ("Preview",
@@ -146,12 +158,13 @@ internal sealed record BossParameter(string Name, Func<BossDraft, int> Read, Fun
             new("Players", d => d.Players, (d, v) => d with { Players = v }, 1, 4),
             new("Phase", d => d.Phase, (d, v) => d with { Phase = v }, 1, 3),
             .. PlayerOptions,
+            new("First shot", d => d.Beat, (d, v) => d with { Beat = v }, 1, 4),
             new("Scenario", d => (int)d.Storage, (d, v) => d with { Storage = (StoragePreview)v }, Labels: Enum.GetNames<StoragePreview>()),
         ]),
         ("Balance",
         [
             new("Health", d => d.Party.Health, (d, v) => d.WithParty(d.Party with { Health = v }), 3, 999),
-            new("Exposed", d => d.Party.Recovery, (d, v) => d.WithParty(d.Party with { Recovery = v })),
+            new("Overload", d => d.Party.Recovery, (d, v) => d.WithParty(d.Party with { Recovery = v })),
             new("Phase 2 %", d => d.Settings.PhaseTwoPercent,
                 (d, v) => d with { Settings = d.Settings with { PhaseTwoPercent = Math.Max(v, d.Rack.LastPhasePercent + 1) } }, 2, 99),
             new("Phase 3 %", d => d.Rack.LastPhasePercent, (d, v) => d.WithRack(d.Rack with { LastPhasePercent = Math.Min(v, d.Settings.PhaseTwoPercent - 1) }), 1, 98),
@@ -162,10 +175,25 @@ internal sealed record BossParameter(string Name, Func<BossDraft, int> Read, Fun
             new("Charge 1P", d => d.Rack.Overload, (d, v) => d.WithRack(d.Rack with { Overload = v }), 1, 12),
             new("Hit cap", d => d.Rack.HitLimit, (d, v) => d.WithRack(d.Rack with { HitLimit = v }), 1, 12),
             new("Deadline", d => d.Rack.Deadline, (d, v) => d.WithRack(d.Rack with { Deadline = Math.Max(v, d.Rack.WarningTicks + d.Rack.SpearWindup + 1) }), 2, 600),
-            new("Rescue", d => d.Rack.RecoveryTicks, (d, v) => d.WithRack(d.Rack with { RecoveryTicks = v }), 60, 1800),
+            new("Max wait", d => d.Rack.RecoveryTicks, (d, v) => d.WithRack(d.Rack with { RecoveryTicks = v }), 60, 1800),
         ]),
+        ("Openings",
+        [
+            new("Recoil", d => d.Exchange.RecoilTicks, (d, v) => d.WithExchange(d.Exchange with { RecoilTicks = v }), 12, 360),
+            new("Extra shot +", d => d.Exchange.ExtraTicks, (d, v) => d.WithExchange(d.Exchange with { ExtraTicks = v }), 0, 90),
+            new("Overload +", d => d.Exchange.OverloadBonus, (d, v) => d.WithExchange(d.Exchange with { OverloadBonus = v }), 0, 180),
+            new("Survivors", d => d.Exchange.AssistSurvivors ? 1 : 0,
+                (d, v) => d.WithExchange(d.Exchange with { AssistSurvivors = v == 1 }), Labels: Toggle),
+            new("Rescue", d => d.Exchange.RescueTicks, (d, v) => d.WithExchange(d.Exchange with { RescueTicks = v }), 30, 600),
+        ]),
+        ("Phase 2 shots", ReturnOrder(2)),
+        ("Phase 3 shots", ReturnOrder(3)),
         ("Lantern",
         [
+            new("Hover pause", d => d.Exchange.PauseTicks, (d, v) => d.WithExchange(d.Exchange with { PauseTicks = v }), 0, 180),
+            new("Empty hold", d => d.Exchange.EmptyHold, (d, v) => d.WithExchange(d.Exchange with { EmptyHold = v }), 1, 90),
+            new("Greed +", d => d.Exchange.GreedyTicks, (d, v) => d.WithExchange(d.Exchange with { GreedyTicks = v }), 0, 90),
+            new("Delay +", d => d.Exchange.DelayedTicks, (d, v) => d.WithExchange(d.Exchange with { DelayedTicks = v }), 0, 60),
             new("Lock HP", d => d.Rack.LockHealth, (d, v) => d.WithRack(d.Rack with { LockHealth = v }), 1, 6),
             new("Repair", d => d.Rack.RepairTicks, (d, v) => d.WithRack(d.Rack with { RepairTicks = v }), 1, 1800),
         ]),
@@ -174,10 +202,11 @@ internal sealed record BossParameter(string Name, Func<BossDraft, int> Read, Fun
             new("Hold", d => d.Rack.HoldTicks, (d, v) => d.WithRack(d.Rack with { HoldTicks = v }), 1, 1800),
             new("Warning", d => d.Rack.WarningTicks, (d, v) => d.WithRack(d.Rack with { WarningTicks = Math.Min(v, d.Rack.Deadline - d.Rack.SpearWindup - 1) }), 1, 599),
             new("Spear +", d => d.Rack.SpearWindup, (d, v) => d.WithRack(d.Rack with { SpearWindup = Math.Min(v, d.Rack.Deadline - d.Rack.WarningTicks - 1) }), 0, 120),
-            new("Spacing", d => d.Rack.ReleaseGap, (d, v) => d.WithRack(d.Rack with { ReleaseGap = v }), 1, 1800),
+            new("Min gap", d => d.Rack.ReleaseGap, (d, v) => d.WithRack(d.Rack with { ReleaseGap = v }), 1, 1800),
         ]),
         ("Speed",
         [
+            new("Rebound", d => d.Exchange.ReturnSpeed, (d, v) => d.WithExchange(d.Exchange with { ReturnSpeed = v }), 90, 360),
             new("Arrow", d => d.Rack.ArrowSpeed, (d, v) => d.WithRack(d.Rack with { ArrowSpeed = v }), 90, 600),
             new("Spear", d => d.Rack.SpearSpeed, (d, v) => d.WithRack(d.Rack with { SpearSpeed = v }), 90, 600),
             new("Chakram", d => d.Rack.RingSpeed, (d, v) => d.WithRack(d.Rack with { RingSpeed = v }), 90, 600),

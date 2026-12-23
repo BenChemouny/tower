@@ -6,10 +6,11 @@ namespace Tower.Headless.Tests;
 
 public sealed partial class CollectorTests
 {
-    [Test]
-    public void TwoPlayersReachTheThresholdTogether()
+    [TestCase(true)]
+    [TestCase(false)]
+    public void TwoPlayersReachTheThresholdTogether(bool legacy)
     {
-        var w = Room(2, phase: 2, settings: new() { Overload = 1 });
+        var w = Room(2, phase: 2, settings: new() { Overload = 1 }, legacy: legacy);
         Fire(w);
         Advance(w);
         Assert.That(w.BossRecovery(Id).Phase, Is.EqualTo(BellEyeRecoveryPhase.Armored));
@@ -18,23 +19,38 @@ public sealed partial class CollectorTests
         var before = w.InitialSnapshot();
         int hp = w.Actors[Id].Health;
         Advance(w);
+        if (!legacy)
+        {
+            Assert.That(w.Boss(Id).Counter, Is.EqualTo(2));
+            Assert.That(w.BossVulnerable(Id), Is.False);
+            Assert.That(w.Weapon(1).Phase, Is.EqualTo(WeaponPhase.Stored));
+        }
+        var threshold = w.InitialSnapshot();
+        if (!legacy) Advance(w, w.Sockets[1].Release - w.ActionTick);
         Assert.That(w.Boss(Id).Counter, Is.Zero);
         Assert.That(w.Boss(Id).Emitter.Step, Is.EqualTo(BossStep.Recover));
         Assert.That(w.BossRecovery(Id).Phase, Is.EqualTo(BellEyeRecoveryPhase.Exposed));
         Assert.That(w.Actors[Id].Health, Is.EqualTo(hp));
-        Assert.That(w.Weapon(1).Phase, Is.EqualTo(WeaponPhase.Ejected));
-        Assert.That(w.Weapon(2).Phase, Is.EqualTo(WeaponPhase.InFlight));
+        if (legacy)
+        {
+            Assert.That(w.Weapon(1).Phase, Is.EqualTo(WeaponPhase.Ejected));
+            Assert.That(w.Weapon(2).Phase, Is.EqualTo(WeaponPhase.InFlight));
+        }
+        else Assert.That(w.Stats.EnemyShots, Is.EqualTo(2));
         Assert.That(w.Sockets.ToArray().Any(s => s.Occupied), Is.False);
         var after = w.InitialSnapshot();
         w.Load(before);
         Advance(w);
+        Assert.That(w.InitialSnapshot(), Is.EqualTo(threshold));
+        if (!legacy) Advance(w, w.Sockets[1].Release - w.ActionTick);
         Assert.That(w.InitialSnapshot(), Is.EqualTo(after));
     }
 
-    [Test]
-    public void ReflectedSpearMustReturnToArmorAndAddsExactlyOneCharge()
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ReflectedSpearResolvesAgainstTheCurrentLanternState(bool legacy)
     {
-        var w = Room(spears: 1, settings: new() { Overload = 3 });
+        var w = Room(spears: 1, settings: new() { Overload = 3 }, legacy: legacy);
         w.FixtureActors[0].Ammo = 0;
         w.FixtureActors[0].X = 188 * Scale;
         Fire(w, kind: ProjectileKind.Spear);
@@ -54,8 +70,9 @@ public sealed partial class CollectorTests
             Assert.That(w.Boss(Id).Counter, Is.EqualTo(1));
             Assert.That(w.Weapon(0).Controller, Is.Zero);
             Advance(w, 20);
-            Assert.That(w.Boss(Id).Counter, Is.EqualTo(2));
-            Assert.That(w.Weapon(0).Possessor, Is.EqualTo(Id));
+            Assert.That(w.Boss(Id).Counter, Is.EqualTo(legacy ? 2 : 1));
+            Assert.That(w.Weapon(0).Possessor, Is.EqualTo(legacy ? Id : -1));
+            Assert.That(w.Stats.Hits, Is.EqualTo(legacy ? 0 : 1));
         }
         Block();
         var after = w.InitialSnapshot();

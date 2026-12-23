@@ -65,7 +65,8 @@ internal sealed partial class ArenaView
             float u = b.Stage == EncounterStage.Transition ? b.Motion.Age(t) / (float)Math.Max(1, b.Motion.Duration)
                 : (t - b.PhaseStart) / 30f;
             var tint = Color.Lerp(PhaseLight(b.Mode, Math.Max(phase - 1, 1)), PhaseLight(b.Mode, phase), Math.Clamp(u, 0, 1));
-            if (b.Mode == BossMode.Collector && b.Emitter.Step == BossStep.Recover) tint = Ice;
+            if (b.Mode == BossMode.Collector && w.BossVulnerable(b.ActorSlot))
+                tint = b.Overloaded || w.Tuning.LegacyCollectorExchange ? Ice : Color.Lerp(tint, Ice, .56f);
             float pulse = steady ? 1 : 1 + .11f * MathF.Sin(t * .065f);
             if (b.Mode == BossMode.Bell && b.Motion.Step == BossStep.Crash && !steady)
                 Box(0, 0, Width, Height, new Color(7, 5, 25) * (Math.Clamp(u, 0, 1) * a * .39f));

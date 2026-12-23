@@ -20,7 +20,7 @@ namespace Tower.Diagnostics;
 internal sealed class BossCapture : Game
 {
     private readonly string folder;
-    private readonly bool allFrames, runs;
+    private readonly bool allFrames, runs, collectorRuns;
     private EncounterRun run;
     private StreamWriter events;
     private static readonly string[] Teams = ["bow", "spear", "chakram", "duo", "trio", "squad"];
@@ -34,8 +34,9 @@ internal sealed class BossCapture : Game
     private int scene, frame;
     private readonly double[] samples = new double[120];
 
-    public BossCapture(string output, bool frames, bool runs)
+    public BossCapture(string output, bool frames, bool runs, bool collectorRuns = false)
     {
+        this.collectorRuns = collectorRuns;
         this.runs = runs;
         allFrames = frames;
         folder = output;
@@ -77,6 +78,8 @@ internal sealed class BossCapture : Game
             else if (scene == 17) InspectEditor(2560, 1440);
             else if (scene == 18) InspectEditor(1920, 1080, true);
             else if (scene == 19) InspectEditor(2560, 1440, true);
+            else if (scene == 20) InspectEditor(1920, 1080, collector: true);
+            else if (scene == 21) InspectEditor(2560, 1440, collector: true);
             else Exit();
             scene++;
             return;
@@ -142,8 +145,8 @@ internal sealed class BossCapture : Game
     // Audio is logged for offline mixing because PNG encoding changes wall time.
     private void DrawRun()
     {
-        if (scene == 2 * Teams.Length) { Exit(); return; }
-        int room = 4 + scene / Teams.Length;
+        if (scene == (collectorRuns ? 1 : 2) * Teams.Length) { Exit(); return; }
+        int room = collectorRuns ? 6 : 4 + scene / Teams.Length;
         string team = Teams[scene % Teams.Length];
         string name = $"{room}-{team}";
         if (run == null)
@@ -183,9 +186,9 @@ internal sealed class BossCapture : Game
 
     // Drive the normal pointer handling at both supported editor scales.
     // The draft stays in memory. No changes to the player's level files.
-    private void InspectEditor(int width, int height, bool choreography = false)
+    private void InspectEditor(int width, int height, bool choreography = false, bool collector = false)
     {
-        var level = LevelFiles.List().First(l => !l.PvP && l.Name == "world1-5");
+        var level = LevelFiles.List().First(l => !l.PvP && l.Name == (collector ? "world1-6" : "world1-5"));
         var model = new LevelEditor(level);
         var controls = new LocalControls(new ControlProfiles(Path.Combine(folder, "empty-controls.json")));
         controls.BeginParty();
@@ -221,6 +224,20 @@ internal sealed class BossCapture : Game
         }
         Move(0, 0);
         Paint();
+        if (collector)
+        {
+            Click(76, 280); // Phase two shots
+            Click(1256, 148);
+            if (!model.Dirty) throw new InvalidOperationException("Collector shot edit missed.");
+            Click(895, 22);
+            if (model.Dirty) throw new InvalidOperationException("Collector shot undo missed.");
+            Click(1186, 334); // Rehearse the third shot, a banked Chakram.
+            if (model.Dirty) throw new InvalidOperationException("A Collector preset changed the level.");
+            pending = screen;
+            outputName = $"collector-{height}.png";
+            Console.WriteLine($"Collector {height}p    edit and undo");
+            return;
+        }
         if (choreography)
         {
             Click(1222, 445); // North is the final gap.

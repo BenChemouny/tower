@@ -5,9 +5,8 @@ namespace Tower.Simulation;
 
 public sealed partial class CoopWorld
 {
-    // Counter is accumulated charge, not the number of occupied sockets.
-    // Resolve after projectiles so simultaneous threshold shots cannot hit
-    // a newly exposed core before the opening is visible.
+    // Phase changes follow projectile contacts. Through v73 a charge threshold
+    // opened the glass here. New encounters wait for the final launch.
     private void ResolveCollector(ref BossState boss)
     {
         int id = boss.ActorSlot;
@@ -18,10 +17,12 @@ public sealed partial class CoopWorld
         if (phase > boss.Phase)
         {
             boss.Phase = phase;
+            if (SnapshotVersion >= 74) boss.AttackNumber = 0;
             Cue(id, BossMoment.Phase, detail: phase);
             boss.PhaseStart = ActionTick;
             Sounds |= WorldSound.BossPhase;
         }
+        if (SnapshotVersion >= 74) return;
         if (boss.Emitter.Step == BossStep.Recover || boss.Counter < c.Threshold(PlayerCount)) return;
         Cue(id, BossMoment.Expose);
         EjectRack(id);
@@ -33,6 +34,11 @@ public sealed partial class CoopWorld
 
     private void MoveCollector(ref BossState boss)
     {
+        if (SnapshotVersion >= 74)
+        {
+            MoveLantern(ref boss);
+            return;
+        }
         ref var actor = ref actors[boss.ActorSlot];
         if (boss.Emitter.Step == BossStep.Recover)
         {
@@ -53,10 +59,9 @@ public sealed partial class CoopWorld
 
     private ComponentResponse HitCollectorCore(ref BossState boss, int part, in Strike hit)
     {
-        var c = Tuning.Boss.Collector;
         int id = boss.ActorSlot;
         bool outer = parts[part].Role == PartRole.Rack;
-        if (Tuning.BossInvincible || boss.OpeningHits >= c.HitLimit || outer && boss.Phase < 3)
+        if (Tuning.BossInvincible || boss.OpeningHits >= CollectorHitLimit(boss) || outer && boss.Phase < 3)
             return ComponentResponse.Deflect;
         Cue(id, BossMoment.Hit, hit.X, hit.Y, hit.Source, part, hit.Kind);
         boss.OpeningHits++;

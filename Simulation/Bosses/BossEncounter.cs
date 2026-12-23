@@ -21,6 +21,12 @@ public struct BossState
     public int SecondTarget, SecondX, SecondY;
     public int AttackNumber, Target, LockX, LockY;
 
+    // Modes share the existing serialized words. No additional snapshot fields.
+    public CollectorShot ReturnStyle { readonly get => (CollectorShot)SecondTarget; internal set => SecondTarget = (int)value; }
+    public int VolleySize { readonly get => Stagger; internal set => Stagger = value; }
+    public int CoreHitLimit { readonly get => BankedHits; internal set => BankedHits = value; }
+    public readonly bool Overloaded => Mode == BossMode.Collector && Emitter.Step == BossStep.Recover && RecoveryStart != 0;
+
     public readonly bool Pending => Stage is EncounterStage.Introduction or EncounterStage.Active
         or EncounterStage.Transition or EncounterStage.Finishing;
     public readonly bool BackgroundBody => Mode is BossMode.Colossus or BossMode.Collector || FreeSwing;
@@ -112,7 +118,7 @@ public sealed partial class CoopWorld
                 state.PhaseStart -= Tuning.PreviewSwing switch { 1 => swing / 2, 2 => swing, _ => swing + swing / 2 };
             }
         }
-        if (Tuning.PreviewHP > 0 && state.Mode is BossMode.Bell or BossMode.Colossus)
+        if (Tuning.PreviewHP > 0 && state.Mode is BossMode.Bell or BossMode.Colossus or BossMode.Collector)
             actors[id].Health = Math.Clamp(Tuning.PreviewHP, 1, state.MaxHealth);
         if (state.Mode == BossMode.Colossus && Tuning.PreviewArmor >= 0)
             parts[HeadIndex(id)].Armor = Tuning.PreviewArmor;

@@ -63,6 +63,8 @@ public sealed partial class CoopWorld
                 int drag = bellEyeArmor ? BellEyeArmorDragPercent : settings.ArrowBounceHorizontalDragPercent;
                 // Keep enough sideways travel for a top hit to clear the seal.
                 if (a.Ricochet == SealRebound) drag /= 5;
+                // Core returns fly toward the attacker for half a second before falling.
+                if (a.Ricochet == CoreReturn && ActionTick < a.DeflectUntil) continue;
                 int gravity = bellEyeArmor ? gravityStep * 3 / 2 : gravityStep;
                 a.Vx = a.Vx * (100 - drag) / 100;
                 a.Vy = Math.Min(fallLimit, a.Vy + gravity);

@@ -15,7 +15,7 @@ public class ProductionEncounterTests
 
     // Run-length encoded 16-bit controller masks. No changes to actors, ammunition, damage or time.
     [Test, Combinatorial]
-    public void ClearWithControllers([Values(4, 5)] int room,
+    public void ClearWithControllers([Values(4, 5, 6)] int room,
         [Values("bow", "spear", "chakram", "duo", "trio", "squad")] string loadout)
     {
         var clip = new EncounterRun(Path.Combine(TestContext.CurrentContext.TestDirectory, "Baseline", "Encounters"), room, loadout);
@@ -37,7 +37,7 @@ public class ProductionEncounterTests
         Assert.That(w.Phase, Is.EqualTo(RunPhase.Victory));
         Assert.That(phases & 14, Is.EqualTo(14));
         if (room == 5) Assert.That(w.Stats.Stomps, Is.Positive);
-        Assert.That(cycles, Is.EqualTo(room == 4 ? 0 : w.Tuning.Boss.Party(w.PlayerCount).Health / 8));
+        Assert.That(cycles, Is.EqualTo(room == 5 ? w.Tuning.Boss.Party(w.PlayerCount).Health / 8 : 0));
     }
 
     [Test, Combinatorial]

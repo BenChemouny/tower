@@ -176,10 +176,10 @@ internal sealed partial class ArenaView
         }
         if (b.Mode == BossMode.Collector)
         {
-            int total = w.Tuning.Boss.Collector.Threshold(w.PlayerCount);
+            int total = w.CollectorThreshold(b.ActorSlot);
             for (int i = 0; i < total; i++)
                 Box(x + i * length / total, top + 5, length / total - 1, 2,
-                    (b.Emitter.Step == BossStep.Recover ? Ice : i < b.Counter ? Brass : new Color(77, 65, 90)) * a);
+                    (b.Overloaded || w.Tuning.LegacyCollectorExchange && b.Emitter.Step == BossStep.Recover ? Ice : i < b.Counter ? Brass : new Color(77, 65, 90)) * a);
         }
         bossGlass.Opacity = 1;
     }

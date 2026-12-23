@@ -103,7 +103,11 @@ internal sealed class BossPractice : IPlaygroundDrill
             draft = draft with { Shield = false, Safe = true, Beat = 1, Sample = BossPreviewMode.Level,
                 Phase = rehearsal == BossMoment.Phase ? Math.Min(2, draft.Phase) : rehearsal == BossMoment.Entrance ? 1 : draft.Phase,
                 Storage = StoragePreview.Empty };
-        if (fullTest) draft = new BossDraft(room.Arena.BossSettings) { Safe = false, Weapon = draft.Weapon, Players = draft.Players };
+        if (fullTest) draft = new BossDraft(room.Arena.BossSettings)
+        {
+            Safe = false, Weapon = draft.Weapon, Players = draft.Players,
+            Partner2 = draft.Partner2, Partner3 = draft.Partner3, Partner4 = draft.Partner4
+        };
         bool found = false, hand = false, bell = false, pendulum = false;
         int delay = 0;
         foreach (var piece in room.Arena.Enemies)
@@ -126,6 +130,9 @@ internal sealed class BossPractice : IPlaygroundDrill
             draft = draft.Storage switch
             {
                 StoragePreview.Mixed => draft with { Players = Math.Min(room.Arena.PlayerSpawnCapacity, Math.Max(3, draft.Players)), Phase = 2, Weapon = PracticeWeapon.Bow },
+                StoragePreview.Survivor => draft with { Players = room.Arena.PlayerSpawnCapacity, Phase = 2 },
+                StoragePreview.Bank => draft with { Weapon = PracticeWeapon.Chakram, Phase = 2, Beat = 1 },
+                StoragePreview.Wrapped => draft with { Phase = 3, Beat = 1 },
                 StoragePreview.Full => draft with { Phase = 2, Weapon = PracticeWeapon.Bow },
                 StoragePreview.Spear => draft with { Weapon = PracticeWeapon.Peltast },
                 StoragePreview.Chakram => draft with { Weapon = PracticeWeapon.Chakram },
@@ -179,7 +186,13 @@ internal sealed class BossPractice : IPlaygroundDrill
         if (pendulum && phase == 2) volleyTime = CoopWorld.SwingCycle(settings.Toll);
         if (collector)
         {
-            loopTicks = delay + settings.Collector.Deadline + draft.Party.Recovery;
+            var c = settings.Collector;
+            var exchange = c.Duel();
+            int last = 0;
+            foreach (var socket in World.Sockets)
+                if (socket.Occupied) last = Math.Max(last, socket.Deadline - World.ActionTick);
+            int opening = Math.Max(exchange.RecoilTicks, draft.Party.Recovery + exchange.OverloadBonus);
+            loopTicks = delay + Math.Max(c.Deadline, last) + opening + exchange.ExtraTicks * Math.Max(0, World.Boss(Slot).VolleySize - 1);
             return;
         }
         if (guardian)

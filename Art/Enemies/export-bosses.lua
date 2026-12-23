@@ -29,3 +29,5 @@ export("BellCore", 80, 52, {{"Fracture",10},{"Exposed",10},{"Charge",6},{"Pulse"
 export("SunSeal", 40, 40, {{"Wake",6},{"Look",7},{"Focus",4},{"Strike",4},{"Extinguish",8},{"Plate",8}})
 export("DawnRecovery", 32, 32, {{"Land",4},{"Brace",4},{"Lift",4}})
 export("BelfryMetal", 24, 20, {{"Wave",6},{"Link",4},{"Chip",4}})
+export("LanternMechanism", 72, 64, {{"Breathe",6},{"Inhale",5},{"Arrow",5},{"Spear",5},
+    {"Chakram",6},{"Recoil",6},{"Overload",8},{"Rupture",8}})

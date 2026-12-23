@@ -10,7 +10,7 @@ namespace Tower.Presentation;
 
 internal sealed partial class ArenaView
 {
-    private readonly Texture2D collector, oculus;
+    private readonly Texture2D collector, oculus, lanternMechanism;
 
     private void DrawCollector(CoopWorld w, ArenaDisplay display)
     {
@@ -19,7 +19,7 @@ internal sealed partial class ArenaView
             if (boss.Mode != BossMode.Collector || !boss.Pending) continue;
             var actor = w.Actors[boss.ActorSlot];
             if (w.Tick < actor.SpawnStart) continue;
-            bool exposed = boss.Emitter.Step == BossStep.Recover;
+            bool exposed = w.BossVulnerable(boss.ActorSlot);
             var c = w.Tuning.Boss.Collector;
             float opacity = boss.Stage == EncounterStage.Finishing
                 ? Math.Clamp((boss.FinishUntil - w.ActionTick) / (float)Math.Max(1, w.Tuning.Boss.FinaleTicks), 0, 1)
@@ -116,18 +116,24 @@ internal sealed partial class ArenaView
         Span<StoredSprite> pile = stackalloc StoredSprite[SocketCapacity];
         int count = OculusStack.Layout(w, id, pile, GameFeelTuning.Current.ReducedMotion);
         int untilShot = int.MaxValue;
+        var kind = ProjectileKind.Unspecified;
+        bool exchange = !w.Tuning.LegacyCollectorExchange;
         // Behind the glass so multiple simultaneous locks cannot obscure the pile.
         foreach (var item in pile[..count])
         {
             var socket = w.Sockets[item.Slot];
             if (socket.Target == 0) continue;
-            DrawAim(w.WeaponPosition(socket.Weapon - 1), socket.LockX, socket.LockY, true);
+            var origin = w.WeaponPosition(socket.Weapon - 1);
+            kind = item.Kind;
+            if (exchange) DrawLanternAim(w, boss, socket, origin, kind);
+            else DrawAim(origin, socket.LockX, socket.LockY, true);
             untilShot = Math.Min(untilShot, Math.Max(0, socket.Release - w.ActionTick));
         }
         bool locked = untilShot != int.MaxValue;
         var frame = exposed ? OculusFrame.Exposed : broken ? OculusFrame.Broken :
             locked ? OculusFrame.Locked : count > 0 ? OculusFrame.Occupied : OculusFrame.Empty;
-        var settings = w.Tuning.Boss.Collector;
+        int leaf = LanternFrame(w, boss, kind, broken);
+        bool intake = boss.Emitter.Step == BossStep.Track;
         for (int dy = -Height; dy <= Height; dy += Height)
         for (int dx = -Width; dx <= Width; dx += Width)
         {
@@ -138,9 +144,23 @@ internal sealed partial class ArenaView
                     exposed ? Color.Cyan : Color.Orange);
             if (display != ArenaDisplay.Hitboxes)
             {
+                if (exchange && leaf >= 0)
+                    batch.Draw(lanternMechanism, new Vector2(x - 36, y - 32),
+                        new Rectangle(leaf * 72, 0, 72, 64), Color.White * opacity);
                 batch.Draw(oculus, new Vector2(x - 24, y - 24), new Rectangle((int)frame * 48, 0, 48, 48), Color.White * opacity);
                 foreach (var item in pile[..count])
-                    DrawStoredWeapon(w, item, x + item.X, y + 6 + item.Y, opacity);
+                {
+                    bool next = exchange && w.Sockets[item.Slot].Target != 0;
+                    DrawStoredWeapon(w, item, x + item.X, y + 6 + item.Y,
+                        exchange && locked && !next ? opacity * .6f : opacity);
+                    if (next && count > 1)
+                    {
+                        // Match the active row to the targeted player's color.
+                        int side = w.Sockets[item.Slot].Target - 1;
+                        Box(x + 11, y + item.Y + 5, 3, 3, Color.Black * opacity);
+                        Box(x + 12, y + item.Y + 6, 2, 1, ActorColor(side) * opacity);
+                    }
+                }
             }
             if (locked)
                 for (int side = -1; side <= 1; side += 2)
@@ -151,11 +171,25 @@ internal sealed partial class ArenaView
             if (exposed)
             {
                 int remaining = boss.Emitter.Duration - boss.Emitter.Age(w.ActionTick);
+                Box(x - 21, y + 23, 42, 4, Color.Black * (.72f * opacity));
                 Box(x - 20, y + 24, 40 * remaining / boss.Emitter.Duration, 2, Color.Aquamarine * opacity);
+                if (exchange)
+                {
+                    int limit = w.CollectorHitLimit(boss);
+                    for (int i = 0; i < limit; i++)
+                        Box(x + (i * 2 + 1 - limit) * (limit > 8 ? 1 : 3) - 1, y - 26, limit > 8 ? 1 : 3, 3,
+                            (i < boss.OpeningHits ? new Color(73, 59, 83) : Color.Aquamarine) * opacity);
+                }
             }
             else
             {
-                int total = settings.Threshold(w.PlayerCount);
+                if (intake)
+                {
+                    int left = boss.Emitter.Duration - boss.Emitter.Age(w.ActionTick);
+                    int size = 15 * left / boss.Emitter.Duration;
+                    Box(x - size, y + 24, size * 2, 1, Brass * opacity);
+                }
+                int total = w.CollectorThreshold(boss.ActorSlot);
                 for (int i = 0; i < total; i++)
                     Box(x - 20 + i * 40 / total, y - 26, Math.Max(1, 40 / total - 1), 2,
                         (i < boss.Counter ? Color.Gold : new Color(75, 54, 68)) * opacity);

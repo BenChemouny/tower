@@ -9,11 +9,14 @@ namespace Tower.Headless.Tests;
 
 public sealed partial class CollectorTests
 {
-    [Test]
-    public void RecordedClearSurvivesBackwardAndForwardSeeks()
+    [TestCase("collector-v66")]
+    [TestCase("collector-bow-v73")]
+    [TestCase("collector-spear-v73")]
+    [TestCase("collector-chakram-v73")]
+    public void RecordedClearSurvivesBackwardAndForwardSeeks(string name)
     {
         var replay = new PracticeReplay.Playback(File.ReadAllBytes(Path.Combine(
-            TestContext.CurrentContext.TestDirectory, "Baseline", "collector-v66.replay")));
+            TestContext.CurrentContext.TestDirectory, "Baseline", name + ".replay")));
         replay.Seek(replay.FrameCount);
         var victory = replay.World.InitialSnapshot();
         Assert.That(replay.World.Phase, Is.EqualTo(RunPhase.Victory));

@@ -61,7 +61,7 @@ public sealed partial class CoopWorld
             link.Launcher == 0 ? a.OriginalOwner : link.Launcher - 1, a.SupportTile - 1, link.Socket - 1);
     }
 
-    private const int SafeReturn = 5;
+    private const int SafeReturn = 5, CoreReturn = 7;
 
     private void TransferRingLink(int incoming, int destination)
     {

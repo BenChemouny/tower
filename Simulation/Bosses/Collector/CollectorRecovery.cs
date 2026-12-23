@@ -28,6 +28,15 @@ public sealed partial class CoopWorld
         int key = s.Weapon - 1;
         bool safe = vx == 0 && vy == 0;
         links[key] = new WeaponLink { Launcher = s.Owner + 1, RecoverAt = ActionTick + Tuning.Boss.Collector.RecoveryTicks };
+        if (SnapshotVersion >= 74)
+        {
+            var c = Tuning.Boss.Collector;
+            int rescue = safe ? 60 : c.Duel().RescueTicks;
+            var boss = Boss(s.Owner);
+            if (!safe && boss.ReturnStyle == CollectorShot.Wrapped)
+                rescue = Math.Max(rescue, Math.Abs(boss.LockX) / Math.Max(1, Math.Abs(vx)) + 8);
+            links[key].RecoverAt = ActionTick + Math.Min(c.RecoveryTicks, rescue);
+        }
         if (key < ArrowCapacity)
         {
             ref var a = ref arrows[key];
@@ -58,6 +67,17 @@ public sealed partial class CoopWorld
             var at = WeaponPosition(key);
             Cue(s.Owner, BossMoment.Release, at.X, at.Y, s.Target - 1, s.Part, Weapon(key).Kind);
         }
+    }
+
+    private (int X, int Y) LanternReturn(int key, int player, int x, int y, int speedPercent)
+    {
+        var c = Tuning.Boss.Collector;
+        links[key].RecoverAt = ActionTick + Math.Min(c.RecoveryTicks, c.Duel().RescueTicks);
+        if ((uint)player >= PlayerCount || !IsTangible(player)) return (0, Scale);
+        var target = actors[player];
+        int dx = Difference(x, target.X, Width);
+        int dy = Difference(y, target.Y - ArrowOriginHeight(player, target) * Scale, Height);
+        return ReturnVelocity(dx, dy, c.Duel().ReturnSpeed * speedPercent / 100);
     }
 
     // The last resort moves a stranded weapon to a live compatible user. It

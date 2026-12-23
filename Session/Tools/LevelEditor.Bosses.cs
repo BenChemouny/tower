@@ -24,9 +24,9 @@ internal sealed partial class LevelEditor
                 new(Player1Spawn, 210, 200, 1, 1), new(Player2Spawn, 134, 200, 1, 1),
                 new(Player3Spawn, 286, 200, 1, 1), new(Player4Spawn, 342, 200, 1, 1),
                 new(SolidBlock, 0, 200, 420, 40) { GroundStyle = GroundStyle.RoseWindow },
-                new(OneWayPlatform, 16, 145, 62, 6), new(OneWayPlatform, 342, 145, 62, 6),
+                new(OneWayPlatform, 16, 145, 96, 6), new(OneWayPlatform, 308, 145, 96, 6),
                 new(Collector, 210, 114, 1, 1) { Boss = BossMode.Collector }
-            ], bossSettings: CollectorSettings.Defaults());
+            ], bossSettings: CollectorSettings.Production());
             return new LevelFile(world, name, vault) { BackgroundOverride = ArenaBackdrop.LancetChapel };
         }
         if (type == BossMode.Colossus)

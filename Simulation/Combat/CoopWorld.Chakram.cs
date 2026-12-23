@@ -422,6 +422,15 @@ public sealed partial class CoopWorld
             var response = ResolveComponent(id, new Strike(ArrowCapacity + slot, ProjectileKind.Chakram,
                 ring.X, ring.Y, ring.Vx, ring.Vy, ring.Controller));
             if (response == ComponentResponse.Capture) return true;
+            if (response == ComponentResponse.Damage && actors[id].Kind == ArenaPieceKind.Collector && SnapshotVersion >= 74)
+            {
+                // Exhausted rings belong to the recovery slot even after a teammate's Perfect Block.
+                (ring.Vx, ring.Vy) = LanternReturn(ArrowCapacity + slot, owner, ring.X, ring.Y, 110);
+                ring.Mode = ChakramMode.Exhausted;
+                ring.Energy = 0;
+                ring.BounceTick = ActionTick;
+                return true;
+            }
             if (response != ComponentResponse.Ignore)
             {
                 if (response != ComponentResponse.Damage)

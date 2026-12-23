@@ -25,7 +25,8 @@ internal sealed partial class GameAudio
     private void LoadBossAudio()
     {
         foreach (var name in new[] { "toll", "chain", "stroke", "ratchet", "plate", "split", "latch",
-            "eject", "reveal", "eye", "fall", "clear", "last", "close", "bronze", "scrape", "clap" })
+            "eject", "reveal", "eye", "fall", "clear", "last", "close", "bronze", "scrape", "clap",
+            "brace", "spin", "recoil", "overload", "cascade" })
             Load("boss-" + name);
         if (GameFeelTuning.Current.MusicVolume == 0) return;
         foreach (var theme in new[] { "bell", "stone", "vault" })
@@ -93,7 +94,14 @@ internal sealed partial class GameAudio
         BossMoment.Defeat when c.Mode == BossMode.Bell => "last",
         BossMoment.Impact when c.Detail == (int)PartStep.Clap => "clap",
         BossMoment.Impact when c.Detail == (int)PartStep.Sweep => "scrape",
-        BossMoment.Lock => c.Mode == BossMode.Collector ? "ratchet" : "eye",
+        BossMoment.Lock when c.Mode == BossMode.Collector => c.Weapon switch
+        {
+            CoopWorld.ProjectileKind.Spear => "brace",
+            CoopWorld.ProjectileKind.Chakram => "spin", _ => "ratchet"
+        },
+        BossMoment.Expose when c.Mode == BossMode.Collector => c.Detail == 1 ? "overload" : "recoil",
+        BossMoment.Defeat when c.Mode == BossMode.Collector => "cascade",
+        BossMoment.Lock => "eye",
         BossMoment.Windup => "ratchet",
         BossMoment.Impact => "stroke",
         BossMoment.Fire => "eye",

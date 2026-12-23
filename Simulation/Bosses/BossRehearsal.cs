@@ -45,14 +45,23 @@ public sealed partial class CoopWorld
                     {
                         socket.Target = 1;
                         TrackTarget(1, ref socket.LockX, ref socket.LockY);
+                        if (SnapshotVersion >= 74)
+                            SetLanternAim(ref b, WeaponPosition(socket.Weapon - 1), socket.LockX, socket.LockY,
+                                CollectorShot.Direct, Weapon(socket.Weapon - 1).Kind);
                     }
-                    StepReleases(ref b);
+                    if (SnapshotVersion >= 74)
+                    {
+                        b.Emitter.Begin(BossStep.Warning, ActionTick, 1);
+                        StepExchange(ref b);
+                    }
+                    else StepReleases(ref b);
                     break;
                 }
                 break;
             case BossMoment.Expose when b.Mode == BossMode.Collector:
-                b.Counter = Tuning.Boss.Collector.Threshold(PlayerCount);
-                ResolveCollector(ref b);
+                b.Counter = CollectorThreshold(id);
+                if (SnapshotVersion >= 74) OpenLantern(ref b);
+                else ResolveCollector(ref b);
                 break;
             case BossMoment.Break when b.Mode == BossMode.Collector && part >= 0:
                 parts[part].Health = 0;

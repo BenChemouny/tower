@@ -195,7 +195,7 @@ internal sealed partial class BrushWorkbench
     {
         try
         {
-            ChangeBossField(BossValues with { Settings = model.HasCollector ? CollectorSettings.Defaults() : model.HasColossus ? ColossusSettings.Defaults() : BossConfiguration.Read() });
+            ChangeBossField(BossValues with { Settings = model.HasCollector ? CollectorSettings.Production() : model.HasColossus ? ColossusSettings.Defaults() : BossConfiguration.Read() });
             Message("Loaded BellEye.json into this level. Save to keep the changes.");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)

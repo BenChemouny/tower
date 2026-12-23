@@ -60,7 +60,7 @@ internal static partial class LevelFiles
         WriteIndented = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         Converters = new[] { typeof(LevelPieceKindConverter), typeof(JsonStringEnumConverter<CrusherTrigger>), typeof(LevelBackdropConverter),
-            typeof(JsonStringEnumConverter<BossMode>), typeof(JsonStringEnumConverter<HandAttack>), typeof(JsonStringEnumConverter<LeadHand>), typeof(JsonStringEnumConverter<GroundStyle>),
+            typeof(JsonStringEnumConverter<BossMode>), typeof(JsonStringEnumConverter<CollectorShot>), typeof(JsonStringEnumConverter<HandAttack>), typeof(JsonStringEnumConverter<LeadHand>), typeof(JsonStringEnumConverter<GroundStyle>),
             typeof(JsonStringEnumConverter<BossOrder>), typeof(JsonStringEnumConverter<Easing>),
             typeof(JsonStringEnumConverter<Formation>), typeof(JsonStringEnumConverter<TargetPolicy>), typeof(JsonStringEnumConverter<InterruptRule>),
             typeof(JsonStringEnumConverter<ThresholdRule>), typeof(JsonStringEnumConverter<ShowTrack>),

@@ -11,7 +11,7 @@ public sealed partial class CollectorTests
     private const int Id = CoopWorld.BellEye;
 
     private static CoopWorld Room(int players = 1, int spears = 0, int rings = 0, int phase = 1,
-        CollectorSettings settings = null, bool safe = true, int reserves = 3, TargetPolicy policy = TargetPolicy.Source)
+        CollectorSettings settings = null, bool safe = true, int reserves = 3, TargetPolicy policy = TargetPolicy.Source, bool legacy = false)
     {
         var t = CollectorSettings.Defaults();
         var arena = new ArenaDefinition([
@@ -24,7 +24,7 @@ public sealed partial class CollectorTests
             Collector = settings ?? new(), Hover = t.Hover with { Amplitude = 0, Lift = 0 },
             Targeting = t.Targeting with { Policy = policy }
         });
-        var w = new CoopWorld(GameplayConfiguration.Current with { PracticeSafe = safe, StartBossPhase = phase, Rules = new MatchRules(reserves, 3) },
+        var w = new CoopWorld(GameplayConfiguration.Current with { LegacyCollectorExchange = legacy, PracticeSafe = safe, StartBossPhase = phase, Rules = new MatchRules(reserves, 3) },
             arena: LevelFiles.Decode(LevelFiles.Encode(arena)), playerCount: players, peltastMask: spears, chakramMask: rings, playRun: true);
         Advance(w, WaveIntroTicks);
         return w;
@@ -156,9 +156,14 @@ public sealed partial class CollectorTests
         Assert.That(w.Parts[0].Health, Is.EqualTo(w.Tuning.Boss.Collector.LockHealth));
         Fire(w, 2);
         Advance(w);
-        // Breaking the lock drops its contents but keeps the first charge.
+        // Restoring the latch preserves charge. The second capture must actually fire.
+        Assert.That(w.Boss(Id).Counter, Is.EqualTo(2));
+        Assert.That(w.Weapon(2).Phase, Is.EqualTo(WeaponPhase.Stored));
+        w.FixtureActors[0].X = 300 * Scale;
+        Advance(w, w.Sockets[0].Release - w.ActionTick);
         Assert.That(w.Boss(Id).Emitter.Step, Is.EqualTo(BossStep.Recover));
-        Assert.That(w.Weapon(2).Phase, Is.EqualTo(WeaponPhase.Ejected));
+        Assert.That(w.Boss(Id).Overloaded, Is.True);
+        Assert.That(w.Weapon(2).Phase, Is.EqualTo(WeaponPhase.InFlight));
     }
 
     [Test]

@@ -46,15 +46,15 @@
       "kind": "OneWayPlatform",
       "x": 16,
       "y": 145,
-      "width": 62,
+      "width": 96,
       "height": 6,
       "travel": 0
     },
     {
       "kind": "OneWayPlatform",
-      "x": 342,
+      "x": 308,
       "y": 145,
-      "width": 62,
+      "width": 96,
       "height": 6,
       "travel": 0
     },
@@ -88,7 +88,31 @@
       "repairTicks": 90,
       "overload": 2,
       "lastPhasePercent": 30,
-      "hitLimit": 2
+      "hitLimit": 2,
+      "exchange": {
+        "recoilTicks": 64,
+        "extraTicks": 12,
+        "overloadBonus": 45,
+        "returnSpeed": 210,
+        "pauseTicks": 36,
+        "emptyHold": 18,
+        "delayedTicks": 16,
+        "greedyTicks": 14,
+        "assistSurvivors": true,
+        "rescueTicks": 90,
+        "arsenal": {
+          "first": "Moving",
+          "second": "Crossfire",
+          "third": "Bank",
+          "fourth": "Delayed"
+        },
+        "unbound": {
+          "first": "Wrapped",
+          "second": "Bank",
+          "third": "Crossfire",
+          "fourth": "Delayed"
+        }
+      }
     },
     "targeting": {
       "policy": "Source",
@@ -100,6 +124,15 @@
       "amplitude": 82,
       "lift": 7,
       "curve": "SineInOut"
+    },
+    "duo": {
+      "recovery": 150
+    },
+    "trio": {
+      "recovery": 135
+    },
+    "squad": {
+      "recovery": 135
     }
   },
   "presentation": {
@@ -108,7 +141,6 @@
     "ambient": 110,
     "warning": 100,
     "motion": 82,
-    "music": 71,
     "sound": 100,
     "edits": [
       {

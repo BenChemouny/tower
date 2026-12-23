@@ -34,6 +34,7 @@ public sealed record GameplayTuning
     internal bool LegacyNoChakramDashShots { get; init; }
     internal bool LegacySealContacts { get; init; }
     internal bool LegacyBowRefill { get; init; }
+    internal bool LegacyCollectorExchange { get; init; }
     internal bool LegacyBowRevival { get; init; }
     internal BossTuning Boss { get; init; } = new();
     internal int PreviewHP { get; init; }

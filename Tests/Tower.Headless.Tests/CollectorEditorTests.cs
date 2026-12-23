@@ -22,6 +22,28 @@ public class CollectorEditorTests
     }
 
     [Test]
+    public void PlaytestUsesChosenPartyAndIgnoresThePreviewFixture()
+    {
+        var file = LevelFiles.List().Single(l => l.Name == "world1-6" && !l.PvP);
+        var draft = new BossDraft(file.Arena.BossSettings)
+        {
+            Players = 3, Weapon = PracticeWeapon.Chakram, Partner2 = PracticeWeapon.Peltast,
+            Partner3 = PracticeWeapon.Bow, Phase = 3, Beat = 4, Storage = StoragePreview.Mixed
+        };
+        var changed = draft.WithReturn(2, 0, CollectorShot.Delayed);
+        Assert.That(changed.WithReturn(2, 0, draft.Returns(2).First), Is.EqualTo(draft));
+        var play = new BossPractice(file, draft, 0, fullTest: true);
+        var w = play.World;
+        Assert.That(w.PeltastMask, Is.EqualTo(2));
+        Assert.That(w.UsesChakram(0), Is.True);
+        Assert.That(w.UsesChakram(2), Is.False);
+        for (int i = 0; i < CoopWorld.WaveIntroTicks; i++) w.Step([0, 0, 0]);
+        Assert.That(w.Boss(CoopWorld.BellEye).Phase, Is.EqualTo(1));
+        Assert.That(w.Boss(CoopWorld.BellEye).AttackNumber, Is.Zero);
+        Assert.That(w.Sockets.ToArray().Any(s => s.Occupied), Is.False);
+    }
+
+    [Test]
     public void CollectorHistoryPreviewAndDiskUseSameSettings()
     {
         var file = LevelEditor.NewBossLevel("world1", "world1-6", BossMode.Collector);
@@ -35,7 +57,9 @@ public class CollectorEditorTests
                     BossConfiguration.Validate(edit.Settings);
                     Assert.That(field.Write(edit, field.Read(draft)), Is.EqualTo(draft), field.Name);
                 }
-        var changed = draft.WithRack(draft.Rack with { SpearSpeed = 411 });
+        var changed = draft.WithRack(draft.Rack with { SpearSpeed = 411 })
+            .WithReturn(3, 3, CollectorShot.Moving);
+        changed = changed.WithExchange(changed.Exchange with { RecoilTicks = 49, AssistSurvivors = true });
         editor.SetBossSettings(changed.Settings);
         editor.Undo();
         Assert.That(editor.BossSettings, Is.EqualTo(draft.Settings));
@@ -60,6 +84,14 @@ public class CollectorEditorTests
                 Assert.That(world.Chakrams[0].Mode, Is.EqualTo(CoopWorld.ChakramMode.Stored));
             if (scenario == StoragePreview.Spear)
                 Assert.That(world.Arrows[0].Kind, Is.EqualTo(CoopWorld.ProjectileKind.Spear));
+            if (scenario == StoragePreview.Recoil)
+                Assert.That(world.Boss(preview.Slot).Emitter.Duration, Is.EqualTo(49));
+            if (scenario == StoragePreview.Overload)
+                Assert.That(world.Boss(preview.Slot).Overloaded, Is.True);
+            if (scenario == StoragePreview.Survivor)
+                Assert.That(world.CollectorThreshold(preview.Slot), Is.EqualTo(2));
+            if (scenario is StoragePreview.Bank or StoragePreview.Wrapped)
+                Assert.That(world.Boss(preview.Slot).ReturnStyle.ToString(), Is.EqualTo(scenario.ToString()));
             for (int i = 0; i < 95; i++) preview.Update(0, true);
             var after = world.InitialSnapshot();
             preview.Seek(0);
