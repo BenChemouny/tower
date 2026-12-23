@@ -154,6 +154,12 @@ public sealed partial class CoopWorld
                 }
                 break;
             }
+            if (player && !horizontal && delta > 0 && partCount != 0 && SnapshotVersion >= 71 &&
+                StompSeal(id, x, a.Y, delta))
+            {
+                a.Vy = -Tuning.Player.StompBounceSpeed;
+                break;
+            }
             if (x < 0 || x >= Width * Scale || y < 0 || y >= Height * Scale)
                 counters.Wraps++;
             a.X = Wrap(x, Width * Scale);

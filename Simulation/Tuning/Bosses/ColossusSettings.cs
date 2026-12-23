@@ -1,7 +1,34 @@
 namespace Tower.Simulation;
 
 public enum LeadHand { Alternate, Left, Right }
-public enum HandAttack { Hammer, Sweep, Alternating, Clap, Offering }
+public enum HandAttack { Hammer, Sweep, Alternating, Clap, Offering, Crossing, Ascension }
+
+// Offering retains its serialized value for the v64–67 readers only.
+// The first five fields stay flat in the original room format.
+public readonly record struct HandSequence(
+    HandAttack First, HandAttack Second, HandAttack Third, HandAttack Fourth, HandAttack Fifth,
+    LeadHand FirstHand = default, LeadHand SecondHand = default, LeadHand ThirdHand = default,
+    LeadHand FourthHand = default, LeadHand FifthHand = default)
+{
+    public HandAttack Attack(int beat) => beat switch
+    {
+        0 => First, 1 => Second, 2 => Third, 3 => Fourth, _ => Fifth
+    };
+    public LeadHand Lead(int beat) => beat switch
+    {
+        0 => FirstHand, 1 => SecondHand, 2 => ThirdHand, 3 => FourthHand, _ => FifthHand
+    };
+    public HandSequence SetAttack(int beat, HandAttack value) => beat switch
+    {
+        0 => this with { First = value }, 1 => this with { Second = value }, 2 => this with { Third = value },
+        3 => this with { Fourth = value }, _ => this with { Fifth = value }
+    };
+    public HandSequence SetLead(int beat, LeadHand value) => beat switch
+    {
+        0 => this with { FirstHand = value }, 1 => this with { SecondHand = value }, 2 => this with { ThirdHand = value },
+        3 => this with { FourthHand = value }, _ => this with { FifthHand = value }
+    };
+}
 
 // Anchors are top-left positions in arena pixels. The head uses the enemy spawn marker.
 public sealed record ColossusSettings
@@ -28,16 +55,42 @@ public sealed record ColossusSettings
     public LeadHand ThirdHand { get; init; }
     public LeadHand FourthHand { get; init; }
     public LeadHand FifthHand { get; init; }
-    public LeadHand LeadAt(int index) => (index % 5) switch
+
+    public HandSequence? PhaseTwo { get; init; }
+    public HandSequence? PhaseThree { get; init; }
+
+    public HandSequence Sequence(int phase)
     {
-        0 => FirstHand, 1 => SecondHand, 2 => ThirdHand, 3 => FourthHand, _ => FifthHand
-    };
-    public HandAttack At(int index) => (index % 5) switch
+        if (phase == 3 && PhaseThree.HasValue) return PhaseThree.Value;
+        if (phase == 2 && PhaseTwo.HasValue) return PhaseTwo.Value;
+        return new(First, Second, Third, Fourth, Fifth, FirstHand, SecondHand, ThirdHand, FourthHand, FifthHand);
+    }
+
+    public ColossusSettings WithSequence(int phase, HandSequence s) => phase switch
     {
-        0 => First, 1 => Second, 2 => Third, 3 => Fourth, _ => Fifth
+        2 => this with { PhaseTwo = s },
+        3 => this with { PhaseThree = s },
+        _ => this with
+        {
+            First = s.First, Second = s.Second, Third = s.Third, Fourth = s.Fourth, Fifth = s.Fifth,
+            FirstHand = s.FirstHand, SecondHand = s.SecondHand, ThirdHand = s.ThirdHand,
+            FourthHand = s.FourthHand, FifthHand = s.FifthHand
+        }
     };
 
-    public static BossTuning Defaults() => new()
+    public static BossTuning Defaults() => LegacyDefaults() with
+    {
+        FinaleTicks = 78,
+        Colossus = new()
+        {
+            Stroke = new(), Third = HandAttack.Hammer, Fourth = HandAttack.Alternating,
+            PhaseTwo = new(HandAttack.Sweep, HandAttack.Alternating, HandAttack.Crossing, HandAttack.Clap, HandAttack.Hammer),
+            PhaseThree = new(HandAttack.Ascension, HandAttack.Crossing, HandAttack.Clap, HandAttack.Alternating, HandAttack.Sweep)
+        }
+    };
+
+    // Decoding an older file must not supply today's additional phases.
+    public static BossTuning LegacyDefaults() => new()
     {
         Solo = new() { Health = 8 },
         Duo = new() { Health = 16, Recovery = 85 },

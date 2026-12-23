@@ -1,5 +1,6 @@
 using System;
 using Microsoft.Xna.Framework;
+using Tower.Session.Playback;
 using Tower.Simulation;
 using static Tower.Simulation.CoopWorld;
 
@@ -54,19 +55,24 @@ internal sealed partial class ArenaView
                     Box(at.X / Scale, at.Y / Scale, 1, 1, Color.Cyan * .7f);
                 }
             }
-            if (boss.Emitter.Step is not (BossStep.Track or BossStep.Warning)) continue;
+            int fan = boss.OpenCore ? EncounterAnimation.NextFan(boss.Emitter, world.Tuning.Boss.Volley, tick) : -1;
+            if (fan < 0 && boss.Emitter.Step is not (BossStep.Track or BossStep.Warning)) continue;
             var muzzle = world.BellMuzzle(boss.ActorSlot);
             bool locked = boss.Emitter.Step == BossStep.Warning;
-            if (boss.Mode == BossMode.Bell)
+            if (boss.Mode == BossMode.Bell && boss.Emitter.Step != BossStep.Fire)
                 WarningRing(muzzle, boss.Emitter.Duration - boss.Emitter.Age(tick), boss.Emitter.Duration, locked);
             if (boss.OpenCore)
             {
-                if (locked)
+                if (fan >= 0)
                     for (int ray = 0; ray < world.Tuning.Boss.Volley.Rays; ray++)
                     {
-                        var (vx, vy) = world.CoreRay(boss.Attack, 0, ray);
-                        for (int i = 3; i <= 5; i++)
-                            Box((muzzle.X + i * vx) / Scale, (muzzle.Y + i * vy) / Scale, 1, 1, Color.Gold);
+                        var (vx, vy) = world.CoreRay(boss.Attack, fan, ray);
+                        for (int i = 4; i <= 6; i++)
+                        {
+                            int x = FixedMath.Wrap((muzzle.X + i * vx) / Scale, Width);
+                            int y = FixedMath.Wrap((muzzle.Y + i * vy) / Scale, Height);
+                            Box(x, y, i == 4 ? 2 : 1, i == 4 ? 2 : 1, Brass * Math.Min(1, Direction.Warning / 100f));
+                        }
                     }
                 continue;
             }

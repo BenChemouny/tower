@@ -30,12 +30,13 @@ public sealed partial class CoopWorld
 
         bool legacyGuard = Tuning.LegacyPlantedGuard && UsesPeltast(id);
         if (legacyGuard) AimLegacyPeltast(id, ref a, input, dx, dy, seeking);
-        bool dashShots = player && !ChakramOnly(id) && !legacyGuard && Tuning.DashCancelShots;
+        bool dashShots = player && !legacyGuard && Tuning.DashCancelShots &&
+            !(Tuning.LegacyNoChakramDashShots && ChakramOnly(id));
         if (dashShots)
         {
             AgeDashShot(ref a);
             if (a.Dash > 0 || a.CatchStop > 0 || a.FollowupShotTicks > 0)
-                BufferDashShot(ref a, input, UsesChakram(id) ? pressed & ~CoopInput.Shoot : pressed, dx, dy);
+                BufferDashShot(ref a, input, DashShotInput(id, pressed), dx, dy);
         }
 
         bool restoredWallSpeed = RestoreWallSpeed(id, ref a, dx);
@@ -88,7 +89,7 @@ public sealed partial class CoopWorld
             int shotX = dx, shotY = dy;
             StartDodge(id, ref a, ground, ref dx, ref dy);
             if (dashShots)
-                BufferDashShot(ref a, input, UsesChakram(id) ? pressed & ~CoopInput.Shoot : pressed, shotX, shotY);
+                BufferDashShot(ref a, input, DashShotInput(id, pressed), shotX, shotY);
         }
         else if (dashShots && a.Dash > 0 && !canceled && !dodge.Jumped &&
             ActionTick - a.DashStarted >= Math.Min(DashShotStartupTicks, Tuning.Player.DodgeTicks - 1) &&

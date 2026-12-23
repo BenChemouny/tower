@@ -70,7 +70,8 @@ internal sealed partial class ArenaView
             if (alpha <= 0 || budget == 0) continue;
             int elapsed = age - track.First(duration);
             bool ground = cue.Moment == BossMoment.Impact;
-            bool inward = cue.Moment == BossMoment.Capture;
+            bool inward = cue.Moment is BossMoment.Capture or BossMoment.Plate;
+            bool chips = cue.Mode == BossMode.Bell && cue.Moment is BossMoment.Hit or BossMoment.Impact;
             int count = Math.Min(budget, (major ? 26 : 8) * track.Gain / 100);
             budget -= count;
             Color tint = Palette(track.Hue, Material(cue));
@@ -90,7 +91,9 @@ internal sealed partial class ArenaView
                 py = FixedMath.Wrap(py, Height);
                 bool glint = (j & 3) == 0;
                 var color = Color.Lerp(tint, Color.White, glint ? .65f : 0) * Math.Clamp(alpha * 1.8f, 0, 1);
-                if (glint && major && (j & 7) == 0)
+                if (chips && (j & 3) == 0)
+                    Metal(10 + (j / 4 + elapsed / 4) % 4, px, py, Color.White * alpha);
+                else if (glint && major && (j & 7) == 0)
                     Detail(px - 5, py - 5, new Rectangle(5 + (track.Hue == 2 || tint == Ice ? 48 : 0), 50, 11, 11), color * .78f);
                 else
                     Box(px, py, glint ? 2 : 1, ground && !glint ? 2 : 1, color);

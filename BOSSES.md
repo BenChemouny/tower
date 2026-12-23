@@ -38,6 +38,10 @@ Play **PvE → World 1 → Cathedral Colossus**. The [room](Levels/pve/world1/wo
 
 Two short chains connect the Sun Seal head to the anchors. The head begins completely exposed. Each successful hit covers one of eight regions with a steel plate. The impact point determines the region. An arrow from the same position can find a different gap if you change its trajectory. Every region stays armored until all eight have been hit. The plates then shatter over 24 ticks. A phase change preserves that progress. All players and weapon types share the same plates. Split up, shoot from the balconies or ride a hand to find another angle.
 
+**Stomp the seal.** Land on the crown or either upper diagonal. An exposed sector takes one hit and grows a plate. An armored sector still bounces you up, so you can move to the next gap. Two players landing on the same gap both bounce and cover it once. You can jump up through the head and approach it from the side.
+
+An arrow or spear glances away after one contact with the head, even when it hits existing armor. Watch where it lands. The rebound can still hit a player, be caught in a dash or stick in a fist. Pick it up and shoot again or use a Perfect Block to send it back for another hit.
+
 Dawn Fist uses the hand's current stroke and tick to choose its pose. Sweeps and claps start with a vertical strike and turn sideways at the second warning. The fists are indestructible moving platforms. Dash into one and it stops you like a wall. Stand on it, cling to the side, jump from it or recover a stuck weapon. A slam, sweep or clap can push you safely through open space. If the push pins you against a wall, the floor or the other fist, the crush kills even through a shield. A repositioning hand stops before it pins a player. Keep an eye on the orange warning lane as the fist pulls back. The bright strip marks the edge of the danger area.
 
 | Attack | What happens |
@@ -45,21 +49,35 @@ Dawn Fist uses the hand's current stroke and tick to choose its pose. Sweeps and
 | Hammer | A hand follows a target, locks its position and drops. The rider on that hand is excluded from targeting. |
 | Sweep | A fist drops, pauses for a second warning, then sweeps across the room. Jump over it or land on top. |
 | Alternating | The second fist begins its hammer after the configured delay. |
-| Offering | The hand lowers gently, waits and lifts riders toward the head. A green warning marks the opening. |
+| Crossing | A Hammer lands first. The opposite hand starts preparing a Sweep as the Hammer lifts. |
+| Ascension | The second hand tracks a Hammer as the first recovers. Use the first lift to get above the next slam. |
 | Clap | Both hands descend and close toward the middle. Escape above the gap before it closes. |
+
+**Ride the recovery.** Wait for a Hammer to lock, step out of its lane, jump back and dash diagonally onto its flat top after impact. The new rim catches the light during the rest and lift. From there, jump to a high ledge or shoot across the seal. The upper ledges also give you a route to the top sectors when both hands are busy. The final two open sectors glint on the head. The small crest beside the health bar echoes their directions. Set `ShowSealGaps` to false in [gamefeel.json](Config/gamefeel.json) to keep the usual crest.
+
+Each phase repeats five attacks. At a threshold, any attack already underway finishes, including its second hand. The next attack starts at beat one of the new phase. The armor stays in place.
+
+| Phase | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Hammer | Sweep | Hammer | Alternating | Clap |
+| 2 | Sweep | Alternating | Crossing | Clap | Hammer |
+| 3 | Ascension | Crossing | Clap | Alternating | Sweep |
 
 ### Tune the Colossus
 
 - In **Arena**, place the Colossus marker at the bottom center of the head. Leave both raised hands clear of solid geometry. The editor supports one Colossus per wave.
 - In **Boss → Hand paths**, drag the grips for the two home positions, shared hand size and raised height. The gold grip sets the impact height. A solid in the path can stop a fist earlier.
-- Use **Attack order** and the lead hand settings to arrange five repeating beats. Set tracking, warning, rest and travel times under **Hand timing** and **Motion**. **Targeting** controls player selection.
+- Use **Attack order** and **Lead hand** to edit five beats for each phase. Select a beat and drag across the two colored tracks to inspect both hands. The plan uses neutral inputs and the actual arena collision rules. Set tracking, warning, rest and travel times under **Hand timing** and **Motion**. **Targeting** controls player selection.
 - In **Balance**, select a party size for health and recovery. Health is in cycles of eight hits, with one, two, two and three cycles by party size. **Impact** controls the windup, hold and recoil. **Shatter** sets the delay before all eight regions reopen. Recovery shortens at the second phase threshold (65% by default) and again at one third health.
 - Choose a phase and first beat in **Preview**. **Loop** repeats the attack. Safe preview stops a fist before it crushes a player. **Playtest** starts wave one with normal rules, including lethal compression.
+- Set exact **HP** or an eight-bit **Plates** mask in **Preview**. Zero uses the phase defaults. A nonzero mask sets the hits in the chosen cycle. Bits run clockwise from east. Select a compass button for a one-HP scenario with just that sector open. With more than one player, click the idle partner buttons to set their weapons. All these options are local.
 - Optionally select a falling platform in a single-boss room and choose **Link as boss bridge**. It releases at phase two. The supplied room leaves its terrain intact.
 
 ## Bell Eye
 
-Play **PvE → World 1 → High Belfry** to fight Bell Eye in the third wave. For a shorter route, open the room in **Tools → Level Editor → PvE**, choose **Boss → Preview**, select phase 1, 2 or 3, then press **Run**. The preview skips the earlier waves.
+Play **PvE → World 1 → High Belfry** to fight Bell Eye in the third wave. For a shorter route, open the room in **Tools → Level Editor → PvE**, choose **Boss → Preview**, select phase 1, 2 or 3, then press **Run**. The preview skips the earlier waves. Choose **Swing start** to enter the Pendulum at the left, center, right or strike warning. Use **HP** to try a specific point in the fight.
+
+After reaching the boss wave, the host can choose **Retry boss** or press **B** on the results screen. This starts the wave again with fresh stock and the same party. **Restart** or **R** plays the whole level. A room that already starts with the boss needs only its ordinary retry.
 
 ### The fight
 
@@ -125,9 +143,17 @@ The encounter controls set title duration, entrance style, atmosphere, warnings,
 
 In [gamefeel.json](Config/gamefeel.json), `ReducedMotion` removes camera motion and limits debris. `ReducedFlashes` suppresses bright transients. `BossParticleBudget` accepts 0–256. Separate music, boss, combat and interface volume multipliers accept 0–1.
 
-The three original scores each have a foundation, percussion and melody. All three layers start together. The mix follows phase and vulnerability. The Bell has a pipe and glass theme, the Colossus uses low brass and hammer rhythms, and the Collector has a plucked ostinato. Run `python3 Art/Audio/boss_score.py` to rebuild the nine looping stems and twelve cue sounds. The layered [boss atlas](Art/Enemies/BossDetails.aseprite) contains the crests, mechanisms, wing details, glints, plates and Ouroboros head and tail. Export at 160×96 with `aseprite -b Art/Enemies/BossDetails.aseprite --save-as Content/Assets/Arena/BossDetails.png`.
+Boss fights ship with sound effects only. `MusicVolume` defaults to zero. Run `python3 Art/Audio/boss_score.py` to rebuild the effects without changing any supplied music.
+
+To add music, put a looping WAV in `AudioAssets/`. Use `boss-bell-0.wav` for The Last Toll, `boss-stone-0.wav` for Cathedral Colossus or `boss-vault-0.wav` for The Collector. Set `MusicVolume` above zero and rebuild. Optional layers ending in `-1.wav` and `-2.wav` should have the same loop length. They start together and change volume with the phase and vulnerability.
+
+The layered [boss atlas](Art/Enemies/BossDetails.aseprite) contains the crests, mechanisms, wing details, glints, plates and Ouroboros head and tail. Export at 160×96 with `aseprite -b Art/Enemies/BossDetails.aseprite --save-as Content/Assets/Arena/BossDetails.png`.
 
 ## Compatibility and verification
+
+v71 adds Colossus stomps and limits each arrow or spear to one head contact per flight. The [v70 Cathedral recording](Tests/Baseline/colossus-v70.replay) retains the earlier pass-through and rebound rules. [Contact tests](Tests/Tower.Headless.Tests/ColossusContactTests.cs) check that recording, simultaneous landings, finishing hits and projectile recovery across a restore.
+
+v68 keeps the 27,032-byte snapshot. Replays through v67 retain their original five-beat sequence and the old Offering stroke. Playing an old room under current rules substitutes Hammer for that stroke. [Version 8](Tests/Baseline/E0/) records ten complete frame hashes including a v67 Colossus run. The current [input tests](Tests/Tower.Headless.Tests/ProductionEncounterTests.cs) play the two boss waves with each solo weapon and with mixed parties of two, three and four, exercise the 24 final-sector scenarios and restore a rider mid-recovery.
 
 v67 uses a single lantern with one breakable lock and a shared firing point. The snapshot length stays the same. Historical v66 recordings retain the two shoulder racks and their original targeting. v66 appends weapon links, storage and hazards. The [solo recording](Tests/Baseline/collector-v66.replay) contains a complete Collector victory. The [co-op recording](Tests/Baseline/collector-coop-v66.replay) covers storage, locks, release and overload. The [control tests](Tests/Tower.Headless.Tests/CollectorRunTests.cs) clear the shipped room using all three solo loadouts and a four-player mixed team.
 
@@ -163,4 +189,6 @@ out="$(mktemp -d)"
 env SDL_VIDEODRIVER=x11 dotnet Platforms/DesktopVK/bin/Debug/net10.0/Tower.dll --capture-bosses "$out"
 ```
 
-The probe captures attacks, entrances, phase changes, exposed cores, armor breaks, finales and the serpent study. It exercises pointer edits, undo, redo and seeking in the Director at 1080p and 1440p. Add `--frames` after the output path for all 140 frames of each scene. It reports CPU submission times after 20 warm-up frames. These exclude PNG reads and audio updates. The [D0 checkpoint](Tests/Baseline/D0/) pins the original images and full replay traces. The old Vulkan probe read the target before presentation, so compare nearby frames when reviewing the original images.
+Run `dotnet Platforms/DesktopVK/bin/Debug/net10.0/Tower.dll --capture-bosses "$out/runs" --runs` from the repository root to render the twelve [controller films](Tests/Baseline/Encounters/README.md) at one PNG per tick. Allow 2 GB of disk space. The TSV files list the sound and presentation events.
+
+The probe captures attacks, entrances, phase changes, exposed cores, armor breaks, finales and the serpent study. It exercises pointer edits, undo, redo and seeking in the Director at 1080p and 1440p. It also edits a hand sequence, undoes the change and scrubs the two-hand preview. Add `--frames` after the output path for all 140 frames of each scene. It reports CPU submission times after 20 warm-up frames. These exclude PNG reads and audio updates. The [D0 checkpoint](Tests/Baseline/D0/) pins the original images and full replay traces. The old Vulkan probe read the target before presentation, so compare nearby frames when reviewing the original images.

@@ -28,6 +28,11 @@ internal sealed partial class ArenaView
         falling = LoadArt(device, "FallingPlatform.png");
         breakable = LoadArt(device, "BreakableBlock.png");
         bossGlass = new Tower.UI.CrownCanvas(device);
+        bellSwing = LoadArt(device, "BellSwing.png", true);
+        bellCore = LoadArt(device, "BellCore.png", true);
+        metal = LoadArt(device, "BelfryMetal.png", true);
+        sunSeal = LoadArt(device, "SunSeal.png", true);
+        dawnRecovery = LoadArt(device, "DawnRecovery.png", true);
         bossDetails = LoadArt(device, "BossDetails.png", true);
         dawnFist = LoadArt(device, "DawnFist.png", true);
         oculus = LoadArt(device, "Oculus.png", true);
@@ -153,6 +158,11 @@ internal sealed partial class ArenaView
         lightingRenderer.Dispose();
         gateLantern.Dispose();
         bossGlass.Dispose();
+        bellSwing.Dispose();
+        bellCore.Dispose();
+        metal.Dispose();
+        sunSeal.Dispose();
+        dawnRecovery.Dispose();
         bossDetails.Dispose();
         dawnFist.Dispose();
         oculus.Dispose();

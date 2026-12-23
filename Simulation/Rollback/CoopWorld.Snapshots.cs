@@ -13,7 +13,7 @@ public sealed partial class CoopWorld
     private static readonly int LegacySize = sizeof(int) + Unsafe.SizeOf<Counters>() + Unsafe.SizeOf<Actor>() * ActorCount
         + OldArrowBytes * ArrowCapacity + OldBulletBytes * BulletCapacity
         + Unsafe.SizeOf<Tile>() * DynamicTileCount + sizeof(int) * (2 * PlayerCapacity + PickupWords);
-    public const int StateVersion = 67;
+    public const int StateVersion = 73;
     private static readonly int CorpseStateSize = LegacySize + Unsafe.SizeOf<Corpse>() * CorpseCapacity;
     private static readonly int RingStateSize = CorpseStateSize + Unsafe.SizeOf<Chakram>() * PlayerCapacity;
     private static readonly int GuardStateSize = RingStateSize + sizeof(int) * (2 * ArrowCapacity + 4 * BulletCapacity)
@@ -46,7 +46,10 @@ public sealed partial class CoopWorld
         Tuning.LegacySingleInventory ? 59 : Tuning.LegacyLaunchClearance ? 60 :
         Tuning.LegacyBulletContacts ? 61 : Tuning.LegacyBossActors ? 62 : Tuning.LegacyCrushers ? 63 :
         Tuning.LegacyPlateQueue ? 64 : Tuning.LegacyWeaponPools ? 65 :
-        Tuning.LegacyCollectorRacks ? 66 : StateVersion;
+        Tuning.LegacyCollectorRacks ? 66 : Tuning.LegacyBossSequences ? 67 :
+        Tuning.LegacyPartialLaunchClearance ? 68 : Tuning.LegacyNoChakramDashShots ? 69 :
+        Tuning.LegacySealContacts ? 70 : Tuning.LegacyBowRefill ? 71 :
+        Tuning.LegacyBowRevival ? 72 : StateVersion;
 
     public byte[] InitialSnapshot()
     {

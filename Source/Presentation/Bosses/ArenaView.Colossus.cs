@@ -1,6 +1,7 @@
 using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Tower.Session.Configuration;
 using Tower.Session.Playback;
 using Tower.Simulation;
 using static Tower.Simulation.CoopWorld;
@@ -32,7 +33,7 @@ internal sealed partial class ArenaView
                     var hand = w.Parts[i];
                     if (hand.Owner != boss.ActorSlot || !hand.IsHand) continue;
                     var palm = w.PartRect(i).Center;
-                    DrawHandChain(x, y, new Vector2(palm.X, palm.Y), hand.Role == PartRole.RightHand, alpha);
+                    DrawHandChain(x, y, new Vector2(palm.X, palm.Y), hand.Role == PartRole.RightHand, alpha, hand, w.ActionTick);
                 }
                 continue;
             }
@@ -42,7 +43,7 @@ internal sealed partial class ArenaView
                     int cx = x + dx, cy = y + dy;
                     if (cx < -24 || cx > Width + 24 || cy < -24 || cy > Height + 24) continue;
                     if (display != ArenaDisplay.Hitboxes)
-                        DrawSeal(cx, cy, Color.White * alpha);
+                        DrawLivingSeal(w, boss, cx, cy, alpha);
                     DrawPlates(w, boss.ActorSlot, cx, cy, display, alpha);
                 }
             for (int i = 0; i < w.Parts.Length; i++)
@@ -51,7 +52,7 @@ internal sealed partial class ArenaView
         }
     }
 
-    private void DrawHandChain(int x, int y, Vector2 palm, bool right, float alpha)
+    private void DrawHandChain(int x, int y, Vector2 palm, bool right, float alpha, BossPart hand = default, int tick = 0)
     {
         var shoulder = new Vector2(x + (right ? 79 : -80), y + 32);
         var delta = palm - shoulder;
@@ -59,7 +60,21 @@ internal sealed partial class ArenaView
         for (int j = 1; j < links; j++)
         {
             Vector2 at = shoulder + delta * j / links;
-            at.Y += 16 * j * (links - j) / (links * links);
+            float f = (float)j / links;
+            float sag = hand.Step switch
+            {
+                PartStep.Pull or PartStep.Hold or PartStep.Slam or PartStep.Sweep or PartStep.Clap => .3f,
+                PartStep.Impact or PartStep.Rest => 2,
+                _ => 5
+            };
+            float ripple = 0;
+            if (!GameFeelTuning.Current.ReducedMotion)
+            {
+                sag += MathF.Sin(tick * .061f + (right ? 2 : 0) + f) * .75f;
+                if (hand.Step is PartStep.Impact or PartStep.Recoil)
+                    ripple = MathF.Sin((1 - f) * 7 - hand.Age(tick) * .55f) * 3;
+            }
+            at.Y += (sag + ripple) * 4 * f * (1 - f);
             batch.Draw(colossus, new Vector2((int)at.X - 12, (int)at.Y - 12),
                 new Rectangle(138, 138, 25, 25), Color.White * (.74f * alpha));
         }
@@ -72,6 +87,58 @@ internal sealed partial class ArenaView
     private void DrawSeal(int x, int y, Color tint) =>
         batch.Draw(colossus, new Vector2(x - 20, y - 20), new Rectangle(0, 136, 40, 40), tint);
 
+    private void DrawLivingSeal(CoopWorld w, in BossState boss, int x, int y, float alpha)
+    {
+        int frame = 9;
+        int id = boss.ActorSlot;
+        if (boss.Stage == EncounterStage.Introduction)
+            frame = Math.Clamp((w.Tick - w.Actors[id].SpawnStart - 46) / 8, 0, 5);
+        else if (boss.Stage == EncounterStage.Finishing)
+        {
+            int duration = Math.Max(1, w.Tuning.Boss.FinaleTicks);
+            int age = duration - boss.FinishUntil + w.ActionTick;
+            frame = 21 + Math.Min(7, age * 14 / duration);
+            alpha *= Math.Clamp(2 - 3f * age / duration, 0, 1);
+        }
+        else
+        {
+            foreach (var p in w.Parts)
+            {
+                if (p.Owner != id || !p.IsHand) continue;
+                if (p.Step is PartStep.Pull or PartStep.Hold)
+                {
+                    frame = p.Step == PartStep.Hold ? 16 : 13 + 3 * p.Age(w.ActionTick) / Math.Max(1, p.Duration);
+                    break;
+                }
+                if (p.Step is PartStep.Track or PartStep.Warning or PartStep.Sweep)
+                    frame = p.Role == PartRole.LeftHand ? 6 : 12;
+            }
+            if (!GameFeelTuning.Current.ReducedFlashes)
+            {
+                float hit = bossFilm.Strength(w, id, BossMoment.Plate, ShowTrack.Animation);
+                if (hit > 0) frame = 17 + Math.Clamp((int)(4 * (1 - hit)), 0, 3);
+            }
+        }
+        batch.Draw(sunSeal, new Vector2(x - 20, y - 20), new Rectangle(frame * 40, 0, 40, 40), Color.White * alpha);
+    }
+
+    private void BreakPlates(int x, int y, float t, float alpha)
+    {
+        bool still = GameFeelTuning.Current.ReducedMotion;
+        float progress = Math.Clamp((t - .22f) / .78f, 0, 1);
+        float distance = still ? 0 : 32 * progress * (2 - progress) * Direction.Motion / 100f;
+        for (int n = 0; n < 8; n++)
+        {
+            float angle = n * MathF.PI / 4;
+            int px = x + (int)(MathF.Cos(angle) * distance);
+            int py = y + (int)(MathF.Sin(angle) * distance + progress * distance * .31f);
+            batch.Draw(sunSeal, new Vector2(px - 20, py - 20), new Rectangle((29 + n) * 40, 0, 40, 40),
+                Color.White * (alpha * (1 - progress * progress)));
+            if (t < .4f && !GameFeelTuning.Current.ReducedFlashes)
+                Box(px + (int)(MathF.Cos(angle) * 16) - 1, py + (int)(MathF.Sin(angle) * 16) - 1, 3, 3, Brass * alpha);
+        }
+    }
+
     // Use the simulation's octants, including its exact tie break at each boundary.
     private void DrawPlates(CoopWorld world, int id, int x, int y, ArenaDisplay display, float alpha)
     {
@@ -83,15 +150,24 @@ internal sealed partial class ArenaView
             foreach (var part in world.Parts)
                 if (part.Owner == id && part.Role == PartRole.Head)
                 {
-                    float t = part.Age(world.ActionTick) / (float)part.Duration;
-                    alpha *= 1 - t;
-                    for (int n = 0; n < 8; n++)
-                    {
-                        float angle = n * MathF.PI / 4;
-                        Box(x + (int)(MathF.Cos(angle) * (18 + 16 * t)) - 1,
-                            y + (int)(MathF.Sin(angle) * (18 + 16 * t)) - 1, 3, 3, Color.Gold * alpha);
-                    }
+                    BreakPlates(x, y, part.Age(world.ActionTick) / (float)Math.Max(1, part.Duration), alpha);
+                    if (display == ArenaDisplay.Sprites) return;
+                    alpha = 0;
                 }
+        }
+        if (display != ArenaDisplay.Hitboxes && mask != 255 && System.Numerics.BitOperations.PopCount((uint)mask) >= 6)
+        {
+            // Mark only gaps close to the rim. No target arrow or remote aim proxy.
+            float light = GameFeelTuning.Current.ReducedFlashes ? .85f : .79f + .19f * MathF.Cos(world.ActionTick * .13f);
+            for (int n = 0; n < 8; n++)
+            {
+                if ((mask & (1 << n)) != 0) continue;
+                for (int j = -3; j <= 3; j++)
+                {
+                    float angle = n * MathF.PI / 4 + j * .087f;
+                    Box(x + (int)(MathF.Cos(angle) * 18) - 1, y + (int)(MathF.Sin(angle) * 18) - 1, 2, 2, Color.Wheat * (alpha * light));
+                }
+            }
         }
         if (mask == 0 && display == ArenaDisplay.Sprites) return;
         for (int row = -20; row < 20; row++)
@@ -153,8 +229,15 @@ internal sealed partial class ArenaView
             }
         }
         if (display != ArenaDisplay.Hitboxes)
-            DrawFist(new Rectangle(r.X, r.Y, r.Width, r.Height), DawnFist.Frame(p, w.ActionTick, across),
-                p.Role == PartRole.RightHand, Color.White);
+        {
+            var bounds = new Rectangle(r.X, r.Y, r.Width, r.Height);
+            bool right = p.Role == PartRole.RightHand;
+            int recovery = EncounterAnimation.Recovery(p, w.ActionTick);
+            if (recovery >= 0)
+                batch.Draw(dawnRecovery, bounds, new Rectangle(recovery * 32, 0, 32, 32), Color.White, 0,
+                    Vector2.Zero, right ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+            else DrawFist(bounds, DawnFist.Frame(p, w.ActionTick, across), right, Color.White);
+        }
         if (display == ArenaDisplay.Sprites) return;
         Outline(new Vector2(r.X, r.Y), 0, 0, r.Width, r.Height, moving ? Color.Orange : Color.Cyan);
         Box(r.X, r.Y, r.Width, 1, Color.Aquamarine);

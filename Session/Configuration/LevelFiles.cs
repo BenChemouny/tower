@@ -259,7 +259,7 @@ internal static partial class LevelFiles
                 value.ValueKind == JsonValueKind.Object && value.TryGetProperty("collector", out _) ? CollectorSettings.Defaults() :
                 value.ValueKind == JsonValueKind.Object && value.TryGetProperty("colossus", out var guardian) &&
                     guardian.ValueKind == JsonValueKind.Object && guardian.TryGetProperty("stroke", out _)
-                    ? ColossusSettings.Defaults() : new BossTuning()))
+                    ? ColossusSettings.LegacyDefaults() : new BossTuning()))
             : null;
         presentation = boss != null ? layout.Presentation?.Validate() : null;
         var arena = new ArenaDefinition(authored, pvp ?? layout.PvP, layout.WavesEnabled, boss);

@@ -77,6 +77,22 @@
       "travel": 0
     },
     {
+      "kind": "OneWayPlatform",
+      "x": 118,
+      "y": 40,
+      "width": 46,
+      "height": 5,
+      "travel": 0
+    },
+    {
+      "kind": "OneWayPlatform",
+      "x": 256,
+      "y": 40,
+      "width": 46,
+      "height": 5,
+      "travel": 0
+    },
+    {
       "kind": "Colossus",
       "x": 210,
       "y": 90,
@@ -159,7 +175,7 @@
     "splitPercent": 50,
     "transitionTicks": 36,
     "phaseTwoPercent": 65,
-    "finaleTicks": 45,
+    "finaleTicks": 78,
     "colossus": {
       "leftX": 56,
       "rightX": 332,
@@ -173,14 +189,28 @@
       "armorMemory": 3,
       "first": "Hammer",
       "second": "Sweep",
-      "third": "Alternating",
-      "fourth": "Offering",
+      "third": "Hammer",
+      "fourth": "Alternating",
       "fifth": "Clap",
       "firstHand": "Alternate",
       "secondHand": "Alternate",
       "thirdHand": "Alternate",
       "fourthHand": "Alternate",
       "fifthHand": "Alternate",
+      "phaseTwo": {
+        "first": "Sweep",
+        "second": "Alternating",
+        "third": "Crossing",
+        "fourth": "Clap",
+        "fifth": "Hammer"
+      },
+      "phaseThree": {
+        "first": "Ascension",
+        "second": "Crossing",
+        "third": "Clap",
+        "fourth": "Alternating",
+        "fifth": "Sweep"
+      },
       "stroke": {
         "pullTicks": 12,
         "pullPixels": 12,

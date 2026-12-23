@@ -19,6 +19,120 @@ public sealed class DashShotTests
     private static void Step(CoopWorld world, CoopInput input) => world.Step(input, 0, seeking: false);
     private static int Launch(CoopWorld world) => world.Tuning.Arrows.ArrowLaunchSpeed * S / 60;
 
+    [TestCase(Shoot, 0, 70)]
+    [TestCase(ShootAlt, 1, 70)]
+    [TestCase(Shoot | ShootAlt, 2, 396)]
+    public void BufferedChakramLeavesTheMovingThrowerOnceAcrossRollback(CoopInput buttons, int press, int x)
+    {
+        var tuning = GameplayConfiguration.Current;
+        var world = new CoopWorld(tuning with { Chakram = tuning.Chakram with { InventoryCapacity = 2 } },
+            solo: true, arena: arena, chakramMask: 1);
+        world.FixtureActors[0].X = x * S;
+        for (int i = 0; i < 3; i++)
+        {
+            Step(world, Right | (i == 0 ? Dodge : 0) | (i == press ? buttons : 0));
+            Assert.That(world.Stats.Shots, Is.Zero);
+        }
+        var before = world.Actors[0];
+        var buffered = world.InitialSnapshot();
+        void ThrowAndRun()
+        {
+            Step(world, Right);
+            Assert.That(world.Sounds.HasFlag(WorldSound.ChakramRelease), Is.True);
+            Assert.That(world.Actors[0].Dash, Is.Zero);
+            Assert.That(world.Actors[0].Vx, Is.EqualTo(before.Vx));
+            Assert.That(world.Actors[0].Cooldown, Is.EqualTo(tuning.Player.DodgeCooldownTicks));
+            Assert.That(world.Chakrams[0].Vx, Is.EqualTo(tuning.Chakram.FlightSpeedPixelsPerSecond * S / 60));
+            for (int i = 0; i < 26; i++) Step(world, Right);
+            Assert.That((world.Stats.Shots, world.Stats.Catches, world.HeldChakrams(0)), Is.EqualTo((1, 0, 1)));
+            Assert.That(world.Chakrams[0].Mode, Is.EqualTo(CoopWorld.ChakramMode.Flying));
+            Assert.That(world.Chakrams[0].Cleared, Is.EqualTo(1));
+            Assert.That(world.Arrows[0].Mode, Is.Zero);
+        }
+        ThrowAndRun();
+        var end = world.InitialSnapshot();
+        world.Load(buffered);
+        ThrowAndRun();
+        Assert.That(world.InitialSnapshot(), Is.EqualTo(end));
+    }
+
+    [TestCase(Shoot)]
+    [TestCase(ShootAlt)]
+    public void ChakramCanReleaseAnAimHeldBeforeTheDash(CoopInput button)
+    {
+        var world = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: arena, chakramMask: 1);
+        Step(world, Left | button);
+        Step(world, Right | Dodge | button);
+        Step(world, button);
+        Step(world, button);
+        Step(world, 0);
+        Assert.That(world.Stats.Shots, Is.EqualTo(1));
+        Assert.That(world.Chakrams[0].Vx, Is.Negative);
+        Assert.That(world.Actors[0].Vx, Is.Positive);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ChakramFiresOnPressDuringSlideOrAfterHyperJump(bool jump)
+    {
+        var world = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: arena, chakramMask: 1);
+        Step(world, Right | Down | Dodge);
+        if (jump) Step(world, Right | Jump);
+        else for (int i = 0; i < 4; i++) Step(world, Right);
+        Step(world, Up | Shoot);
+        Assert.That(world.Stats.Shots, Is.EqualTo(1));
+        Assert.That(world.Chakrams[0].Vy, Is.Negative);
+        Assert.That(world.Actors[0].Vx, Is.Positive);
+    }
+
+    [Test]
+    public void PointBlankFloorBounceCanReturnBeforeDashThrowClears()
+    {
+        var world = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: arena, chakramMask: 1);
+        Step(world, Right | Dodge);
+        Step(world, Down | Shoot);
+        Step(world, 0);
+        Step(world, 0);
+        Assert.That(world.Chakrams[0].Cleared, Is.Zero);
+        Step(world, 0);
+        Assert.That(world.Sounds.HasFlag(WorldSound.ChakramRicochet), Is.True);
+        Assert.That(world.Stats.Catches, Is.EqualTo(1));
+        Assert.That(world.HeldChakrams(0), Is.EqualTo(1));
+    }
+
+    [Test]
+    public void EmptyDashWaitsForAChakramCatchBeforeCounterThrowing()
+    {
+        var world = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: arena, chakramMask: 1);
+        world.FixtureChakrams[0] = new()
+        {
+            Mode = CoopWorld.ChakramMode.Flying, Energy = 4, Cleared = 1, X = 110 * S, Y = 171 * S, Vx = -4 * S
+        };
+        Step(world, Right | Dodge);
+        Step(world, Right);
+        Step(world, Right);
+        Step(world, Up | ShootAlt);
+        Assert.That(world.Actors[0].Dash, Is.Positive);
+        Assert.That(world.Stats.Shots, Is.Zero);
+        Assert.That(world.Stats.Catches, Is.EqualTo(1));
+        Step(world, Right);
+        Assert.That(world.Actors[0].Dash, Is.Zero);
+        Assert.That(world.Stats.Shots, Is.EqualTo(1));
+        Assert.That(world.Chakrams[0].Vy, Is.Negative);
+    }
+
+    [Test]
+    public void V69PlaybackStillIgnoresChakramDashTaps()
+    {
+        var old = GameplayConfiguration.ReplayTuning("F3B3ABEAB91D04839BBCDD09A5DFD77F1760D1D48A161BE4EE5EB58C24B354D7");
+        var world = new CoopWorld(old, solo: true, arena: arena, chakramMask: 1);
+        Step(world, Right | Dodge);
+        Step(world, Right | ShootAlt);
+        for (int i = 0; i < 28; i++) Step(world, Right);
+        Assert.That(world.Stats.Shots, Is.Zero);
+        Assert.That(world.HeldChakrams(0), Is.EqualTo(1));
+    }
+
     [TestCase(Right, Right, 0)]
     [TestCase(Left, Left, 1)]
     [TestCase(Up, Up, 2)]
@@ -87,20 +201,31 @@ public sealed class DashShotTests
         Assert.That((world.Arrows[0].Mode, world.Arrows[0].PendingTarget), Is.EqualTo((3, 1)));
     }
 
-    [Test]
-    public void ImmediateClashCanSendADashShotBackIntoItsShooter()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ImmediateClashCanSendADashShotBackIntoItsShooter(bool spear)
     {
-        var world = World();
+        var world = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: arena, peltastMask: spear ? 1 : 0);
         Step(world, Right | Dodge | Shoot);
         for (int i = 0; i < 3; i++) Step(world, Right);
         var shot = world.Arrows[0];
         world.FixtureArrows[1] = new CoopWorld.Arrow
         {
-            Mode = 1, Owner = 1, Cleared = 1, X = shot.X + 3 * S, Y = shot.Y, Vx = -Launch(world)
+            Mode = 1, Owner = 1, Kind = shot.Kind, Cleared = 1, X = shot.X + 3 * S, Y = shot.Y, Vx = -Launch(world)
         };
+        var restored = World();
+        restored.Load(world.InitialSnapshot());
         Step(world, Right);
+        Step(restored, Right);
         Assert.That(world.Stats.Tinks, Is.EqualTo(1));
         Assert.That((world.Arrows[0].Mode, world.Arrows[0].PendingTarget), Is.EqualTo((3, 0)));
+        for (int tick = 0; tick < world.Tuning.Player.HitGraceTicks; tick++)
+        {
+            Step(world, Right);
+            Step(restored, Right);
+        }
+        Assert.That(world.Actors[0].Respawn, Is.Positive);
+        Assert.That(world.InitialSnapshot(), Is.EqualTo(restored.InitialSnapshot()));
     }
 
     [Test]

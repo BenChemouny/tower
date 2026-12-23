@@ -127,8 +127,19 @@ internal sealed partial class BrushWorkbench
         {
             var draft = BossValues;
             var reference = new BossDraft(model.File.Arena.BossSettings ?? GameplayConfiguration.Current.Boss);
-            if (!local) reference = reference with { Players = draft.Players };
+            if (!local) reference = reference with { Players = draft.Players, Phase = draft.Phase };
+            bool sequence = model.HasColossus && BossPages[bossPage].Name is "Attack order" or "Lead hand";
             int y = 135;
+            if (sequence)
+            {
+                for (int n = 1; n <= 3; n++)
+                {
+                    int phase = n;
+                    Button(x + (n - 1) * 72, y, 68, 25, "Phase " + n, "Edit and preview this phase",
+                        () => ChangeBossField(draft with { Phase = phase, PreviewHP = 0, ArmorMask = 0 }), draft.Phase == n);
+                }
+                y += 36;
+            }
             if (bossPage == 1)
             {
                 for (int i = 1; i <= 4; i++)
@@ -142,17 +153,66 @@ internal sealed partial class BrushWorkbench
             foreach (var field in rows)
             {
                 DrawBossField(field, draft, reference, y);
-                y += 39;
+                y += local && rows.Length >= 7 ? 34 : 39;
             }
             y += 9;
             if (local)
             {
-                Label("P1 uses your controls.", x, y, 13, Muted);
-                Label("Other slots stand idle.", x, y + 19, 13, Muted);
-                if (model.HasCollector) Label("Scenarios are preview only.", x, y + 41, 13, Gold);
-                else if (model.HasColossus) Label("Loop repeats one attack.", x, y + 40, 13, Gold);
-                else if (model.HasPrototype) Label("Safe hits allow crush deaths.", x, y + 38, 13, Muted);
-                else Label($"Phase {draft.Phase}   {PhaseName(draft.Phase)}", x, y + 48, 14, Gold, true);
+                if (model.HasColossus)
+                {
+                    Label("Last open sector", x, y, 13, Muted);
+                    string[] compass = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"];
+                    for (int i = 0; i < 8; i++)
+                    {
+                        int mask = 255 ^ (1 << i);
+                        Button(x + i * 26, y + 19, 25, 24, compass[i], "Rehearse the final hit from " + compass[i],
+                            () => ChangeBossField(draft with { ArmorMask = mask, Phase = 3, PreviewHP = 1 }), draft.ArmorMask == mask);
+                    }
+                    Button(x, y + 48, 210, 23, "Reset HP and plates", "Use phase defaults",
+                        () => ChangeBossField(draft with { PreviewHP = 0, ArmorMask = 0 }));
+                }
+                else
+                {
+                    Label("P1 uses your controls.", x, y, 13, Muted);
+                    Label("Other slots stand idle.", x, y + 19, 13, Muted);
+                    if (model.HasCollector) Label("Scenarios are preview only.", x, y + 41, 13, Gold);
+                    else if (model.HasPrototype) Label("Safe hits allow crush deaths.", x, y + 38, 13, Muted);
+                    else Label($"Phase {draft.Phase}   {PhaseName(draft.Phase)}", x, y + 48, 14, Gold, true);
+                }
+                if (!model.HasCollector && !model.HasPrototype && draft.Players > 1)
+                {
+                    Label("Idle partners", x, y + 80, 12, Muted);
+                    for (int i = 1; i < draft.Players; i++)
+                    {
+                        int slot = i;
+                        string weapon = draft.Loadout(i) switch
+                        {
+                            PracticeWeapon.Chakram => "Ring", PracticeWeapon.Peltast => "Spear", _ => "Bow"
+                        };
+                        Button(x + 71 * (i - 1), y + 98, 69, 23, $"P{i + 1} {weapon}", "Cycle this partner's weapon",
+                            () => ChangeBossField(draft.CyclePartner(slot)));
+                    }
+                }
+            }
+            else if (sequence)
+            {
+                Label("Preview beat", x, y, 13, Gold);
+                for (int i = 1; i <= 5; i++)
+                {
+                    int beat = i;
+                    Button(x + (i - 1) * 42, y + 18, 38, 25, i.ToString(), "Isolate this beat in the live hand timeline",
+                        () => ChangeBossField(draft with { Beat = beat }), draft.Beat == beat);
+                }
+                var attack = draft.Sequence.Attack(draft.Beat - 1);
+                Label(attack switch
+                {
+                    HandAttack.Crossing => "Hammer, then opposite sweep",
+                    HandAttack.Ascension => "Second slam during the lift",
+                    HandAttack.Clap => "Both hands close inward",
+                    HandAttack.Sweep => "Drop, turn and sweep",
+                    HandAttack.Alternating => "Two staggered slams",
+                    _ => "Track, slam and lift"
+                }, x, y + 51, 13, Muted);
             }
             else
             {
@@ -283,16 +343,58 @@ internal sealed partial class BrushWorkbench
         Button(x, y + 4, 212, 27, "Inspect next boss", "Cycle active encounter slots", preview.NextBoss);
     }
 
+    private void DrawStrokePlan(int x, int y)
+    {
+        var p = preview;
+        var windows = p.FirstStroke();
+        int start = x + 145, width = Right - 14 - start;
+        for (int h = 0; h < 2; h++)
+        {
+            int row = y + 20 * h;
+            Label(h == 0 ? "Left" : "Right", x, row, 13, h == 0 ? Accent : Gold, true);
+            var step = p.World.Parts.Length < 3 ? PartStep.Idle : p.World.Parts[h + 1].Step;
+            Label(step.ToString(), x + 49, row, 13, Text);
+            Fill(start, row, width, 15, Card);
+        }
+        foreach (var window in windows)
+        {
+            int left = start + window.Start * width / p.StrokeLength;
+            int length = start + window.End * width / p.StrokeLength - left;
+            int row = y + window.Hand * 20;
+            var color = window.Step switch
+            {
+                PartStep.Slam or PartStep.Clap or PartStep.Sweep or PartStep.Impact => Warning,
+                PartStep.Track or PartStep.Warning or PartStep.Pull or PartStep.Hold => Gold,
+                PartStep.Rest or PartStep.Lift => Accent,
+                _ => Muted
+            };
+            Fill(left, row, Math.Max(1, length - 1), 15, color);
+            if (length > 8 * window.Step.ToString().Length + 6)
+                Label(window.Step.ToString(), left + 3, row, 11, Card, true);
+        }
+        Fill(start + p.Position * width / p.StrokeLength - 1, y - 2, 2, 39, Text);
+        var area = new Rectangle(start, y, width, 35);
+        controls.Add(new Control(area, "Drag the first beat to rehearse both hands with neutral inputs", () =>
+        {
+            gesture = Gesture.Timeline;
+            timelineStart = p.Position;
+            strokeDrag = area;
+            p.Paused = true;
+            SeekBossAtPointer();
+        }));
+    }
+
     private void DrawBossTimeline()
     {
         var p = preview;
         var boss = p.World.Boss(p.Slot);
         int x = Left + 14, y = Strip + 11;
         bool ended = p.World.RunEnded;
+        if (StrokePage) p.FirstStroke();
         Button(x, y, 89, 29, p.Paused ? "Run" : "Pause", "Pause or resume  ·  P", ToggleBossPause, !p.Paused, !ended);
         Button(x + 95, y, 60, 29, "Step", "Advance one tick  ·  .", StepBossPreview, enabled: !ended);
         Button(x + 161, y, 56, 29, "–15", "Seek back 15 ticks", () => SeekBossPreview(-15), enabled: p.Position > p.Earliest);
-        Button(x + 223, y, 56, 29, "+15", "Seek forward 15 ticks", () => SeekBossPreview(15), enabled: p.Position < p.Latest);
+        Button(x + 223, y, 56, 29, "+15", "Seek forward 15 ticks", () => SeekBossPreview(15), enabled: p.Position < TimelineEnd);
         Button(x + 285, y, 76, 29, "Restart", "Restart with these settings", () => RestartBossPreview(p.FullTest, !p.Paused || ended));
         Button(x + 367, y, 70, 29, p.SpeedDivisor switch { 2 => "0.5×", 4 => "0.25×", _ => "1×" }, "Cycle playback speed", () =>
         {
@@ -301,9 +403,9 @@ internal sealed partial class BrushWorkbench
         });
         Button(x + 443, y, 84, 29, p.Loop ? "Loop on" : "Loop off", $"Repeat the first {p.LoopTicks} ticks",
             () => bossLoop = p.Loop = !p.Loop, p.Loop, !p.FullTest);
-        Label($"Frame {p.Position} / {p.Latest}", x + 546, y - 3, 13, Muted);
+        Label($"Frame {p.Position} / {TimelineEnd}", x + 546, y - 3, 13, Muted);
         timelineBounds = new Rectangle(x + 546, y + 14, Right - x - 560, 17);
-        int spanTicks = p.Latest - p.Earliest;
+        int spanTicks = TimelineEnd - p.Earliest;
         int played = spanTicks == 0 ? 0 : (p.Position - p.Earliest) * timelineBounds.Width / spanTicks;
         Fill(timelineBounds.X, y + 21, timelineBounds.Width, 3, Edge);
         Fill(timelineBounds.X, y + 21, played, 3, Accent);
@@ -344,6 +446,11 @@ internal sealed partial class BrushWorkbench
                 at += width;
             }
             if (at == x) Label(boss.Emitter.Step == BossStep.Recover ? "Core exposed" : "Waiting for a direct hit", x, y + 44, 14, Gold);
+            return;
+        }
+        if (StrokePage && p.StrokeLength > 0 && p.Earliest == 0 && p.Position <= p.StrokeLength)
+        {
+            DrawStrokePlan(x, y + 38);
             return;
         }
         if (boss.Mode == BossMode.Colossus)

@@ -24,3 +24,8 @@ local function export(name, width, height, clips)
 end
 export("DawnFist", 32, 32, {{"Idle", 8}, {"Vertical strike", 10}, {"Horizontal strike", 12}})
 export("Oculus", 48, 48, {{"Empty", 1}, {"Occupied", 1}, {"Locked", 1}, {"Exposed", 1}, {"Broken", 1}})
+export("BellSwing", 56, 52, {{"Swing",5},{"Pull",4},{"Compression",4},{"Fall",4}})
+export("BellCore", 80, 52, {{"Fracture",10},{"Exposed",10},{"Charge",6},{"Pulse",6},{"Hurt",4},{"Collapse",14}})
+export("SunSeal", 40, 40, {{"Wake",6},{"Look",7},{"Focus",4},{"Strike",4},{"Extinguish",8},{"Plate",8}})
+export("DawnRecovery", 32, 32, {{"Land",4},{"Brace",4},{"Lift",4}})
+export("BelfryMetal", 24, 20, {{"Wave",6},{"Link",4},{"Chip",4}})

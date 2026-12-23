@@ -16,7 +16,7 @@ internal sealed partial class TowerUi
     private TextRuntime resultHint, resultCursor;
     private Button[] resultActions;
     private int resultTicks, resultLeft;
-    private Button retry, nextLevel, selectLevel, leaveResults, replayRound, characters;
+    private Button retry, retryBoss, nextLevel, selectLevel, leaveResults, replayRound, characters;
     private LevelFile nextRoom;
 
     internal bool ShowingResults => resultsPage.Visible;
@@ -40,7 +40,8 @@ internal sealed partial class TowerUi
             flow.LocalParty = next;
             BindParty(next);
         }, 382);
-        resultActions = [nextLevel, replayRound, retry, selectLevel, characters, leaveResults];
+        retryBoss = FooterAction(resultsPage, "Retry boss", 0, 184, flow.Session.RetryBoss, 382);
+        resultActions = [nextLevel, replayRound, retryBoss, retry, selectLevel, characters, leaveResults];
         resultCursor = FooterHint(resultsPage, ">", 0, 386);
         resultCursor.Color = Mint;
 
@@ -87,20 +88,24 @@ internal sealed partial class TowerUi
                     l.Arena is { PvP: false, WavesEnabled: true, WaveCount: > 0 } arena &&
                     arena.PlayerSpawnCapacity >= roster.Count) : null;
             retry.IsVisible = roster.Host;
+            retryBoss.IsVisible = roster.Host && world.BossCheckpoint > 0;
+            bool compact = retryBoss.IsVisible && nextRoom != null;
+            nextLevel.Width = compact ? 152 : 210;
+            leaveResults.Width = compact ? 156 : 214;
             nextLevel.IsVisible = nextRoom != null;
             replayRound.IsVisible = round && roster.Host;
-            retry.Text = round ? "Continue" : world.InRelay ? "Rematch" : "Retry";
+            retry.Text = round ? "Continue" : world.InRelay ? "Rematch" : retryBoss.IsVisible ? "Restart" : "Retry";
             retry.Width = world.InRelay ? 192 : 146;
             selectLevel.IsVisible = local && !round;
-            selectLevel.Text = world.InRelay ? "Arena" : "Choose level";
-            selectLevel.Width = world.InRelay ? 142 : 230;
+            selectLevel.Text = world.InRelay ? "Arena" : compact ? "Levels" : "Choose level";
+            selectLevel.Width = world.InRelay || compact ? 142 : 230;
             characters.IsVisible = local && world.InRelay && victory;
 
             leaveResults.Text = local ? "Main menu" : "Leave match";
             resultLeft = (CanvasWidth - resultActions.Where(b => b.IsVisible).Sum(b => (int)b.Width + 12) + 12) / 2;
             showDiagnostics = false;
             menus.Show(resultsPage);
-            menus.Focus(nextRoom != null ? nextLevel : roster.Host ? retry : leaveResults);
+            menus.Focus(nextRoom != null ? nextLevel : retryBoss.IsVisible ? retryBoss : roster.Host ? retry : leaveResults);
         }
         else resultTicks++;
         resultHint.Text = flow.Session.RetryPending ? "Please wait..." :

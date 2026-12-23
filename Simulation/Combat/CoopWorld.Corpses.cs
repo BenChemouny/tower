@@ -65,10 +65,17 @@ public sealed partial class CoopWorld
     private bool FullyFaded(in Corpse body) =>
         !IsReturnBody(body) && Tuning.CorpseRules.Fade is { } fade && ActionTick - body.Born >= fade.DelayTicks + fade.DurationTicks;
 
-    private void ReleaseCorpse(int slot)
+    private void ReleaseCorpse(int slot, bool keepArrow = false)
     {
         ref var body = ref corpses[slot];
-        if (body.Phase != CorpsePhase.Attached) return;
+        if (body.Phase == CorpsePhase.None) return;
+        if (body.Phase != CorpsePhase.Attached)
+        {
+            // Another archer took the embedded arrow before the player returned.
+            corpses[LooseCorpseSlot()] = body;
+            body = default;
+            return;
+        }
         if (FullyFaded(body))
         {
             body = default;
@@ -83,6 +90,14 @@ public sealed partial class CoopWorld
         else
             body.OffsetX = ActionTick;
         body.Vx = body.Vy = 0;
+        if (keepArrow)
+        {
+            // The arrow now rests in the body instead of the wall. Keeping the shared
+            // slot preserves the link across rollback until pickup or revival.
+            ref var arrow = ref arrows[slot];
+            arrow.SupportTile = arrow.SupportOffsetX = arrow.SupportOffsetY = 0;
+            return;
+        }
         corpses[LooseCorpseSlot()] = body;
         body = default;
     }
@@ -127,11 +142,13 @@ public sealed partial class CoopWorld
             if (body.Phase == CorpsePhase.None) continue;
             if (body.Phase == CorpsePhase.Attached)
             {
-                if (IsReturnBody(body) && ActionTick - body.Born >= 30)
-                    ReleaseCorpse(slot);
-                else
+                if (!IsReturnBody(body) || ActionTick - body.Born < 30)
+                {
                     FollowArrow(ref body, arrows[slot]);
-                continue;
+                    continue;
+                }
+                ReleaseCorpse(slot, UsesBowRevival(body.Target) && CanRecoverEmbeddedArrow(body.Target, slot));
+                if (body.Phase == CorpsePhase.None) continue;
             }
             if (ActionTick - body.Born >= lifetime && !IsReturnBody(body))
             {
@@ -166,6 +183,8 @@ public sealed partial class CoopWorld
                 }
                 break;
             }
+            if (slot < ArrowCapacity)
+                (arrows[slot].X, arrows[slot].Y) = (body.X, body.Y);
         }
     }
 }

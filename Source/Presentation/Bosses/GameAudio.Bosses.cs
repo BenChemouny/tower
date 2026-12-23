@@ -25,11 +25,12 @@ internal sealed partial class GameAudio
     private void LoadBossAudio()
     {
         foreach (var name in new[] { "toll", "chain", "stroke", "ratchet", "plate", "split", "latch",
-            "eject", "reveal", "eye", "fall", "clear" })
+            "eject", "reveal", "eye", "fall", "clear", "last", "close", "bronze", "scrape", "clap" })
             Load("boss-" + name);
+        if (GameFeelTuning.Current.MusicVolume == 0) return;
         foreach (var theme in new[] { "bell", "stone", "vault" })
             for (int i = 0; i < stems.Length; i++)
-                Load($"boss-{theme}-{i}");
+                Load($"boss-{theme}-{i}", optional: true);
     }
 
     public void BeginAudioFrame()
@@ -85,6 +86,13 @@ internal sealed partial class GameAudio
         {
             BossMode.Colossus => "stroke", BossMode.Collector => "reveal", _ => "chain"
         },
+        BossMoment.Lock when c.Mode == BossMode.Bell => "bell-eye-lock",
+        BossMoment.Fire when c.Mode == BossMode.Bell => "bell-eye-pulse",
+        BossMoment.Impact when c.Mode == BossMode.Bell => "bronze",
+        BossMoment.Hit when c.Mode == BossMode.Bell && c.Phase < 3 => "close",
+        BossMoment.Defeat when c.Mode == BossMode.Bell => "last",
+        BossMoment.Impact when c.Detail == (int)PartStep.Clap => "clap",
+        BossMoment.Impact when c.Detail == (int)PartStep.Sweep => "scrape",
         BossMoment.Lock => c.Mode == BossMode.Collector ? "ratchet" : "eye",
         BossMoment.Windup => "ratchet",
         BossMoment.Impact => "stroke",
@@ -120,6 +128,20 @@ internal sealed partial class GameAudio
         }
     }
 
+    // One hit can complete a cycle, cross a phase threshold and end the fight.
+    private static bool StrongerSealSound(BossPlayback film, BossCue cue)
+    {
+        if (cue.Mode != BossMode.Colossus) return false;
+        for (int i = 0; i < film.Count; i++)
+        {
+            var other = film[i];
+            if (other.Actor != cue.Actor || other.ActionTick != cue.ActionTick || other.Run != cue.Run) continue;
+            if (other.Moment == BossMoment.Defeat ||
+                other.Moment == BossMoment.Shatter && cue.Moment != BossMoment.Shatter) return true;
+        }
+        return false;
+    }
+
     // Consume only delivered events. Repeated draws and unconfirmed inputs
     // cannot play an accent twice. Group simultaneous volleys by sound.
     private void PlayAccents(CoopWorld w, BossPlayback film)
@@ -130,6 +152,8 @@ internal sealed partial class GameAudio
         {
             var cue = film[i];
             if (!film.TakeSound(w, i)) continue;
+            if (cue.Moment is BossMoment.Plate or BossMoment.Shatter or BossMoment.Phase &&
+                StrongerSealSound(film, cue)) continue;
             string key = SoundFor(cue);
             if (key == null || count == group.Length || group[..count].Contains((int)cue.Moment)) continue;
             group[count++] = (int)cue.Moment;
@@ -142,7 +166,17 @@ internal sealed partial class GameAudio
             };
             var edit = film.Direction.At(cue.Moment, ShowTrack.Sound);
             float pitch = edit.Pitch / 12f + (cue.Moment == BossMoment.Capture ? cue.Detail / 36f : 0);
-            if (film.Direction.Sound == 0 || !clips.TryGetValue("boss-" + key, out var clip)) continue;
+            if (cue.Mode == BossMode.Bell)
+            {
+                if (cue.Moment == BossMoment.Fire) pitch += (1 - cue.Detail % 3) * .125f;
+                if (cue.Moment == BossMoment.Phase && cue.Detail == 3) pitch -= .28f;
+                if (cue.Moment == BossMoment.Hit && cue.Phase < 3)
+                    foreach (var v in voices)
+                        if (v.Instance != null && v.Cue.Actor == cue.Actor && v.Cue.Moment is BossMoment.Lock or BossMoment.Fire)
+                            v.Instance.Stop();
+            }
+            string asset = key is "bell-eye-lock" or "bell-eye-pulse" ? key : "boss-" + key;
+            if (film.Direction.Sound == 0 || !clips.TryGetValue(asset, out var clip)) continue;
             float volume = level * GameFeelTuning.Current.BossVolume;
             if (volume <= 0) continue;
             int slot = nextVoice;
@@ -179,8 +213,9 @@ internal sealed partial class GameAudio
                 if (!resolved && w.Phase == CoopWorld.RunPhase.Victory && confirmed)
                 {
                     resolved = true;
-                    if (!paused && w.Tick - w.RunEndTick < 45) Play("boss-clear", .4f * film.Direction.Sound / 100);
+                    if (!paused && b.Mode != BossMode.Bell && w.Tick - w.RunEndTick < 45) Play("boss-clear", .4f * film.Direction.Sound / 100);
                 }
+                if (GameFeelTuning.Current.MusicVolume == 0) return;
                 float dt = Math.Clamp(w.Tick - scoreTick, 0, 6);
                 scoreTick = w.Tick;
                 duck = Math.Max(0, duck - dt / 32);
@@ -196,7 +231,9 @@ internal sealed partial class GameAudio
                 }
                 mix *= (1 - duck) * Math.Clamp(1 - accent * .22f, .5f, 1);
                 if (confirmed && w.RunEnded) mix = 0;
-                if (b.Stage == EncounterStage.Finishing) mix *= .2f;
+                if (b.Mode == BossMode.Bell && b.Motion.Step == BossStep.Crash)
+                    mix *= Math.Clamp(1 - b.Motion.Age(w.ActionTick) * 2f / Math.Max(1, b.Motion.Duration), 0, 1);
+                if (b.Stage == EncounterStage.Finishing) mix *= b.Mode == BossMode.Bell ? 0 : .2f;
                 bool exposed = b.Mode == BossMode.Collector && b.Emitter.Step == BossStep.Recover;
                 for (int i = 0; i < stems.Length; i++)
                 {

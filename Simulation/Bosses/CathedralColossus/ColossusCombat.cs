@@ -37,6 +37,43 @@ public sealed partial class CoopWorld
         return false;
     }
 
+    // The head stays passable from below and the sides. Test the point on the
+    // player's feet nearest the center against the upper arc on each downward step.
+    private bool StompSeal(int player, int x, int previousY, int delta)
+    {
+        const int radius = HeadRadius * Scale;
+        int halfWidth = BodyWidth(player) * Scale / 2;
+        foreach (ref readonly var part in Parts)
+        {
+            if (part.Role != PartRole.Head) continue;
+            int id = part.Owner;
+            ref readonly var head = ref actors[id];
+            if (head.Kind != ArenaPieceKind.Colossus || !IsTangible(id) || Boss(id).Stage != EncounterStage.Active)
+                continue;
+            int centerY = head.Y - radius;
+            int above = Difference(previousY, centerY, Height);
+            if (above <= 0 || above > radius + delta) continue;
+            int dx = Difference(head.X, x, Width);
+            dx -= Math.Clamp(dx, -halfWidth, halfWidth);
+            if (Math.Abs(dx) >= radius) continue;
+            int arc = radius * radius - dx * dx;
+            int next = Math.Max(0, above - delta);
+            if (above * above < arc || next * next >= arc) continue;
+
+            int contactX = Wrap(head.X + dx, Width * Scale);
+            int contactY = Wrap(previousY + delta, Height * Scale);
+            if (ContactSector(id, contactX, contactY) is not (5 or 6 or 7)) continue;
+            if (!HitHead(id, contactX, contactY, 0, Scale, player))
+            {
+                Sounds |= WorldSound.Shield;
+                ReportImpact(ImpactKind.Shield, id, contactX, contactY, 0, Scale, player);
+            }
+            counters.Stomps++;
+            return true;
+        }
+        return false;
+    }
+
     private bool HitHead(int id, int x, int y, int vx, int vy, int source)
     {
         int index = HeadIndex(id);

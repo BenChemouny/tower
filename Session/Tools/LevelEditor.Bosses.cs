@@ -38,6 +38,7 @@ internal sealed partial class LevelEditor
                 new(SolidBlock, 0, 150, 20, 50) { GroundStyle = GroundStyle.RoseWindow },
                 new(SolidBlock, 400, 150, 20, 50) { GroundStyle = GroundStyle.RoseWindow },
                 new(OneWayPlatform, 0, 76, 80, 6), new(OneWayPlatform, 340, 76, 80, 6),
+                new(OneWayPlatform, 118, 40, 46, 5), new(OneWayPlatform, 256, 40, 46, 5),
                 new(Colossus, 210, 90, 1, 1) { Boss = BossMode.Colossus }
             ], bossSettings: ColossusSettings.Defaults());
             return new LevelFile(world, name, cathedral) { BackgroundOverride = ArenaBackdrop.LancetChapel };

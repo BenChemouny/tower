@@ -64,10 +64,11 @@ public sealed partial class CoopWorld
         }
     }
 
-    private void ThrowChakram(int id, Actor actor)
+    private bool TryThrowChakram(int id, int dx, int dy)
     {
         int slot = AimedChakram(id);
-        if (slot < 0) return;
+        if (slot < 0) return false;
+        ref readonly var actor = ref actors[id];
         ref var ring = ref chakrams[slot];
         ring = new Chakram
         {
@@ -79,14 +80,15 @@ public sealed partial class CoopWorld
             Y = Wrap(actor.Y - ArrowOriginHeight(id, actor) * Scale, Height * Scale),
             LaunchTick = ActionTick,
             BounceTick = ActionTick,
-            AimX = actor.AimX,
-            AimY = actor.AimY
+            AimX = dx,
+            AimY = dy
         };
         if (Tuning.LegacyChakramQuarters) ring.AimStart = 1 << id;
-        SetChakramVelocity(ref ring, actor.AimX * Scale, actor.AimY * Scale, chakramSpeed);
+        SetChakramVelocity(ref ring, dx * Scale, dy * Scale, chakramSpeed);
         counters.Shots++;
         Sounds |= WorldSound.ChakramRelease;
         ReportImpact(ImpactKind.ChakramRelease, id, ring.X, ring.Y, ring.Vx, ring.Vy);
+        return true;
     }
 
     private static void SetChakramVelocity(ref Chakram ring, int dx, int dy, int speed)
@@ -202,6 +204,10 @@ public sealed partial class CoopWorld
             int slot = order[index];
             ref var ring = ref chakrams[slot];
             if (ring.Mode is ChakramMode.Held or ChakramMode.Stored) continue;
+            // Players move first. A fast thrower can overlap the departing ring again
+            // before its next substep. Require separation after player movement.
+            if (!Tuning.LegacyNoChakramDashShots && ring.Cleared == 0)
+                CheckChakramClearance(ref ring, ChakramThrower(slot));
             if (ring.Mode == ChakramMode.Exhausted)
             {
                 ref var support = ref chakramSupports[slot];
@@ -338,6 +344,12 @@ public sealed partial class CoopWorld
         chakrams[destination] = new Chakram { Energy = ChakramEnergy, Controller = catcher };
     }
 
+    private void CheckChakramClearance(ref Chakram ring, int thrower)
+    {
+        if (!IsTangible(thrower) || !ArrowZoneContains(thrower, ring.X, ring.Y, ChakramRadius))
+            ring.Cleared = 1;
+    }
+
     private bool ChakramActorContact(Span<int> order, int slot, ref Chakram ring, int startX, int startY)
     {
         int owner = ChakramOwner(slot);
@@ -346,8 +358,8 @@ public sealed partial class CoopWorld
         if (legacy && !Tuning.LegacyProjectileSafety)
             dangerous |= AtLethalSpeed(ring.Vx, ring.Vy, Tuning.Arrows.ArrowLethalSpeed);
         int thrower = ChakramThrower(slot);
-        if (ring.Cleared == 0 && (!IsTangible(thrower) || !ArrowZoneContains(thrower, ring.X, ring.Y, ChakramRadius)))
-            ring.Cleared = 1;
+        if (Tuning.LegacyNoChakramDashShots && ring.Cleared == 0)
+            CheckChakramClearance(ref ring, thrower);
         bool collectible = legacy ? ring.Cleared != 0 && (!dangerous || ring.Controller == owner) : !dangerous;
         if (collectible && IsTangible(owner) && ArrowZoneContains(owner, ring.X, ring.Y, ChakramRadius))
         {

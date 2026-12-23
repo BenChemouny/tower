@@ -33,7 +33,7 @@ public sealed partial class ColossusTests
             Assert.That(w.PartRect(1).Right <= w.PartRect(2).Left || w.PartRect(1).Bottom <= w.PartRect(2).Top ||
                 w.PartRect(2).Bottom <= w.PartRect(1).Top || w.PartRect(2).Right <= w.PartRect(1).Left, Is.True);
         }
-        Assert.That(seen, Is.EquivalentTo(Enum.GetValues<HandAttack>()));
+        Assert.That(seen, Is.EquivalentTo(new[] { HandAttack.Hammer, HandAttack.Sweep, HandAttack.Alternating, HandAttack.Clap }));
         Assert.That(steps, Does.Contain(PartStep.Sweep));
         Assert.That(steps, Does.Contain(PartStep.Clap));
         Assert.That(w.Stats.Hits, Is.Zero);

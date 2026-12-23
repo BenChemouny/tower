@@ -11,6 +11,11 @@ internal sealed record BossDraft(BossTuning Settings)
     public BossDraft WithPattern(PatternSettings p) => this with { Settings = Settings with { Pattern = p == new PatternSettings() ? null : p } };
     public CollectorSettings Rack => Settings.Collector;
     public BossDraft WithRack(CollectorSettings c) => this with { Settings = Settings with { Collector = c } };
+    public int PreviewHP { get; init; }
+    public int ArmorMask { get; init; }
+    public int SwingStart { get; init; }
+    public HandSequence Sequence => Settings.Colossus.Sequence(Phase);
+    public BossDraft WithSequence(HandSequence score) => WithGuardian(Settings.Colossus.WithSequence(Phase, score));
     public int Beat { get; init; } = 1;
     public StrokeSettings Stroke => Settings.Colossus.Stroke ?? new();
     public BossDraft WithStroke(StrokeSettings s) => WithGuardian(Settings.Colossus with { Stroke = s });
@@ -33,6 +38,47 @@ internal sealed record BossDraft(BossTuning Settings)
     public int Phase { get; init; } = 1;
     public BossAttack Attack { get; init; }
     public PracticeWeapon Weapon { get; init; }
+    public PracticeWeapon Partner2 { get; init; }
+    public PracticeWeapon Partner3 { get; init; }
+    public PracticeWeapon Partner4 { get; init; }
+
+    public PracticeWeapon Loadout(int slot) => slot switch
+    {
+        1 => Partner2, 2 => Partner3, 3 => Partner4, _ => Weapon
+    };
+
+    public BossDraft CyclePartner(int slot)
+    {
+        var next = (PracticeWeapon)(((int)Loadout(slot) + 1) % 3);
+        return slot switch
+        {
+            1 => this with { Partner2 = next }, 2 => this with { Partner3 = next }, _ => this with { Partner4 = next }
+        };
+    }
+
+    // An exact plate mask specifies the hits within a cycle. HP chooses the cycle.
+    // Using zero HP keeps the phase's usual starting health.
+    public (int Phase, int HP, int Armor) Scenario(bool guardian)
+    {
+        int max = Party.Health;
+        int middle = System.Math.Max(2, max * Settings.PhaseTwoPercent / 100);
+        int last = guardian ? max / 3 : System.Math.Clamp(max * Settings.Toll.LastTollPercent / 100, 1, middle - 1);
+        int health = System.Math.Min(PreviewHP, max);
+        int armor = -1;
+        if (guardian && (health > 0 || ArmorMask != 0))
+        {
+            if (ArmorMask == 0) armor = (1 << ((max - health) % 8)) - 1;
+            else
+            {
+                if (health == 0) health = Phase switch { 2 => middle, 3 => last, _ => max };
+                armor = ArmorMask;
+                health = (health - 1) / 8 * 8 + 8 - System.Numerics.BitOperations.PopCount((uint)armor);
+            }
+        }
+        int phase = health == 0 ? Phase : health <= last ? 3 : health <= middle ? 2 : 1;
+        return (phase, health, armor);
+    }
+
     public bool Safe { get; init; } = true;
     public bool Shield { get; init; }
     public PartySettings Party => Settings.Party(Players);

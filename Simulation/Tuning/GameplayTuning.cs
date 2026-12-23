@@ -30,7 +30,15 @@ public sealed record GameplayTuning
     internal MatchRules Rules { get; init; } = MatchRules.Default;
     internal bool LegacySingleInventory { get; init; }
     internal bool LegacyLaunchClearance { get; init; }
+    internal bool LegacyPartialLaunchClearance { get; init; }
+    internal bool LegacyNoChakramDashShots { get; init; }
+    internal bool LegacySealContacts { get; init; }
+    internal bool LegacyBowRefill { get; init; }
+    internal bool LegacyBowRevival { get; init; }
     internal BossTuning Boss { get; init; } = new();
+    internal int PreviewHP { get; init; }
+    internal int PreviewArmor { get; init; } = -1;
+    internal int PreviewSwing { get; init; }
     internal int PreviewBeat { get; init; }
     internal int PreviewWave { get; init; }
     internal BossPreviewMode BossPreview { get; init; }
@@ -38,6 +46,7 @@ public sealed record GameplayTuning
     internal int StartBossPhase { get; init; } = 1;
     internal bool BossInvincible { get; init; }
     internal BossAttack ForceAttack { get; init; }
+    internal bool LegacyBossSequences { get; init; }
     internal bool LegacyCollectorRacks { get; init; }
     internal bool LegacyWeaponPools { get; init; }
     internal bool LegacyPlateQueue { get; init; }

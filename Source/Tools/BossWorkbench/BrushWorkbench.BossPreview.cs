@@ -17,7 +17,12 @@ internal sealed partial class BrushWorkbench
     private BossPractice preview;
     private BossDraft previewOptions, beforeBossScrub;
     private int timelineStart;
+    private bool StrokePage => !directing && model.HasColossus && preview is { FullTest: false } &&
+        BossPages[bossPage].Name is "Attack order" or "Lead hand";
+    private int TimelineEnd => directing ? preview.LoopTicks : StrokePage
+        ? Math.Max(preview.Latest, preview.StrokeLength) : preview.Latest;
     private Rectangle timelineBounds;
+    private Rectangle? strokeDrag;
     private ArenaDisplay previewDisplay;
     private ArenaPresentation bossPresentation;
     private bool bossOpen, bossLoop, regularArmed;
@@ -134,7 +139,7 @@ internal sealed partial class BrushWorkbench
     {
         if (preview == null) return;
         bossPresentation?.Reset();
-        if (directing)
+        if (directing || StrokePage)
             preview.SeekRehearsal(preview.Position + delta, bossPresentation == null ? null : bossPresentation.RestoreBossCue);
         else
             preview.Seek(preview.Position + delta, bossPresentation == null ? null : bossPresentation.RestoreBossCue);
@@ -143,9 +148,10 @@ internal sealed partial class BrushWorkbench
 
     private void SeekBossAtPointer()
     {
-        int offset = Math.Clamp(pointer.X - timelineBounds.Left, 0, timelineBounds.Width);
-        int frame = preview.Earliest + (int)Math.Round(((directing ? preview.LoopTicks : preview.Latest) - preview.Earliest) *
-            (double)offset / timelineBounds.Width);
+        var bounds = strokeDrag ?? timelineBounds;
+        int offset = Math.Clamp(pointer.X - bounds.Left, 0, bounds.Width);
+        int end = strokeDrag.HasValue ? preview.StrokeLength : TimelineEnd;
+        int frame = preview.Earliest + (int)Math.Round((end - preview.Earliest) * (double)offset / bounds.Width);
         if (frame != preview.Position) SeekBossPreview(frame - preview.Position);
     }
 
@@ -168,6 +174,17 @@ internal sealed partial class BrushWorkbench
     private void ChangeBossField(BossDraft next)
     {
         if (next == BossValues) return;
+        if (next.Phase != previewOptions.Phase && next.ArmorMask == previewOptions.ArmorMask)
+            next = next with { PreviewHP = 0, ArmorMask = 0 };
+        if (next.SwingStart != previewOptions.SwingStart && next.Phase != 2)
+            next = next with { Phase = 2, PreviewHP = 0 };
+        if (next.PreviewHP != previewOptions.PreviewHP && next.ArmorMask == previewOptions.ArmorMask)
+            next = next with { ArmorMask = 0 };
+        if (!model.HasCollector && !model.HasPrototype && (next.ArmorMask != 0 || next.PreviewHP > 0))
+        {
+            var scenario = next.Scenario(model.HasColossus);
+            next = next with { Phase = scenario.Phase, PreviewHP = scenario.HP };
+        }
         model.SetBossSettings(next.Settings);
         previewOptions = next;
         Changed();

@@ -11,6 +11,10 @@ public sealed partial class CoopWorld
     private const int SuperShotFollowupTicks = 5;
     private const int DashShotInheritancePercent = 25;
 
+    // The original mixed loadout reserved primary fire for the ring.
+    private CoopInput DashShotInput(int id, CoopInput buttons) =>
+        Tuning.LegacyNoChakramDashShots && UsesChakram(id) ? buttons & ~CoopInput.Shoot : buttons;
+
     private static void AgeDashShot(ref Actor a)
     {
         // A queued counter-shot waits through the catch freeze.
@@ -47,15 +51,20 @@ public sealed partial class CoopWorld
 
     private bool TryDashShot(int id, ref Actor a, bool seeking)
     {
-        if (a.BufferedShotTicks == 0 || a.Ammo == 0)
+        if (a.BufferedShotTicks == 0)
             return false;
 
         int dx = a.BufferedShotDirection % 3 - 1;
         int dy = a.BufferedShotDirection / 3 - 1;
-        if (!Fire(id, dx, dy, seeking, a.Vx, a.Vy))
-            return false;
-
-        a.Ammo--;
+        if (ChakramOnly(id))
+        {
+            if (!TryThrowChakram(id, dx, dy)) return false;
+        }
+        else
+        {
+            if (a.Ammo == 0 || !Fire(id, dx, dy, seeking, a.Vx, a.Vy)) return false;
+            a.Ammo--;
+        }
         a.Aiming = 0;
         (a.AimX, a.AimY) = (dx, dy);
         if (dx != 0)
@@ -75,7 +84,7 @@ public sealed partial class CoopWorld
         if (ChakramOnly(id) && !Tuning.LegacySingleColorChakram)
         {
             bool threw = (released & (int)ShootButtons) != 0;
-            if (threw) ThrowChakram(id, a);
+            if (threw) TryThrowChakram(id, a.AimX, a.AimY);
             int next = AimedChakram(id);
             if (next < 0)
                 a.Aiming = 0;
@@ -89,7 +98,7 @@ public sealed partial class CoopWorld
         }
         if ((released & (int)CoopInput.Shoot) != 0)
         {
-            if (UsesChakram(id)) ThrowChakram(id, a);
+            if (UsesChakram(id)) TryThrowChakram(id, a.AimX, a.AimY);
             else if (a.Ammo > 0 && Fire(id, a.AimX, a.AimY, seeking)) a.Ammo--;
         }
         if ((released & (int)CoopInput.ShootAlt) != 0 && !ChakramOnly(id) && a.Ammo > 0 && Fire(id, a.AimX, a.AimY, seeking))
@@ -99,6 +108,26 @@ public sealed partial class CoopWorld
         if (UsesChakram(id))
             available = (ChakramOnly(id) ? 0 : available & CoopInput.ShootAlt) | (chakrams[id].Mode == ChakramMode.Held ? CoopInput.Shoot : 0);
         a.Aiming = ((a.Aiming & (int)input) | (int)(input & ~before)) & (int)available;
+    }
+
+    private void DropDrawnArrow(int id)
+    {
+        ref var player = ref actors[id];
+        player.Aiming = 0;
+        int slot = Array.FindIndex(arrows, arrow => arrow.Mode == 0);
+        if (slot < 0) return; // Keep the arrow in the quiver when the pool is full.
+        player.Ammo--;
+        ref var drop = ref arrows[slot];
+        drop = new Arrow
+        {
+            Kind = ProjectileKind.Arrow, Owner = id, OriginalOwner = id, OwnerGeneration = player.Generation,
+            X = player.X, Y = Wrap(player.Y - ArrowOriginHeight(id, player) * Scale, Height * Scale),
+            // A death can happen inside the projectile loop. Start gravity on the next tick in every slot.
+            ImpactHoldUntil = ActionTick + 1
+        };
+        DropArrow(ref drop);
+        drop.Vx = -player.Facing * Scale / 2;
+        drop.Vy = -Scale / 2;
     }
 
     private bool Fire(int owner, int dx, int dy, bool seeking, int carryX = 0, int carryY = 0)

@@ -1,0 +1,5 @@
+team,result,ticks,shots,captures,returns,first_capture,openings,unarmed_ticks_in_openings,core_hits_by_player,deaths_by_player
+bow,Victory,1239,20,10,3,182,5,326,8,3
+spear,Victory,2061,18,8,4,398,4,367,8,1
+chakram,Victory,7374,54,8,4,5851,4,303,8,0
+mixed,Victory,8980,97,50,40,177,10,656,2/2/16/0,4/4/3/4

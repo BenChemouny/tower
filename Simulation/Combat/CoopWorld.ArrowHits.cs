@@ -5,6 +5,8 @@ namespace Tower.Simulation;
 
 public sealed partial class CoopWorld
 {
+    private const int SealRebound = 6;
+
     private static bool AtLethalSpeed(int vx, int vy, int pixelsPerSecond)
     {
         int lethal = (pixelsPerSecond * Scale + 59) / 60;
@@ -25,7 +27,10 @@ public sealed partial class CoopWorld
     private void BeginDeflection(ref Arrow arrow, int kind)
     {
         var settings = ProjectileTuning(arrow);
-        arrow.Ricochet = kind; // 1: shield, 2: clash, 3: BellEye weak point, 4: BellEye armor.
+        // 1 shield, 2 clash, 3 Bell Eye weak point, 4 Bell Eye armor, 5 safe return, 6 Colossus.
+        arrow.Ricochet = kind;
+        // A real rebound ends shaft protection immediately. Keep the initial
+        // muzzle overlap if the tip has never left the shooter.
         if (arrow.Cleared == TipClearOnly)
             arrow.Cleared = 1;
         if (Tuning.LegacyProjectileSafety)
@@ -67,11 +72,13 @@ public sealed partial class CoopWorld
     {
         ref var arrow = ref arrows[slot];
         var settings = ProjectileTuning(arrow);
-        // A ricochet can still be inside the defender. Suppress only that contact
-        // until separation so the rebound can hit another actor immediately.
+        // Ordinary contacts clear on separation. A shot can hit the same Sun Seal
+        // only once per flight. A fresh launch, Perfect Block or slot reuse resets it.
         if (!Tuning.LegacyProjectileSafety && arrow.HitMask != 0)
             for (int id = 0; id < actors.Length; id++)
-                if ((arrow.HitMask & (1 << id)) != 0 && !TipOverlapsActor(id, arrow))
+                if ((arrow.HitMask & (1 << id)) != 0 &&
+                    !(actors[id].Kind == ArenaPieceKind.Colossus && SnapshotVersion >= 71) &&
+                    !TipOverlapsActor(id, arrow))
                     arrow.HitMask &= ~(1 << id);
 
         if (arrow.Ricochet == 0 && IsSpear(arrow))
@@ -262,6 +269,17 @@ public sealed partial class CoopWorld
             }
             int dx = Difference(actor.X, arrow.X, Width);
             int dy = Difference(actor.Y - height * Scale / 2, arrow.Y, Height);
+            if (actor.Kind == ArenaPieceKind.Colossus && SnapshotVersion >= 71)
+            {
+                // Skim out over the rim instead of hopping vertically back onto
+                // the same plate. An underside hit sheds the shot down and away.
+                int direction = dx == 0 ? (arrow.Vx < 0 ? -1 : 1) : Math.Sign(dx);
+                int hop = SpeedPerTick(settings.ArrowShieldHopSpeed);
+                arrow.Vx = direction * Math.Max(hop, SpeedPerTick(settings.ArrowShieldBounceSpeed));
+                arrow.Vy = dy > 0 ? hop : -hop;
+                BeginDeflection(ref arrow, SealRebound);
+                return;
+            }
             bool side = arrow.Vx != 0 && (arrow.Vy == 0 ||
                 Math.Abs(dx) * height >= Math.Abs(dy) * BodyWidth(target));
             int rebound = (settings.ArrowShieldBounceSpeed * Scale / 60);
@@ -281,14 +299,19 @@ public sealed partial class CoopWorld
                 (arrow.Mode == 1 && IsArrowOwner(arrow, player) && (arrow.Cleared == 0 || arrow.Age < ProjectileTuning(arrow).ShooterGraceTicks)) ||
                 (!ArrowBodyOverlapsPickup(player, arrow) && !TouchesPinnedBody(player, slot)))
                 continue;
-            actors[player].Ammo = actors[player].Ammo + 1;
             ReleaseCorpse(slot);
-            counters.Pickups++;
-            Sounds |= WorldSound.Pickup;
-            links[slot] = default;
-            arrow = default;
+            CollectArrow(player, slot);
             return;
         }
+    }
+
+    private void CollectArrow(int player, int slot)
+    {
+        actors[player].Ammo++;
+        counters.Pickups++;
+        Sounds |= WorldSound.Pickup;
+        links[slot] = default;
+        arrows[slot] = default;
     }
 
     private bool ArrowBodyOverlapsPickup(int player, Arrow arrow) =>

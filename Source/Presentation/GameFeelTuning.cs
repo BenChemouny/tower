@@ -149,10 +149,11 @@ internal sealed partial record GameFeelTuning
 
     public static GameFeelTuning Current { get; } = Load();
 
-    public float MusicVolume { get; init; } = .65f;
+    public float MusicVolume { get; init; }
     public float BossVolume { get; init; } = .82f;
     public float CombatVolume { get; init; } = 1;
     public float InterfaceVolume { get; init; } = 1;
+    public bool ShowSealGaps { get; init; } = true;
     public bool ReducedMotion { get; init; }
     public bool ReducedFlashes { get; init; }
     public int BossParticleBudget { get; init; } = 128;

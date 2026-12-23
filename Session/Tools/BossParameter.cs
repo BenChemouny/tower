@@ -195,7 +195,10 @@ internal sealed record BossParameter(string Name, Func<BossDraft, int> Read, Fun
                 (d, v) => d with { Players = v }, 1, 4),
             new("Phase", d => d.Phase,
                 (d, v) => d with { Phase = v }, 1, 3),
-            .. PlayerOptions
+            .. PlayerOptions,
+            new("HP (0 auto)", d => d.PreviewHP, (d, v) => d with { PreviewHP = Math.Min(v, d.Party.Health) }, 0, 999),
+            new("Swing start", d => d.SwingStart, (d, v) => d with { SwingStart = v },
+                Labels: ["Left", "Center", "Right", "Strike"])
         ]),
         ("Balance",
         [
@@ -287,6 +290,25 @@ internal sealed record BossParameter(string Name, Func<BossDraft, int> Read, Fun
         ("Diagnostics", []),
     ];
 
+    // Enum value 4 remains reserved for old recordings and cannot be authored.
+    internal static readonly HandAttack[] Attacks = [HandAttack.Hammer, HandAttack.Sweep,
+        HandAttack.Alternating, HandAttack.Clap, HandAttack.Crossing, HandAttack.Ascension];
+
+    private static BossParameter[] SequenceFields(bool lead)
+    {
+        var labels = Array.ConvertAll(Attacks, a => a.ToString());
+        var fields = new BossParameter[5];
+        for (int i = 0; i < fields.Length; i++)
+        {
+            int beat = i;
+            fields[i] = lead ? new($"Beat {i + 1}", d => (int)d.Sequence.Lead(beat),
+                (d, v) => d.WithSequence(d.Sequence.SetLead(beat, (LeadHand)v)), Labels: Enum.GetNames<LeadHand>())
+                : new($"Beat {i + 1}", d => Math.Max(0, Array.IndexOf(Attacks, d.Sequence.Attack(beat))),
+                    (d, v) => d.WithSequence(d.Sequence.SetAttack(beat, Attacks[v])), Labels: labels);
+        }
+        return fields;
+    }
+
     internal static readonly (string Name, BossParameter[] Rows)[] ColossusPages =
     [
         ("Preview",
@@ -294,7 +316,9 @@ internal sealed record BossParameter(string Name, Func<BossDraft, int> Read, Fun
             new("Players", d => d.Players, (d, v) => d with { Players = v }, 1, 4),
             new("Phase", d => d.Phase, (d, v) => d with { Phase = v }, 1, 3),
             new("First beat", d => d.Beat, (d, v) => d with { Beat = v }, 1, 5),
-            .. PlayerOptions
+            .. PlayerOptions,
+            new("HP (0 auto)", d => d.PreviewHP, (d, v) => d with { PreviewHP = Math.Min(v, d.Party.Health) }, 0, 992),
+            new("Plates", d => d.ArmorMask, (d, v) => d with { ArmorMask = v }, 0, 254)
         ]),
         ("Balance",
         [
@@ -329,32 +353,8 @@ internal sealed record BossParameter(string Name, Func<BossDraft, int> Read, Fun
             new("Height", d => d.Settings.Colossus.Height,
                 (d, v) => d.WithGuardian(d.Settings.Colossus with { Height = v }), 10, 48),
         ]),
-        ("Attack order",
-        [
-            new("Beat 1", d => (int)d.Settings.Colossus.First,
-                (d, v) => d.WithGuardian(d.Settings.Colossus with { First = (HandAttack)v }), Labels: Enum.GetNames<HandAttack>()),
-            new("Beat 2", d => (int)d.Settings.Colossus.Second,
-                (d, v) => d.WithGuardian(d.Settings.Colossus with { Second = (HandAttack)v }), Labels: Enum.GetNames<HandAttack>()),
-            new("Beat 3", d => (int)d.Settings.Colossus.Third,
-                (d, v) => d.WithGuardian(d.Settings.Colossus with { Third = (HandAttack)v }), Labels: Enum.GetNames<HandAttack>()),
-            new("Beat 4", d => (int)d.Settings.Colossus.Fourth,
-                (d, v) => d.WithGuardian(d.Settings.Colossus with { Fourth = (HandAttack)v }), Labels: Enum.GetNames<HandAttack>()),
-            new("Beat 5", d => (int)d.Settings.Colossus.Fifth,
-                (d, v) => d.WithGuardian(d.Settings.Colossus with { Fifth = (HandAttack)v }), Labels: Enum.GetNames<HandAttack>()),
-        ]),
-        ("Lead hand",
-        [
-            new("Beat 1", d => (int)d.Settings.Colossus.FirstHand,
-                (d, v) => d.WithGuardian(d.Settings.Colossus with { FirstHand = (LeadHand)v }), Labels: Enum.GetNames<LeadHand>()),
-            new("Beat 2", d => (int)d.Settings.Colossus.SecondHand,
-                (d, v) => d.WithGuardian(d.Settings.Colossus with { SecondHand = (LeadHand)v }), Labels: Enum.GetNames<LeadHand>()),
-            new("Beat 3", d => (int)d.Settings.Colossus.ThirdHand,
-                (d, v) => d.WithGuardian(d.Settings.Colossus with { ThirdHand = (LeadHand)v }), Labels: Enum.GetNames<LeadHand>()),
-            new("Beat 4", d => (int)d.Settings.Colossus.FourthHand,
-                (d, v) => d.WithGuardian(d.Settings.Colossus with { FourthHand = (LeadHand)v }), Labels: Enum.GetNames<LeadHand>()),
-            new("Beat 5", d => (int)d.Settings.Colossus.FifthHand,
-                (d, v) => d.WithGuardian(d.Settings.Colossus with { FifthHand = (LeadHand)v }), Labels: Enum.GetNames<LeadHand>()),
-        ]),
+        ("Attack order", SequenceFields(false)),
+        ("Lead hand", SequenceFields(true)),
         ("Hand timing", HandTiming),
         ("Motion",
         [

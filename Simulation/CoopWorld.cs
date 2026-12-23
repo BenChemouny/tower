@@ -163,6 +163,8 @@ public sealed partial class CoopWorld : IMovementWorld
         {
             if ((inputs[0] & RetryRun) == RetryRun)
                 RestartRun();
+            else if ((inputs[0] & SpawnCommands) == RetryBoss && BossCheckpoint is > 0)
+                RestartRun(BossCheckpoint);
             else
                 StepCorpses();
             return;
@@ -225,17 +227,22 @@ public sealed partial class CoopWorld : IMovementWorld
     private void ReturnPlayer(int id, int x, int y, int protection)
     {
         ref var actor = ref actors[id];
-        int ammo = Tuning.Player.StartingArrows;
-        if (actor.Peltast)
-            ammo = Tuning.LegacySpearRefill ? 1 : actor.Ammo;
         if (UsesRevivals)
         {
             int index = RevivalBody(id);
+            if (UsesBowRevival(id))
+            {
+                if (CanRecoverEmbeddedArrow(id, index)) CollectArrow(id, index);
+                if (actor.Ammo == 0) actor.Ammo = 1;
+            }
             if (index >= 0) corpses[index] = default;
             ref var state = ref revivals[id];
             state.DeathTick = state.Progress = state.Donor = state.FallTicks = 0;
             state.GiftTick = 0;
         }
+        int ammo = actor.Ammo;
+        if (actor.Peltast && Tuning.LegacySpearRefill) ammo = 1;
+        if (!actor.Peltast && Tuning.LegacyBowRefill) ammo = Tuning.Player.StartingArrows;
         Spawn(id, ammo);
         if (UsesRevivals) actor.ProtectedUntil = ActionTick + protection;
         actor.X = x;

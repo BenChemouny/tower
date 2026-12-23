@@ -55,10 +55,23 @@ internal sealed partial class ArenaView
                 continue;
             }
             bool fist = c.Mode == BossMode.Colossus;
+            if (fist && c.Role == PartRole.Head && c.Detail == 255)
+                BreakPlates(x, y, Math.Min(1, age / (float)Math.Max(1, w.Tuning.Boss.Colossus.Stroke?.ShatterTicks ?? 24)), a);
             if (c.Role is PartRole.Head or PartRole.Core) continue;
             int sign = fist ? (c.Role == PartRole.LeftHand ? -1 : 1) : (c.Part & 1) == 1 ? -1 : 1;
+            var hand = c.LastPose;
+            int recovery = fist ? EncounterAnimation.Recovery(hand, c.ActionTick) : -1;
+            int pose = !fist ? 0 : recovery >= 0 ? recovery : DawnFist.Frame(hand, c.ActionTick,
+                DawnFist.Horizontal(hand, w.Tuning.Boss.Colossus.HomeY));
+            if (fist && t < .45f)
+            {
+                var seal = w.Actors[c.Actor];
+                var anchor = new Vector2(seal.X / Scale + sign * 79, seal.Y / Scale + 12);
+                Vector2 loose = Vector2.Lerp(new Vector2(x, y), anchor, Math.Clamp(t * 2.5f * motion, 0, 1));
+                DrawHandChain(seal.X / Scale, seal.Y / Scale - HeadRadius, loose, sign > 0, a * (1 - t / .45f));
+            }
             bool lantern = c.Role == PartRole.Container;
-            var src = fist ? new Rectangle(0, 0, 32, 32) :
+            var src = fist ? new Rectangle(pose * 32, 0, 32, 32) :
                 lantern ? new Rectangle(4 * 48 + 4, 14, 40, 34) : new Rectangle(112, 48, 16, 28);
             if (lantern) y += 7;
             for (int half = 0; half < 2; half++)
@@ -69,7 +82,7 @@ internal sealed partial class ArenaView
                 var part = new Rectangle(src.X + column * src.Width / 2, src.Y, src.Width / 2, src.Height);
                 int px = x + side * (src.Width / 4 + 2) + (int)((lantern ? side * 35 : sign * 38 + side * 24) * t * motion);
                 int py = y + (int)((t * t * 147 - (side + 2) * 21 * t) * motion);
-                batch.Draw(fist ? dawnFist : lantern ? oculus : collector, new Vector2(px, py), part,
+                batch.Draw(fist ? (recovery >= 0 ? dawnRecovery : dawnFist) : lantern ? oculus : collector, new Vector2(px, py), part,
                     Color.Lerp(tone, Color.White, .68f) * a, t * side * 2.8f * motion,
                     new Vector2(part.Width / 2, part.Height / 2), 1, mirror ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
             }

@@ -48,13 +48,15 @@ internal sealed partial class GameAudio : IDisposable
             Load(name);
     }
 
-    private void Load(string clip)
+    private void Load(string clip, bool optional = false)
     {
         if (silent || clips.ContainsKey(clip))
             return;
         try
         {
-            using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Content", "Audio", clip + ".wav"));
+            string path = Path.Combine(AppContext.BaseDirectory, "Content", "Audio", clip + ".wav");
+            if (optional && !File.Exists(path)) return;
+            using var stream = File.OpenRead(path);
             clips.Add(clip, SoundEffect.FromStream(stream));
         }
         catch (NoAudioHardwareException)

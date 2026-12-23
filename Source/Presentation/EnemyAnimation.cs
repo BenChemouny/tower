@@ -41,6 +41,12 @@ internal static class EnemyAnimation
             return (BellEyeDeathStart + death, death == 0, true);
 
         var boss = world.Boss(id);
+        if (boss.Mode == BossMode.Bell && boss.Stage == EncounterStage.Introduction)
+        {
+            int wake = world.Tick - actor.SpawnStart - 64;
+            if (wake < 0) return (BellEyeClosedFrame, false, false);
+            if (wake < 25) return (BellEyeOpeningStart + wake / 5, false, false);
+        }
         bool trial = boss.Mode != BossMode.Classic;
         var defense = world.Tuning.Boss.Defense;
         var tuning = world.Tuning.Enemies.BellEye;

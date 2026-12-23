@@ -36,6 +36,43 @@ internal sealed class BossPractice : IPlaygroundDrill
     public bool FullTest { get; }
     public int Slot { get; private set; }
     public int LoopTicks => loopTicks;
+    public readonly record struct StrokeWindow(int Hand, PartStep Step, int Start, int End);
+    private List<StrokeWindow> windows;
+    public int StrokeLength { get; private set; }
+
+    // Plan once per draft in a separate world. Wall contacts can shorten a stroke.
+    // Actual player inputs always take precedence when scrubbing recorded frames.
+    public IReadOnlyList<StrokeWindow> FirstStroke()
+    {
+        if (windows != null) return windows;
+        windows = [];
+        if (!guardian || FullTest || Rehearsal.HasValue) return windows;
+        var forecast = new CoopWorld(World.Tuning, arena: Room.Arena, playerCount: World.PlayerCount);
+        forecast.Load(initial);
+        Span<PartStep> previous = stackalloc PartStep[2] { PartStep.Idle, PartStep.Idle };
+        Span<int> starts = stackalloc int[2] { 0, 0 };
+        for (int tick = 0; tick <= History; tick++)
+        {
+            if (forecast.Parts.Length >= 3)
+            {
+                for (int hand = 0; hand < 2; hand++)
+                {
+                    PartStep step = tick == History ? PartStep.Idle : forecast.Parts[hand + 1].Step;
+                    if (previous[hand] == step) continue;
+                    if (previous[hand] != PartStep.Idle) windows.Add(new(hand, previous[hand], starts[hand], tick));
+                    previous[hand] = step;
+                    starts[hand] = tick;
+                }
+                if (windows.Count > 0 && previous[0] == PartStep.Idle && previous[1] == PartStep.Idle)
+                {
+                    StrokeLength = tick;
+                    break;
+                }
+            }
+            Advance(forecast, 0);
+        }
+        return windows;
+    }
     private CoopInput held;
 
     // Build the preview from the same validated document as Save and Playtest.
@@ -95,14 +132,24 @@ internal sealed class BossPractice : IPlaygroundDrill
                 _ => draft
             };
         }
+        bool scenario = !fullTest && !Rehearsal.HasValue;
+        var (phase, health, mask) = scenario && (guardian || pendulum)
+            ? draft.Scenario(guardian) : (draft.Phase, 0, -1);
+        int spears = 0, rings = 0;
+        for (int slot = 0; slot < draft.Players; slot++)
+        {
+            if (draft.Loadout(slot) == PracticeWeapon.Peltast) spears |= 1 << slot;
+            if (draft.Loadout(slot) == PracticeWeapon.Chakram) rings |= 1 << slot;
+        }
         var tuning = GameplayConfiguration.Current with
         {
             PreviewBeat = draft.Beat - 1, BossInvincible = draft.Shield, ForceAttack = draft.Attack, PreviewWave = fullTest ? 0 : wave,
-            PracticeSafe = draft.Safe, StartBossPhase = draft.Phase, BossPreview = draft.Sample
+            PracticeSafe = draft.Safe, StartBossPhase = phase, BossPreview = draft.Sample,
+            PreviewHP = health, PreviewArmor = mask, PreviewSwing = scenario ? draft.SwingStart : 0
         };
         World = new CoopWorld(tuning, arena: Room.Arena, playerCount: draft.Players,
-            peltastMask: draft.Storage == StoragePreview.Mixed ? 2 : draft.Weapon == PracticeWeapon.Peltast ? 1 : 0,
-            chakramMask: draft.Storage == StoragePreview.Mixed ? 4 : draft.Weapon == PracticeWeapon.Chakram ? 1 : 0, playRun: fullTest);
+            peltastMask: draft.Storage == StoragePreview.Mixed ? 2 : spears,
+            chakramMask: draft.Storage == StoragePreview.Mixed ? 4 : rings, playRun: fullTest);
         if (!fullTest && Rehearsal != BossMoment.Entrance)
         {
             while (World.WaveIntroRemaining > 0) Advance(World, 0);
@@ -127,9 +174,9 @@ internal sealed class BossPractice : IPlaygroundDrill
         var h = settings.Hand;
         var v = settings.Volley;
         int handTime = h.Raise + h.Track + h.Warning + h.Slam + h.Rest + h.Return;
-        int recovery = pendulum && draft.Phase == 3 ? Math.Max(1, draft.Party.Recovery * 6 / 10) : draft.Party.Recovery;
+        int recovery = pendulum && phase == 3 ? Math.Max(1, draft.Party.Recovery * 6 / 10) : draft.Party.Recovery;
         int volleyTime = v.TrackTicks + v.WarningTicks + (v.Pulses - 1) * v.IntervalTicks + 1 + recovery;
-        if (pendulum && draft.Phase == 2) volleyTime = CoopWorld.SwingCycle(settings.Toll);
+        if (pendulum && phase == 2) volleyTime = CoopWorld.SwingCycle(settings.Toll);
         if (collector)
         {
             loopTicks = delay + settings.Collector.Deadline + draft.Party.Recovery;
@@ -138,18 +185,22 @@ internal sealed class BossPractice : IPlaygroundDrill
         if (guardian)
         {
             var c = settings.Colossus;
-            int stroke = c.At(draft.Beat - 1) switch
-            {
-                HandAttack.Sweep => h.Warning + c.SweepTicks,
-                HandAttack.Clap => h.Warning + c.ClapTicks,
-                HandAttack.Alternating => h.Track + c.OffsetTicks,
-                HandAttack.Offering => h.Raise - h.Slam,
-                _ => h.Track
-            };
+            var attack = c.Sequence(phase).Attack(draft.Beat - 1);
             var impact = draft.Stroke;
-            bool horizontal = c.At(draft.Beat - 1) is HandAttack.Sweep or HandAttack.Clap;
-            loopTicks = delay + handTime - h.Track + stroke + (c.At(draft.Beat - 1) == HandAttack.Offering ? 0 :
-                (impact.PullTicks + impact.HoldTicks) * (horizontal ? 2 : 1) + impact.ImpactTicks * 2 + impact.RecoilTicks);
+            int prep = h.Warning + impact.PullTicks + impact.HoldTicks;
+            int rest = impact.ImpactTicks * 2 + impact.RecoilTicks + h.Rest;
+            int finish = rest + h.Raise + h.Return;
+            int hammer = h.Track + prep + h.Slam;
+            int sweep = 2 * prep + h.Slam + c.SweepTicks;
+            loopTicks = delay + finish + (attack switch
+            {
+                HandAttack.Sweep => sweep,
+                HandAttack.Clap => sweep - c.SweepTicks + c.ClapTicks,
+                HandAttack.Alternating => hammer + c.OffsetTicks,
+                HandAttack.Crossing => hammer + rest + sweep,
+                HandAttack.Ascension => hammer + rest - Math.Min(h.Rest - 1, h.Track) + hammer,
+                _ => hammer
+            });
             return;
         }
         loopTicks = delay + (draft.Sample switch
@@ -246,8 +297,9 @@ internal sealed class BossPractice : IPlaygroundDrill
     // only the missing frames of an isolated rehearsal with neutral inputs.
     public void SeekRehearsal(int frame, Action<BossCue> restore)
     {
-        frame = Math.Clamp(frame, Earliest, loopTicks);
-        if (frame > Latest && (Rehearsal.HasValue || Serpent))
+        int end = StrokeLength == 0 ? loopTicks : Math.Max(StrokeLength, Latest);
+        frame = Math.Clamp(frame, Earliest, end);
+        if (frame > Latest && (Rehearsal.HasValue || Serpent || StrokeLength > 0))
         {
             bool repeat = Loop;
             Loop = false;

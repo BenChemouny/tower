@@ -14,7 +14,7 @@ public enum BossMoment
 // even if the part has already retired when the peer confirms it.
 public readonly record struct BossCue(BossMoment Moment, BossMode Mode, int Actor, int Generation,
     int Run, int ActionTick, int Phase, int X, int Y, int Source, int Part, int Width, int Height,
-    CoopWorld.ProjectileKind Weapon, int Detail, PartRole Role = default);
+    CoopWorld.ProjectileKind Weapon, int Detail, PartRole Role = default, BossPart LastPose = default);
 
 public sealed partial class CoopWorld
 {
@@ -31,7 +31,8 @@ public sealed partial class CoopWorld
         bossCues.Add(new(moment, state.Mode, id, state.Generation, RunStartTick, ActionTick, state.Phase,
             x ?? (part < 0 ? actors[id].X : surface.X + p.Width * Scale / 2),
             y ?? (part < 0 ? actors[id].Y - 18 * Scale : surface.Y + p.Height * Scale / 2),
-            source, part, p.Width, p.Height, weapon, detail, p.Role));
+            source, part, p.Width, p.Height, weapon, detail, p.Role,
+            moment == BossMoment.Fragment && p.IsHand ? p : default));
     }
 
     private void CaptureDefeat(int id, int source)

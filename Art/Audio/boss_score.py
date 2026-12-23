@@ -1,4 +1,4 @@
-"""Rebuild the original Tower encounter stems and Foley. Python 3, no packages."""
+"""Rebuild the Tower boss effects, leaving any supplied music untouched. Python 3, no packages."""
 from array import array
 from functools import lru_cache
 from math import sin, tau, exp, tanh
@@ -19,10 +19,7 @@ def voice(note, timbre, frames):
     for i in range(frames):
         t, u, x = i / RATE, i / frames, i * step
         edge = min(1, (frames - i) / 270, i / 48)
-        if timbre == "pipe":
-            v = (.67 * sin(x) + .21 * sin(2 * x) + .14 * sin(3.002 * x) + .13 * sin(x * 1.003))
-            v *= min(1, t * 11, (1 - u) * 3)
-        elif timbre == "glass":
+        if timbre == "glass":
             v = (sin(x) + .52 * sin(2.007 * x) + .27 * sin(3.93 * x)) * exp(-u * 4)
         elif timbre == "string":
             v = (sin(x + .9 * sin(2 * x) * exp(-t * 14)) + .35 * sin(1.004 * x)) * exp(-u * 5)
@@ -45,11 +42,7 @@ def mix(buf, at, note, timbre, duration, gain):
         buf[i % len(buf)] += gain * v
 
 
-def export(name, buf, peak=.72, echo=False):
-    if echo:
-        for ms, mix_level in [(143, .19), (278, .11), (361, .08)]:
-            delay = round(ms * RATE / 1000)
-            buf = [v + buf[i - delay] * mix_level for i, v in enumerate(buf)]
+def export(name, buf, peak=.72):
     scale = 1.42 / max(map(abs, buf))
     pcm = array("h", (round(32767 * peak * tanh(v * scale)) for v in buf))
     if sys.byteorder != "little":
@@ -59,40 +52,11 @@ def export(name, buf, peak=.72, echo=False):
         out.writeframes(pcm.tobytes())
 
 
-def score(name, beat_ticks, roots, tune, low, high, rhythm):
-    # Eight bars. Tails and early reflections fold into the next downbeat.
-    beat = beat_ticks / 60
-    bed, drums, lead = ([0.] * round(RATE * beat * 32) for _ in range(3))
-    for bar, root in enumerate(roots):
-        start = 4 * bar
-        third = 4 if bar in (1, 5, 7) else 3
-        for offset, gain in [(0, .67), (7, .34), (12 + third, .19)]:
-            mix(bed, start * beat, root + offset, low, beat * 5, gain)
-        for k in range(8):
-            n = (0, 7, 12, 12 + third, 19, 12, 7, 12 + third)[(k + bar % 2) % 8]
-            mix(bed, (start + .5 * k) * beat, root + 12 + n, high, beat * 2, .26 if k % 2 == 0 else .14)
-        for at in rhythm:
-            mix(drums, (start + at) * beat, 35 if at % 2 == 0 else 42, "drum", beat, .86 if at == 0 else .51)
-        for at in [1, 3, 3.75]:
-            mix(drums, (start + at) * beat, 63, "air", beat * .45, .48)
-            mix(drums, (start + at) * beat, root + 24, "metal", beat * .57, .16)
-        for k, n in enumerate(tune[bar % 4]):
-            if n:
-                mix(lead, (start + k) * beat, n + (12 if bar == 6 else 0), high, beat * 2.72, .45)
-                mix(lead, (start + k) * beat, n - 12, "pipe", beat * 2.1, .25)
-    for i, buf in enumerate((bed, drums, lead)):
-        export(f"{name}-{i}", buf, .52, True)
-
-
-score("bell", 36, [38, 34, 41, 36, 38, 34, 43, 33],
-      [(69, 0, 72, 74), (77, 76, 0, 72), (69, 72, 77, 81), (79, 0, 76, 0)],
-      "pipe", "glass", [0, 1.5, 2, 2.75])
-score("stone", 30, [36, 32, 36, 39, 36, 32, 41, 31],
-      [(60, 60, 67, 63), (0, 60, 56, 60), (67, 0, 70, 72), (67, 63, 62, 0)],
-      "brass", "brass", [0, .75, 1.5, 2, 3, 3.5])
-score("vault", 24, [40, 36, 43, 38, 40, 36, 45, 35],
-      [(76, 71, 0, 79), (76, 72, 79, 83), (0, 79, 83, 86), (81, 78, 71, 0)],
-      "string", "string", [0, 1.5, 2.5, 3.5])
+# Preserve the noise sequence used by the original Foley. The removed score
+# consumed one cached air sample at each of its three tempos before the cues.
+for ticks in (36, 30, 24):
+    for _ in range(round(ticks / 60 * .45 * RATE)):
+        rng.random()
 
 
 def cue(name, *events):
@@ -118,3 +82,13 @@ cue("eye", (0, 63, "fall", .32, .86), (0, 39, "drum", .21, .81))
 cue("fall", (0, 47, "fall", 1.25, .84), (.17, 31, "drum", 1.1, .98),
     (.09, 38, "air", 1.22, .69), (.34, 51, "metal", 1.21, .33))
 cue("clear", *((k * .112, n, "glass", 1.75, .63) for k, n in enumerate([57, 64, 69, 72, 76, 81])))
+
+# High Belfry. A short stopped strike gives way to a longer open ring at the crash.
+cue("close", (0, 54, "metal", .19, .95), (.018, 37, "drum", .22, .77), (.044, 47, "air", .14, .61))
+cue("bronze", (0, 30, "drum", .33, .92), (.012, 42, "metal", .57, .73), (.024, 54, "glass", .53, .54))
+cue("last", (0, 38, "metal", 1.24, .64), (.008, 50, "glass", 1.28, .51),
+    (.013, 57, "glass", 1.27, .25), (.015, 62, "glass", 1.21, .18))
+# Horizontal blows and the two wrists meeting.
+cue("scrape", (0, 41, "air", .39, .84), (.016, 32, "drum", .39, .93), (.045, 45, "brass", .39, .42))
+cue("clap", (0, 36, "drum", .46, .95), (.008, 54, "metal", .4, .66),
+    (.016, 58, "metal", .39, .6), (.034, 52, "air", .26, .93))

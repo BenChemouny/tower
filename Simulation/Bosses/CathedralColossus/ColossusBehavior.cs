@@ -20,8 +20,10 @@ public sealed partial class CoopWorld
         if (parts[first].Step != PartStep.Idle || parts[first + 1].Step != PartStep.Idle) return;
         var c = Tuning.Boss.Colossus;
         int beat = boss.AttackNumber % 5;
-        var attack = c.At(beat);
-        bool right = c.LeadAt(beat) switch
+        var score = c.Sequence(SnapshotVersion >= 68 ? boss.Phase : 1);
+        var attack = score.Attack(beat);
+        if (SnapshotVersion >= 68 && attack == HandAttack.Offering) attack = HandAttack.Hammer;
+        bool right = score.Lead(beat) switch
         {
             LeadHand.Left => false, LeadHand.Right => true, _ => (boss.AttackNumber & 1) != 0
         };
@@ -76,7 +78,7 @@ public sealed partial class CoopWorld
         ref var p = ref parts[slot];
         p.Attack = attack;
         var timing = Tuning.Boss.Hand;
-        if (attack is HandAttack.Hammer or HandAttack.Alternating)
+        if (attack is HandAttack.Hammer or HandAttack.Alternating or HandAttack.Crossing or HandAttack.Ascension)
         {
             BeginStroke(slot, PartStep.Track, timing.Track);
             p.Target = ChooseBossTarget(p.Owner, p.Target, hand: true, handSurface: DynamicTileCount + slot);
@@ -174,6 +176,16 @@ public sealed partial class CoopWorld
             case PartStep.Settle:
             case PartStep.Position:
                 BeginStroke(slot, PartStep.Rest, timing.Rest);
+                // Schedule from the actual landing, including an early stop against terrain.
+                // Crossing clears the first hand before the sweep. Ascension locks onto
+                // a target as the first hand starts carrying anyone who boarded it.
+                if (p.Attack is HandAttack.Crossing or HandAttack.Ascension)
+                {
+                    int other = slot + (left ? 1 : -1);
+                    parts[other].Attack = p.Attack == HandAttack.Crossing ? HandAttack.Sweep : HandAttack.Hammer;
+                    BeginStroke(other, PartStep.Delay, p.Attack == HandAttack.Crossing
+                        ? timing.Rest : Math.Max(1, timing.Rest - timing.Track));
+                }
                 break;
             case PartStep.Rest:
                 if (horizontal) BeginStroke(slot, PartStep.Return, timing.Return, x: home);
@@ -199,6 +211,7 @@ public sealed partial class CoopWorld
         int phase = health * 3 <= state.MaxHealth ? 3 : health * 100 <= state.MaxHealth * Tuning.Boss.PhaseTwoPercent ? 2 : 1;
         if (state.Phase >= phase) return;
         if (state.Phase == 1) ReleasePlatform(state.DropSlot);
+        if (SnapshotVersion >= 68) state.AttackNumber = 0;
         state.Phase = phase;
         state.PhaseStart = ActionTick;
         Cue(state.ActorSlot, BossMoment.Phase, detail: phase);

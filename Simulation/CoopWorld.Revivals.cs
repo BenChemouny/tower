@@ -19,6 +19,12 @@ public sealed partial class CoopWorld
     }
 
     private bool UsesRevivals => InRun && !InRelay && SnapshotVersion >= 58;
+    private bool UsesBowRevival(int id) => UsesRevivals && !Tuning.LegacyBowRevival &&
+        id < PlayerCount && !UsesPeltast(id) && !UsesChakram(id);
+
+    private bool CanRecoverEmbeddedArrow(int id, int slot) => (uint)slot < ArrowCapacity &&
+        arrows[slot].Mode == 2 && CanCollect(id, arrows[slot]);
+
     public bool CanGive => UsesRevivals && !Solo && !RunEnded;
     public bool Downed(int id) => CanGive && actors[id].Respawn == int.MaxValue;
     public int Revives(int id) => revivals[id].Gifts;

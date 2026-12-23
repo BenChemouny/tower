@@ -20,7 +20,10 @@ namespace Tower.Diagnostics;
 internal sealed class BossCapture : Game
 {
     private readonly string folder;
-    private readonly bool allFrames;
+    private readonly bool allFrames, runs;
+    private EncounterRun run;
+    private StreamWriter events;
+    private static readonly string[] Teams = ["bow", "spear", "chakram", "duo", "trio", "squad"];
     private readonly GraphicsDeviceManager manager;
     private ArenaView view;
     private GameAudio audio;
@@ -31,8 +34,9 @@ internal sealed class BossCapture : Game
     private int scene, frame;
     private readonly double[] samples = new double[120];
 
-    public BossCapture(string output, bool frames)
+    public BossCapture(string output, bool frames, bool runs)
     {
+        this.runs = runs;
         allFrames = frames;
         folder = output;
         Directory.CreateDirectory(folder);
@@ -62,10 +66,17 @@ internal sealed class BossCapture : Game
             if (pending != target) pending.Dispose();
             pending = null;
         }
+        if (runs)
+        {
+            DrawRun();
+            return;
+        }
         if (scene >= 16)
         {
             if (scene == 16) InspectEditor(1920, 1080);
             else if (scene == 17) InspectEditor(2560, 1440);
+            else if (scene == 18) InspectEditor(1920, 1080, true);
+            else if (scene == 19) InspectEditor(2560, 1440, true);
             else Exit();
             scene++;
             return;
@@ -127,9 +138,52 @@ internal sealed class BossCapture : Game
         scene++;
     }
 
+    // Play the same inputs as ProductionEncounterTests at one action per frame.
+    // Audio is logged for offline mixing because PNG encoding changes wall time.
+    private void DrawRun()
+    {
+        if (scene == 2 * Teams.Length) { Exit(); return; }
+        int room = 4 + scene / Teams.Length;
+        string team = Teams[scene % Teams.Length];
+        string name = $"{room}-{team}";
+        if (run == null)
+        {
+            run = new EncounterRun(Path.Combine("Tests", "Baseline", "Encounters"), room, team);
+            events = new StreamWriter(Path.Combine(folder, name + ".tsv"));
+            feedback.Reset();
+            feedback.Bosses.Direction = run.Level.Presentation ?? BossDirection.Standard;
+            view.ResetMovementEffects();
+            for (int i = 0; i < run.World.PlayerCount; i++)
+                view.PlayerLooks[i] = new PlayerAppearance(i, run.World.UsesChakram(i) ? 2 : run.World.UsesPeltast(i) ? 1 : 0);
+        }
+        if (!run.Advance())
+        {
+            if (run.World.Phase != CoopWorld.RunPhase.Victory) throw new InvalidDataException($"Unfinished attempt {name}.");
+            Console.WriteLine($"{name}   {run.Length} ticks   {run.World.Stats.Shots} shots");
+            events.Dispose();
+            run = null;
+            scene++;
+            return;
+        }
+        var w = run.World;
+        var action = FeedbackFrame.Capture(w);
+        feedback.Advance();
+        feedback.Apply(action, w);
+        feedback.Bosses.Opening(w);
+        events.WriteLine($"{w.Tick}\t{w.Boss(CoopWorld.BellEye).Phase}\t{action.Sounds}\t" +
+            string.Join(',', w.BossCues.ToArray().Select(c => $"{c.Moment}:{c.Detail}")));
+        GraphicsDevice.SetRenderTarget(target);
+        GraphicsDevice.Clear(Color.Black);
+        view.Render(w, 0, false, null, Matrix.Identity, ArenaDisplay.Sprites, null, feedback, null,
+            run.Level.Background, run.Level.Lighting, run.Level.Lighting == null ? LightingView.Original : LightingView.Final);
+        GraphicsDevice.SetRenderTarget(null);
+        pending = target;
+        outputName = $"{name}-{run.Cursor:0000}.png";
+    }
+
     // Drive the normal pointer handling at both supported editor scales.
     // The draft stays in memory. No changes to the player's level files.
-    private void InspectEditor(int width, int height)
+    private void InspectEditor(int width, int height, bool choreography = false)
     {
         var level = LevelFiles.List().First(l => !l.PvP && l.Name == "world1-5");
         var model = new LevelEditor(level);
@@ -167,6 +221,28 @@ internal sealed class BossCapture : Game
         }
         Move(0, 0);
         Paint();
+        if (choreography)
+        {
+            Click(1222, 445); // North is the final gap.
+            if (model.Dirty) throw new InvalidOperationException("Combat presets must stay local.");
+            Click(78, 310); // Attack order
+            Click(1228, 147); // Phase three
+            Click(1256, 185);
+            if (!model.Dirty) throw new InvalidOperationException("Phase order edit missed.");
+            Click(895, 22);
+            if (model.Dirty) throw new InvalidOperationException("One undo must restore the sequence.");
+            Click(78, 167);
+            Click(1222, 445);
+            Click(78, 310);
+            Move(467, 650, true);
+            Move(664, 650, true);
+            Move(664, 650);
+            Paint();
+            pending = screen;
+            outputName = $"hands-{height}.png";
+            Console.WriteLine($"Hand sequence {height}p    edit, undo and scrub");
+            return;
+        }
         Click(826, 21);
         Click(88, 367); // Colossus phase change
         Move(306, 660, true);
@@ -186,6 +262,7 @@ internal sealed class BossCapture : Game
 
     protected override void UnloadContent()
     {
+        events?.Dispose();
         audio?.Dispose();
         target?.Dispose();
         view?.Dispose();

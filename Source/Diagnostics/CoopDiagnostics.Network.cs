@@ -242,7 +242,7 @@ internal static partial class CoopDiagnostics
                 Math.Abs(arrow.X - a.X) + Math.Abs(arrow.Y - a.Y) < 38 * CoopWorld.Scale)
                 return CoopInput.Up | CoopInput.Dodge;
         if (a.Aiming != 0) return CoopInput.Up;
-        if (Math.Abs(dx) <= 14 && (world.Tick + 7 * slot) % 15 == 0)
+        if (Math.Abs(dx) <= 14 && (world.Tick + 7 * slot) % 14 == 0)
             return CoopInput.Up | CoopInput.Shoot;
         return Math.Abs(dx) < 4 ? 0 : dx > 0 ? CoopInput.Right : CoopInput.Left;
     }

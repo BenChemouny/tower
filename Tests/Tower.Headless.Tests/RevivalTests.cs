@@ -37,6 +37,210 @@ public sealed class RevivalTests
     private static Corpse Body(CoopWorld w) => w.Corpses.ToArray().Single(c =>
         c.Phase != CorpsePhase.None && c.Target == 1);
 
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(5)]
+    [TestCase(12)]
+    public void PracticeBowKeepsItsQuiverThroughDeathAndRollback(int arrows)
+    {
+        var w = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: Room());
+        Assert.That(w.Actors[0].Ammo, Is.EqualTo(w.Tuning.Player.StartingArrows));
+        Advance(w, WaveIntroTicks);
+        w.FixtureActors[0].Ammo = arrows;
+        Hit(w, 0);
+        Advance(w, 1);
+        Assert.That(w.IsTangible(0), Is.False);
+        var dead = w.InitialSnapshot();
+        Advance(w, w.Tuning.Player.Respawn.DelayTicks);
+        Assert.That(w.IsTangible(0), Is.True);
+        Assert.That(w.Actors[0].Ammo, Is.EqualTo(arrows));
+        var returned = w.InitialSnapshot();
+        w.Load(dead);
+        Advance(w, w.Tuning.Player.Respawn.DelayTicks);
+        Assert.That(w.InitialSnapshot(), Is.EqualTo(returned));
+    }
+
+    [TestCase(0, 1)]
+    [TestCase(1, 1)]
+    [TestCase(6, 6)]
+    public void PveTimedReturnOnlyTopsUpAnEmptyBow(int stock, int expected)
+    {
+        var w = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: Room(), playRun: true);
+        Advance(w, 130);
+        w.FixtureActors[0].Ammo = stock;
+        Hit(w, 0);
+        Advance(w, w.Tuning.Player.Respawn.DelayTicks);
+        Assert.That(w.Actors[0].Ammo, Is.EqualTo(stock));
+        var before = w.InitialSnapshot();
+        Advance(w, 1);
+        Assert.That(w.IsTangible(0), Is.True);
+        Assert.That(w.Actors[0].Ammo, Is.EqualTo(expected));
+        Assert.That(w.Stats.Pickups, Is.Zero);
+        var after = w.InitialSnapshot();
+        w.Load(before);
+        Advance(w, 1);
+        Assert.That(w.InitialSnapshot(), Is.EqualTo(after));
+    }
+
+    [TestCase(CoopInput.Shoot, 1)]
+    [TestCase(CoopInput.ShootAlt, 4)]
+    [TestCase(CoopInput.Shoot | CoopInput.ShootAlt, 2)]
+    public void PveDeathDropsOneDrawnArrowAcrossRollback(CoopInput buttons, int stock)
+    {
+        var w = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: Room(), playRun: true);
+        Advance(w, 130);
+        w.FixtureActors[0].Ammo = stock;
+        Hit(w, 0);
+        var before = w.InitialSnapshot();
+        void DieAndReturn()
+        {
+            Advance(w, 1, buttons | CoopInput.Right);
+            Assert.That(w.IsTangible(0), Is.False);
+            Assert.That(w.Actors[0].Ammo, Is.EqualTo(stock - 1));
+            Assert.That(w.Stats.Shots, Is.Zero);
+            Assert.That(w.Arrows[0].Vx, Is.Negative);
+            Assert.That(w.Arrows[0].Kind, Is.EqualTo(ProjectileKind.Arrow));
+            Advance(w, w.Tuning.Player.Respawn.DelayTicks);
+            Assert.That(w.Actors[0].Ammo, Is.EqualTo(Math.Max(1, stock - 1)));
+            Assert.That(w.Arrows.ToArray().Count(a => a.Mode != 0), Is.EqualTo(1));
+            Assert.That(w.Arrows[0].Mode, Is.EqualTo(2));
+        }
+        DieAndReturn();
+        var after = w.InitialSnapshot();
+        w.Load(before);
+        DieAndReturn();
+        Assert.That(w.InitialSnapshot(), Is.EqualTo(after));
+    }
+
+    [Test]
+    public void FullProjectilePoolLeavesDrawnArrowInQuiver()
+    {
+        var w = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: Room(), playRun: true);
+        Advance(w, 130);
+        Array.Fill(w.FixtureArrows, new Arrow { Mode = 2, X = 200 * Scale, Y = 159 * Scale });
+        int stock = w.Actors[0].Ammo;
+        Hit(w, 0);
+        Advance(w, 1, CoopInput.Shoot);
+        Assert.That(w.IsTangible(0), Is.False);
+        Assert.That(w.Actors[0].Ammo, Is.EqualTo(stock));
+        Assert.That(w.Arrows.ToArray().All(a => a.Mode == 2), Is.True);
+    }
+
+    private static CoopWorld PinnedBow(int stock, ProjectileKind kind = ProjectileKind.Arrow)
+    {
+        var w = new CoopWorld(GameplayConfiguration.Current, arena: Room(), playRun: true);
+        Advance(w, 130);
+        w.FixtureActors[1].Ammo = stock;
+        w.FixtureArrows[0] = new Arrow
+        {
+            Mode = 1, Kind = kind, Cleared = 1, Owner = GroundEnemy, OriginalOwner = GroundEnemy,
+            X = 103 * Scale, Y = 151 * Scale, Vx = 3 * Scale
+        };
+        Advance(w, 25);
+        Assert.That(w.Corpses[0].Phase, Is.EqualTo(CorpsePhase.Attached));
+        Assert.That(w.Arrows[0].Mode, Is.EqualTo(2));
+        return w;
+    }
+
+    [TestCase(0, 1)]
+    [TestCase(4, 5)]
+    [TestCase(12, 12)]
+    public void EmbeddedArrowIsRecoveredOnceBeforeTheMinimum(int stock, int expected)
+    {
+        var w = PinnedBow(stock);
+        var pinned = w.InitialSnapshot();
+        Advance(w, 30);
+        var resting = w.InitialSnapshot();
+        Advance(w, 60);
+        Assert.That(w.IsTangible(1), Is.True);
+        Assert.That(w.Actors[1].Ammo, Is.EqualTo(expected));
+        Assert.That(w.Stats.Pickups, Is.EqualTo(expected - stock));
+        Assert.That(w.Arrows[0].Mode, Is.EqualTo(expected == stock ? 2 : 0));
+        var after = w.InitialSnapshot();
+        w.Load(pinned);
+        Advance(w, 30);
+        Assert.That(w.InitialSnapshot(), Is.EqualTo(resting));
+        w.Load(resting);
+        Advance(w, 60);
+        Assert.That(w.InitialSnapshot(), Is.EqualTo(after));
+    }
+
+    [Test]
+    public void EarlierPickupAndSlotReuseCannotDuplicateAnEmbeddedArrow()
+    {
+        var w = PinnedBow(2);
+        Advance(w, 30);
+        Assert.That(w.Corpses[0].Phase, Is.EqualTo(CorpsePhase.Resting));
+        w.FixtureActors[0].X = w.Corpses[0].X;
+        Advance(w, 1);
+        Assert.That(w.Arrows[0].Mode, Is.Zero);
+        Assert.That(Body(w).Phase, Is.EqualTo(CorpsePhase.Resting));
+        w.FixtureArrows[0] = new Arrow { Mode = 2, X = 250 * Scale, Y = 159 * Scale };
+        Advance(w, 60);
+        Assert.That(w.Stats.Pickups, Is.EqualTo(1));
+        Assert.That(w.Actors[1].Ammo, Is.EqualTo(2));
+        Assert.That(w.Arrows[0].Mode, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void PveBowNeverRecoversAPinningSpear()
+    {
+        var w = PinnedBow(0, ProjectileKind.Spear);
+        Advance(w, 90);
+        Assert.That(w.IsTangible(1), Is.True);
+        Assert.That(w.Actors[1].Ammo, Is.EqualTo(1));
+        Assert.That(w.Stats.Pickups, Is.Zero);
+        Assert.That(w.Arrows[0].Mode, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void FlyingCarrierLeavesTheBodyWithoutGivingItAnArrow()
+    {
+        var w = new CoopWorld(GameplayConfiguration.Current, solo: true, arena: Room(), playRun: true);
+        Advance(w, 130);
+        w.FixtureArrows[0] = new Arrow
+        {
+            Mode = 1, Kind = ProjectileKind.Arrow, Cleared = 1, Owner = GroundEnemy,
+            // Carry upward so the shot lands beyond ordinary pickup range of the resting body.
+            X = 55 * Scale, Y = 151 * Scale, Vx = 3 * Scale, Vy = -2 * Scale
+        };
+        Advance(w, 15);
+        Assert.That(w.Corpses[0].Phase, Is.EqualTo(CorpsePhase.Attached));
+        Advance(w, 21);
+        Assert.That(w.Corpses[0].Phase, Is.EqualTo(CorpsePhase.None));
+        Assert.That(w.Arrows[0].Mode, Is.EqualTo(1));
+        Advance(w, 75);
+        Assert.That(w.IsTangible(0), Is.True);
+        Assert.That(w.Actors[0].Ammo, Is.EqualTo(w.Tuning.Player.StartingArrows));
+        Assert.That(w.Arrows[0].Mode, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void V72PveStillReturnsEmpty()
+    {
+        var old = GameplayConfiguration.ReplayTuning("08217F2376694141E9DA09C0C9BE2BF78685CFF9DB4CD13A9F499DCB9114DC9D");
+        var w = new CoopWorld(old, solo: true, arena: Room(), playRun: true);
+        Advance(w, 130);
+        w.FixtureActors[0].Ammo = 0;
+        Hit(w, 0);
+        Advance(w, old.Player.Respawn.DelayTicks + 1);
+        Assert.That(w.IsTangible(0), Is.True);
+        Assert.That(w.Actors[0].Ammo, Is.Zero);
+    }
+
+    [Test]
+    public void V71RecordingStillRefillsTheBowOnReturn()
+    {
+        var old = GameplayConfiguration.ReplayTuning("DB393BF2637E2DE67099EA4DF9CE53E7E594430D915F403423627ED69E1B31F3");
+        var w = new CoopWorld(old, solo: true, arena: Room());
+        Advance(w, WaveIntroTicks);
+        w.FixtureActors[0].Ammo = 0;
+        Hit(w, 0);
+        Advance(w, old.Player.Respawn.DelayTicks + 1);
+        Assert.That(w.Stats.Respawns, Is.EqualTo(1));
+        Assert.That(w.Actors[0].Ammo, Is.EqualTo(old.Player.StartingArrows));
+    }
+
     [Test]
     public void CustomReturnAndReviveSettingsSurviveRollback()
     {
@@ -52,12 +256,15 @@ public sealed class RevivalTests
         var w = new CoopWorld(GameplayConfiguration.Current with { Player = player, Rules = new MatchRules(1, 3) },
             arena: Room(), playRun: true);
         Advance(w, 130);
+        w.FixtureActors[1].Ammo = 6;
         Hit(w, 1);
         Advance(w, 12);
         Assert.That(w.IsTangible(1), Is.False);
         Advance(w, 1);
         Assert.That(w.ProtectionLeft(1), Is.EqualTo(5));
+        Assert.That(w.Actors[1].Ammo, Is.EqualTo(6));
         Advance(w, 5);
+        w.FixtureActors[1].Ammo = 0;
         Hit(w, 1);
         Advance(w, 105);
         int x = Body(w).X;
@@ -80,16 +287,17 @@ public sealed class RevivalTests
         Assert.That(w.Revives(0), Is.EqualTo(1));
         Assert.That(w.ProtectionLeft(0), Is.Zero);
         Assert.That(w.ProtectionLeft(1), Is.EqualTo(14));
+        Assert.That(w.Actors[1].Ammo, Is.EqualTo(1));
         var after = w.InitialSnapshot();
         w.Load(before);
         Advance(w, 1, Give);
         Assert.That(w.InitialSnapshot(), Is.EqualTo(after));
     }
 
-    private static CoopWorld Down()
+    private static CoopWorld Down(bool peltast = true)
     {
         var w = new CoopWorld(GameplayConfiguration.Current with { Rules = new MatchRules(1, 3) },
-            arena: Room(), playerCount: 4, peltastMask: 2, playRun: true);
+            arena: Room(), playerCount: 4, peltastMask: peltast ? 2 : 0, playRun: true);
         Advance(w, 130);
         w.FixtureActors[1].Ammo = 0;
         Hit(w, 1);
@@ -99,6 +307,7 @@ public sealed class RevivalTests
         Advance(w, 60);
         Assert.That(w.Results[1].Deaths, Is.EqualTo(1));
         w.FixtureActors[1].X = 77 * Scale;
+        w.FixtureActors[1].Ammo = 0;
         Hit(w, 1);
         Advance(w, 260);
         Assert.That(w.Downed(1), Is.True);
@@ -155,15 +364,17 @@ public sealed class RevivalTests
         Assert.That(w.Downed(0), Is.True);
     }
 
-    [Test]
-    public void ClearingTheWaveOnTheLastTickReturnsTeammateForFree()
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ClearingTheWaveOnTheLastTickReturnsTeammateForFree(bool peltast)
     {
-        var w = Down();
+        var w = Down(peltast);
         Advance(w, w.GiveTicks - 1, Give);
         w.FixtureActors[FirstFlyer].Respawn = int.MaxValue;
         Advance(w, 4, Give);
         Assert.That(w.Stats.Wave, Is.EqualTo(2));
         Assert.That(w.IsTangible(1), Is.True);
+        Assert.That(w.Actors[1].Ammo, Is.EqualTo(peltast ? 0 : 1));
         Assert.That(w.RespawnsLeft(1), Is.Zero);
         Assert.That(w.RespawnsLeft(0), Is.EqualTo(1));
         Assert.That(w.Revives(0), Is.Zero);
@@ -234,18 +445,21 @@ public sealed class RevivalTests
         Hit(w, 1);
         Advance(w, 160);
         w.FixtureActors[1].X = 394 * Scale;
+        w.FixtureActors[1].Ammo = 1;
         Hit(w, 1);
         Advance(w, 100);
         Assert.That(Body(w).X / Scale, Is.GreaterThan(410));
         w.FixtureActors[0].X = 6 * Scale;
         Advance(w, w.GiveTicks, Give);
         Assert.That(w.Revives(0), Is.EqualTo(1));
+        Assert.That(w.Actors[1].Ammo, Is.EqualTo(1));
         Advance(w, 90);
         Hit(w, 0);
         Hit(w, 1);
         Advance(w, 1);
         Assert.That(w.Phase, Is.EqualTo(RunPhase.Defeat));
         Advance(w, 1, RetryRun);
+        Assert.That(w.Actors[1].Ammo, Is.EqualTo(w.Tuning.Player.StartingArrows));
         Assert.That(w.Revives(0), Is.Zero);
         Assert.That(w.RespawnsLeft(0), Is.EqualTo(1));
         Assert.That(w.ProtectionLeft(1), Is.Zero);
@@ -278,6 +492,9 @@ public sealed class RevivalTests
             $"P4 at {w.Actors[3].X / Scale}, P2 at {w.Actors[1].X / Scale}, body {string.Join(',', w.Corpses.ToArray().Where(c => c.Phase != CorpsePhase.None).Select(c => c.X / Scale))}");
         Assert.That(w.IsTangible(1), Is.True);
         Assert.That(w.RespawnsLeft(1) + w.RespawnsLeft(3), Is.Zero);
+        // P2 recovers the first pin. Either P2 or the approaching donor can take the second.
+        Assert.That(w.Actors[1].Ammo, Is.GreaterThan(w.Tuning.Player.StartingArrows));
+        Assert.That(w.Actors[1].Ammo + w.Actors[3].Ammo, Is.EqualTo(2 * w.Tuning.Player.StartingArrows + 2));
     }
 
     [Test]

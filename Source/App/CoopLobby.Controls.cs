@@ -25,6 +25,8 @@ internal sealed partial class CoopLobby
             {
                 if (keys.Pressed(Keys.R) && !Match.SteamOverlayActive)
                     Session.RetryRun();
+                else if (keys.Pressed(Keys.B) && !Match.SteamOverlayActive)
+                    Session.RetryBoss();
                 Session.Update(0);
             }
             return;

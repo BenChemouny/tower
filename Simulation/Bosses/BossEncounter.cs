@@ -102,7 +102,20 @@ public sealed partial class CoopWorld
             // Direct phase previews start with the same HP and pose as real play.
             actors[id].Health = BellGate(state, state.Phase);
             PlaceBellAtPhaseStart(id, state.Phase);
+            if (state.Phase == 2 && Tuning.PreviewSwing != 0)
+            {
+                int swing = Tuning.Boss.Toll.SwingTicks;
+                int progress = Tuning.PreviewSwing == 2 ? FixedEasing.One : FixedEasing.One / 2;
+                var at = BellSwingPoint(id, progress);
+                actors[id].X = at.X;
+                actors[id].Y = at.Y;
+                state.PhaseStart -= Tuning.PreviewSwing switch { 1 => swing / 2, 2 => swing, _ => swing + swing / 2 };
+            }
         }
+        if (Tuning.PreviewHP > 0 && state.Mode is BossMode.Bell or BossMode.Colossus)
+            actors[id].Health = Math.Clamp(Tuning.PreviewHP, 1, state.MaxHealth);
+        if (state.Mode == BossMode.Colossus && Tuning.PreviewArmor >= 0)
+            parts[HeadIndex(id)].Armor = Tuning.PreviewArmor;
     }
 
     private void EndBoss(int id)

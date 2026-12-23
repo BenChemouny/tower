@@ -41,11 +41,17 @@ public class CombatBaselineTests
     public void FourPlayerTrace(int spear, int ring, int capacity, string expected)
     {
         var t = GameplayConfiguration.Current;
-        var w = new CoopWorld(t with
+        var tuning = t with
         {
+            // The v65 trace predates buffered Chakram throws and refills bows on return.
+            LegacyNoChakramDashShots = true,
+            LegacyBowRefill = true,
             Peltast = t.Peltast with { InventoryCapacity = capacity },
             Chakram = t.Chakram with { InventoryCapacity = capacity }
-        }, playerCount: 4, peltastMask: spear, chakramMask: ring);
+        };
+        var w = new CoopWorld(tuning, playerCount: 4, peltastMask: spear, chakramMask: ring);
+        var prior = new CoopWorld(tuning with { LegacyPartialLaunchClearance = true },
+            playerCount: 4, peltastMask: spear, chakramMask: ring);
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var input = new CoopInput[4];
         var bytes = new byte[w.SnapshotSize];
@@ -58,12 +64,29 @@ public class CombatBaselineTests
                     (age % 49 < 7 ? Shoot : 0) | (age % 73 == 0 ? Dodge : 0);
             }
             w.Step(input);
-            w.Save(bytes);
+            prior.Step(input);
+            SaveWithPriorClearance(w, prior, bytes);
             // C1 appends custody and hazard records after the complete v65 payload.
             System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes, 65);
             sha.AppendData(bytes.AsSpan(0, 24_792));
         }
         Assert.That(w.Stats.Shots, Is.Positive);
         Assert.That(Convert.ToHexString(sha.GetHashAndReset()), Is.EqualTo(expected));
+    }
+
+    // v69 also tracks the shaft of stationary and enemy shots. Project only that
+    // extra overlap onto the reference format, leaving live gameplay untouched.
+    internal static void SaveWithPriorClearance(CoopWorld world, CoopWorld prior, byte[] bytes)
+    {
+        Span<int> changed = stackalloc int[CoopWorld.ArrowCapacity];
+        int count = 0;
+        for (int i = 0; i < world.Arrows.Length; i++)
+        {
+            if (world.Arrows[i].Cleared != 2 || prior.Arrows[i].Cleared != 1) continue;
+            changed[count++] = i;
+            world.FixtureArrows[i].Cleared = 1;
+        }
+        world.Save(bytes);
+        foreach (int i in changed[..count]) world.FixtureArrows[i].Cleared = 2;
     }
 }

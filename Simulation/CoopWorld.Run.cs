@@ -29,6 +29,21 @@ public sealed partial class CoopWorld
     // No controller action generates this combination, and runs disable debug spawning.
     public const CoopInput RetryRun = SpawnCommands;
 
+    // Only meaningful in PvE results. In Relay the same two bits mean Continue.
+    public const CoopInput RetryBoss = CoopInput.SpawnArcher | CoopInput.SpawnBellEye;
+    public int BossCheckpoint
+    {
+        get
+        {
+            if (SnapshotVersion < 68 || InRelay || !RunEnded || !Arena.IsBossLevel) return 0;
+            int wave = 0;
+            foreach (var spawn in Arena.Enemies)
+                if (spawn.Boss is BossMode.Bell or BossMode.Colossus or BossMode.Collector && spawn.Wave < counters.Wave)
+                    wave = Math.Max(wave, spawn.Wave);
+            return wave;
+        }
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct RunState
     {
@@ -82,11 +97,11 @@ public sealed partial class CoopWorld
         run.Finished = Tick;
     }
 
-    private void RestartRun()
+    private void RestartRun(int firstWave = 0)
     {
         int weapons = WeaponMask;
         // Keep the Gekko frame clock monotonic. AI, movement and combat use attempt-relative time.
-        counters = new Counters { Tick = Tick };
+        counters = new Counters { Tick = Tick, Wave = firstWave };
         run = new RunState { Phase = RunPhase.Playing, Started = Tick };
         Array.Clear(actors);
         Array.Clear(arrows);

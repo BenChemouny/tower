@@ -102,7 +102,12 @@ internal static class BossConfiguration
                 "Colossus hand bounds");
             Require(Ticks(c.SweepTicks) && Ticks(c.ClapTicks) && Ticks(c.OffsetTicks) &&
                 c.ArmorMemory is >= 1 and <= 6, "Colossus timing or armor");
-            for (int i = 0; i < 5; i++) Require(Enum.IsDefined(c.At(i)) && Enum.IsDefined(c.LeadAt(i)), "Colossus sequence");
+            for (int phase = 1; phase <= 3; phase++)
+            {
+                var score = c.Sequence(phase);
+                for (int i = 0; i < 5; i++)
+                    Require(Enum.IsDefined(score.Attack(i)) && Enum.IsDefined(score.Lead(i)), "Colossus sequence");
+            }
         }
         return value;
     }

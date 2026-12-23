@@ -1,6 +1,7 @@
 using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Tower.Session.Playback;
 using Tower.Simulation;
 
 namespace Tower.Presentation;
@@ -230,11 +231,13 @@ internal sealed partial class ArenaView
                     Box((int)position.X + side * (24 - (int)(pulse * 6)), (int)position.Y - 5, 2, 2, Brass * pulse);
         }
         if (boss.OpenCore)
-            DrawOpenBell(world, boss, position, tint, flash, defeated, alpha);
+            DrawOpenBell(world, boss, position, tint, flash, alpha);
         else
         {
             int offset = world.BellWeakOffset(id) / CoopWorld.Scale;
-            DrawBellEyeFrame(position, frame, (flash ? color : tint) * alpha, color * alpha, offset);
+            int tilt = boss.Mode == BossMode.Bell && !defeated
+                ? EncounterAnimation.Swing(boss, world.ActionTick, offset, GameFeelTuning.Current.ReducedMotion) : -1;
+            DrawBellEyeFrame(position, frame, (flash ? color : tint) * alpha, color * alpha, offset, tilt);
             if (boss.Mode == BossMode.Bell && world.BossVulnerable(id))
             {
                 int half = world.WeakWidth(id) / 2;
@@ -258,14 +261,21 @@ internal sealed partial class ArenaView
                 Box((int)position.X - (pose.Health * 5 - 2) / 2 + i * 5, (int)position.Y - 44, 3, 2, BulletColor * alpha);
     }
 
-    private void DrawBellEyeFrame(Vector2 position, int frame, Color color, Color iris, int offset = 0)
+    private void DrawBellEyeFrame(Vector2 position, int frame, Color color, Color iris, int offset = 0, int tilt = -1)
     {
         const int cellWidth = 56, cellHeight = 52;
         int columns = bellEye.Width / cellWidth;
         var source = new Rectangle(frame % columns * cellWidth, frame / columns * cellHeight, cellWidth, cellHeight);
         // The exposed eye ends at the simulation's bottom edge in the neutral pose.
         var pivot = new Vector2(28, 44);
-        batch.Draw(bellEye, position, source, color, 0, pivot, 1, SpriteEffects.None, 0);
+        if (tilt >= 0)
+        {
+            // Replace only the crown. The lower lip uses the authored closing frames.
+            batch.Draw(bellSwing, position, new Rectangle(56 * tilt, 0, 56, 52), color, 0, pivot, 1, SpriteEffects.None, 0);
+            var lip = new Rectangle(source.X, source.Y + 37, 56, 15);
+            batch.Draw(bellEye, position, lip, color, 0, new Vector2(28, 7), 1, SpriteEffects.None, 0);
+        }
+        else batch.Draw(bellEye, position, source, color, 0, pivot, 1, SpriteEffects.None, 0);
         if (offset != 0)
             batch.Draw(bellEyeIris, position, source, new Color(33, 17, 42), 0, pivot, 1, SpriteEffects.None, 0);
         batch.Draw(bellEyeIris, position + Vector2.UnitX * offset, source, iris, 0, pivot, 1, SpriteEffects.None, 0);

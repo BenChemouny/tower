@@ -203,7 +203,11 @@ internal sealed partial class BrushWorkbench
     public void CancelGesture()
     {
         if (gesture == Gesture.None) return;
-        if (gesture == Gesture.Timeline) SeekBossPreview(timelineStart - preview.Position);
+        if (gesture == Gesture.Timeline)
+        {
+            strokeDrag = null;
+            SeekBossPreview(timelineStart - preview.Position);
+        }
         else if (gesture != Gesture.Paint) model.EndGesture(cancel: true);
         if (bossOpen && gesture is Gesture.Scrub or Gesture.Hand) previewOptions = beforeBossScrub;
         gesture = Gesture.None;
@@ -216,6 +220,7 @@ internal sealed partial class BrushWorkbench
         if (gesture == Gesture.None) return;
         if (gesture == Gesture.Timeline)
         {
+            strokeDrag = null;
             gesture = Gesture.None;
             return;
         }

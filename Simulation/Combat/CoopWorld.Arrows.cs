@@ -61,6 +61,8 @@ public sealed partial class CoopWorld
             {
                 bool bellEyeArmor = a.Ricochet == 4;
                 int drag = bellEyeArmor ? BellEyeArmorDragPercent : settings.ArrowBounceHorizontalDragPercent;
+                // Keep enough sideways travel for a top hit to clear the seal.
+                if (a.Ricochet == SealRebound) drag /= 5;
                 int gravity = bellEyeArmor ? gravityStep * 3 / 2 : gravityStep;
                 a.Vx = a.Vx * (100 - drag) / 100;
                 a.Vy = Math.Min(fallLimit, a.Vy + gravity);
@@ -144,9 +146,16 @@ public sealed partial class CoopWorld
         // Actors move a whole tick before the first projectile substep. Compare
         // the shaft and shooter only after both have finished moving for the tick.
         foreach (ref var shot in arrows.AsSpan())
-            if (shot.Cleared == TipClearOnly && (shot.Mode != 1 || !IsArrowOwner(shot, shot.Owner) ||
-                shot.Age >= ProjectileTuning(shot).ArrowBurstTicks || !ArrowBodyOverlapsActor(shot.Owner, shot, padding: 0)))
+        {
+            if (shot.Cleared != TipClearOnly) continue;
+            // A pending hit pauses the shaft while its shooter can still move.
+            // Only older recordings treat that pause or burst expiry as separation.
+            bool ended = Tuning.LegacyPartialLaunchClearance
+                ? shot.Mode != 1 || shot.Age >= ProjectileTuning(shot).ArrowBurstTicks
+                : shot.Mode is not (1 or 3);
+            if (ended || !IsArrowOwner(shot, shot.Owner) || !ArrowBodyOverlapsActor(shot.Owner, shot, padding: 0))
                 shot.Cleared = 1;
+        }
     }
 
     // Terrain probes return a one-based dynamic slot, zero for static terrain or -1 for air.
@@ -214,7 +223,12 @@ public sealed partial class CoopWorld
             arrow.Cleared = 1;
         else if (!(Tuning.LegacyProjectileSafety ? ActorContains(owner, x, y) : TipOverlapsActor(owner, arrow)))
         {
-            // A moving shooter can follow the tip, or stand up into it after a slide.
+            if (!Tuning.LegacyPartialLaunchClearance)
+            {
+                arrow.Cleared = arrow.Ricochet == 0 ? TipClearOnly : 1;
+                return;
+            }
+            // v61–68 checked the shaft only for moving or crouched players.
             ref var shooter = ref actors[owner];
             bool movingLaunch = !Tuning.LegacyLaunchClearance && owner < PlayerCount &&
                 (shooter.Vx != 0 || shooter.Vy != 0 || shooter.Duck != 0) &&
@@ -225,6 +239,8 @@ public sealed partial class CoopWorld
 
     private void DropArrow(ref Arrow arrow)
     {
+        if (!Tuning.LegacyPartialLaunchClearance)
+            arrow.Cleared = 1;
         arrow.Mode = 1;
         arrow.Vx = arrow.Vy = 0;
         arrow.Age = MaxArrowAge(ProjectileTuning(arrow));

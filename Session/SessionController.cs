@@ -40,6 +40,12 @@ internal sealed partial class SessionController : IDisposable
             resultCommand = CoopWorld.ReplayRound;
     }
 
+    public void RetryBoss()
+    {
+        if (ResultsReady && !RetryPending && World.BossCheckpoint > 0 && (InPractice || Match.Loadout.Host))
+            resultCommand = CoopWorld.RetryBoss;
+    }
+
     public void RetryRun()
     {
         if (ResultsReady && !RetryPending && (InPractice || Match.Loadout.Host))

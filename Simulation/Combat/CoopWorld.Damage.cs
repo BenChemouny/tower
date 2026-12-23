@@ -43,6 +43,8 @@ public sealed partial class CoopWorld
     private void Kill(int target, int vx = 0, int vy = Scale, int source = -1, int arrowSlot = -1)
     {
         ref Actor actor = ref actors[target];
+        if (UsesBowRevival(target) && actor.Aiming != 0 && actor.Ammo > 0)
+            DropDrawnArrow(target);
         if (UsesCorpse(target) || UsesRevivals && target < PlayerCount) CreateCorpse(target, vx, vy, arrowSlot, source);
         ReportImpact(ImpactKind.Defeat, target, actor.X, actor.Y - BodyHeight(target, actor) * Scale / 2,
             vx, vy, source);

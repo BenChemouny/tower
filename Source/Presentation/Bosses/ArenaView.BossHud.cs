@@ -102,6 +102,26 @@ internal sealed partial class ArenaView
         bossGlass.Opacity = 1;
     }
 
+    // Replace only the existing crest, and only for the last two gaps in a cycle.
+    private bool DrawSealGaps(CoopWorld world, int id, int x, int y, float alpha)
+    {
+        if (!GameFeelTuning.Current.ShowSealGaps) return false;
+        int mask = 0;
+        for (int i = 0; i < 8; i++)
+            if (world.HeadArmored(id, i)) mask |= 1 << i;
+        if (mask == 255 || System.Numerics.BitOperations.PopCount((uint)mask) < 6) return false;
+        ReadOnlySpan<int> axis = [6, 4, 0, -4, -6, -4, 0, 4];
+        for (int i = 0; i < 8; i++)
+        {
+            bool open = (mask & (1 << i)) == 0;
+            int dx = axis[i], dy = axis[(i + 6) % 8];
+            int size = open ? 3 : 2;
+            Box(x + dx - 1, y + dy - 1, size, size, (open ? Color.Wheat : new Color(91, 96, 125)) * alpha);
+        }
+        Box(x - 1, y - 1, 3, 3, Brass * alpha);
+        return true;
+    }
+
     private void DrawHealth(CoopWorld w, in BossState b, int row)
     {
         const int x = 270, length = 139;
@@ -122,7 +142,8 @@ internal sealed partial class ArenaView
         }
         Box(x - 16, y - 1, length + 20, 19, dark * (a * .91f));
         Box(x - 15, y - 1, length + 18, 1, Brass * (.54f * a));
-        bossGlass.Image(bossDetails, Crest(b.Mode), 511, 2 * y + 15, Color.White);
+        if (b.Mode != BossMode.Colossus || hp <= 0 || !DrawSealGaps(w, b.ActorSlot, x - 8, y + 8, a))
+            bossGlass.Image(bossDetails, Crest(b.Mode), 511, 2 * y + 15, Color.White);
         bossGlass.Text(BossName(b.Mode), x * 2 + length, 2 * y + 10, new Color(255, 226, 171));
         int top = y + 11;
         Box(x, top, length, 4, new Color(83, 46, 69) * a);

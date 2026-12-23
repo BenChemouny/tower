@@ -45,7 +45,8 @@ public sealed class BellEyeBaselineTests
     public void DedicatedStatePreservesEveryClassicFrame(int players, bool seam)
     {
         var classic = Room(GameplayConfiguration.ReplayTuning(V62), players, seam);
-        var current = Room(GameplayConfiguration.Current, players, seam);
+        // Keep the v62 quiver refill so post-respawn inputs produce the same shots.
+        var current = Room(GameplayConfiguration.Current with { LegacyBowRefill = true }, players, seam);
         const int id = CoopWorld.BellEye;
         var old = classic.InitialSnapshot();
         var projected = current.InitialSnapshot();
@@ -69,7 +70,7 @@ public sealed class BellEyeBaselineTests
             actor.BellEyePreviousMuzzleY = state.Classic.PreviousMuzzleY;
             actor.BellEyeTargetDx = state.Classic.TargetDx;
             actor.BellEyeTargetDy = state.Classic.TargetDy;
-            current.Save(projected);
+            CombatBaselineTests.SaveWithPriorClearance(current, classic, projected);
             actor = saved;
             classic.Save(old);
             Assert.That(projected.AsSpan(4, old.Length - 4).SequenceEqual(old.AsSpan(4)), Is.True, $"Frame {frame}");

@@ -117,7 +117,7 @@ public sealed partial class CoopWorld
             }
             if (counters.EnemyShots > shots)
             {
-                Cue(id, BossMoment.Fire, x, y);
+                Cue(id, BossMoment.Fire, x, y, detail: channel.Age(ActionTick) / tuning.IntervalTicks);
                 Sounds |= WorldSound.BossPulse;
             }
             return;
@@ -137,7 +137,7 @@ public sealed partial class CoopWorld
                 Difference(y, state.SecondY, Height), state.Attack, tuning);
         if (counters.EnemyShots > before)
         {
-            Cue(id, BossMoment.Fire, x, y);
+            Cue(id, BossMoment.Fire, x, y, detail: channel.Age(ActionTick) / tuning.IntervalTicks);
             Sounds |= WorldSound.BossPulse;
         }
     }

@@ -67,6 +67,8 @@ internal sealed partial class ArenaView
             var tint = Color.Lerp(PhaseLight(b.Mode, Math.Max(phase - 1, 1)), PhaseLight(b.Mode, phase), Math.Clamp(u, 0, 1));
             if (b.Mode == BossMode.Collector && b.Emitter.Step == BossStep.Recover) tint = Ice;
             float pulse = steady ? 1 : 1 + .11f * MathF.Sin(t * .065f);
+            if (b.Mode == BossMode.Bell && b.Motion.Step == BossStep.Crash && !steady)
+                Box(0, 0, Width, Height, new Color(7, 5, 25) * (Math.Clamp(u, 0, 1) * a * .39f));
             if (!scene)
             {
                 scene = true;
@@ -96,6 +98,12 @@ internal sealed partial class ArenaView
                     }
             }
             Glow(x, y, 100, 81, tint, a * pulse * .46f);
+            if (b.Mode == BossMode.Bell && w.BossVulnerable(id))
+            {
+                var eye = w.BellMuzzle(id);
+                Glow(eye.X / Scale, eye.Y / Scale, b.OpenCore ? 47 : 22, b.OpenCore ? 28 : 13,
+                    b.OpenCore ? Ember : Brass, a * pulse * .43f);
+            }
             for (int i = 0; i < w.Parts.Length; i++)
             {
                 var p = w.Parts[i];

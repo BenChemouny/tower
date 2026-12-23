@@ -378,8 +378,8 @@
     },
     {
       "kind": "Barrier",
-      "x": 203,
-      "y": 137,
+      "x": 124,
+      "y": 92,
       "width": 14,
       "height": 14,
       "wave": 2,
@@ -456,7 +456,7 @@
       "spawnDelayTicks": 0
     }
   ],
-  "boss": {},
+  "boss": { "finaleTicks": 72 },
   "background": "CrescentDrift",
   "lighting": {
     "ambient": "#18142C",
